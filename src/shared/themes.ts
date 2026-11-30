@@ -207,6 +207,24 @@ export const THEMES: Theme[] = [
       brightWhite: '#ffffff'
     }
   },
+  // Leonida: noite violeta, rosa e pôr do sol da identidade do GTA VI (rockstargames.com/VI).
+  {
+    id: 'leonida',
+    name: 'Leonida',
+    dark: true,
+    colors: {
+      accent: '#ffb2c6', accentStrong: '#fc97b1', onAccent: '#111222',
+      bg: '#070810', panel: '#111222', panel2: '#18182d', hover: '#252644', border: '#38365d',
+      text: '#fff9cb', muted: '#c1b3f0', faint: '#988bd0',
+      add: '#89f5e3', del: '#f4717c', mod: '#ffdf80', hunk: '#adb5ff'
+    },
+    ansi: {
+      black: '#18182d', red: '#f4717c', green: '#89f5e3', yellow: '#ffdf80', blue: '#929cfc', magenta: '#e963c7',
+      cyan: '#7ecdd3', white: '#f1eaff', brightBlack: '#988bd0', brightRed: '#f77e9c', brightGreen: '#b8f0ea',
+      brightYellow: '#fff9cb', brightBlue: '#adb5ff', brightMagenta: '#ffb2c6', brightCyan: '#a2e5e6',
+      brightWhite: '#fdfbff'
+    }
+  },
   // Terminal: fundo quase preto e o verde dos terminais (xterm 77, sem neon); o resto em cinza, como um shell.
   // A interface vira mono, chapada e sem halos (styles.css e os componentes com `[data-theme='terminal']`).
   {
