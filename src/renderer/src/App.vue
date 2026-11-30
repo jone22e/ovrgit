@@ -221,7 +221,7 @@ onUnmounted(() => {
 
 <template>
   <div class="app">
-    <TopBar v-model:switcher="showSwitcher" v-model:simulator="simulatorOpen" />
+    <TopBar v-model:switcher="showSwitcher" v-model:simulator="simulatorOpen" @feature="showFeature = true" @pull="doPull()" @publish="showPublish = true" />
 
     <div v-if="state.error" class="error-bar">
       <Icon name="alert" />
@@ -250,7 +250,7 @@ onUnmounted(() => {
       <div v-if="state.showDeploys" class="panel-backdrop" @mousedown="state.showDeploys = false" />
       <aside v-if="state.showGit" ref="gitEl" class="git-wrap" :style="{ width: `${gitWidth}px` }">
         <FileList @pick="openGitDiff" />
-        <CommitBar @feature="showFeature = true" @pull="doPull()" @publish="showPublish = true" />
+        <CommitBar />
         <div class="git-resizer" role="separator" aria-orientation="vertical" aria-label="Ajustar largura da coluna do Git" tabindex="0" @mousedown.prevent="startGitResize" @keydown.left.prevent="resizeGitBy(-20)" @keydown.right.prevent="resizeGitBy(20)" />
       </aside>
       <div v-if="state.showTasks" class="tasks-wrap"><TasksPanel /></div>
@@ -281,7 +281,7 @@ onUnmounted(() => {
       </div>
       </div>
       <!-- em Agentes e no modo Arquivos a barra de commit some: o espaço fica para a árvore e o editor -->
-      <CommitBar v-if="!state.showGit" v-show="!termMaximized && state.tab !== 'agents' && !(state.tab === 'changes' && state.pane === 'files')" @feature="showFeature = true" @pull="doPull()" @publish="showPublish = true" />
+      <CommitBar v-if="!state.showGit" v-show="!termMaximized && state.tab !== 'agents' && !(state.tab === 'changes' && state.pane === 'files')" />
       <!-- terminal na base da janela, abaixo da barra de commit -->
       <template v-if="termMounted">
         <div v-show="state.showTerminal && !termMaximized" class="term-resizer" @mousedown.prevent="startTermResize" />

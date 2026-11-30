@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import logo from '../assets/logo.png'
 import { openNewAgent, setShowDeploys, setShowDiff, setShowDock, setShowTerminal, state } from '../store'
 import Icon from './Icon.vue'
+import GitSyncActions from './GitSyncActions.vue'
 import AgentHistoryMenu from './AgentHistoryMenu.vue'
 import BranchSwitcher from './BranchSwitcher.vue'
 import DeployMenu from './DeployMenu.vue'
@@ -11,6 +12,8 @@ import ProjectSwitcher from './ProjectSwitcher.vue'
 import ServicesMenu from './ServicesMenu.vue'
 import UsageChip from './UsageChip.vue'
 import UserMenu from './UserMenu.vue'
+
+const emit = defineEmits<{ feature: []; pull: []; publish: [] }>()
 
 const simulatorOpen = defineModel<boolean>('simulator', { default: false })
 const switcherOpen = defineModel<boolean>('switcher', { default: false })
@@ -32,6 +35,7 @@ const otherDeploys = computed(() => state.deployOverview.filter(({ root, snapsho
     <template v-if="state.repo">
       <ProjectSwitcher v-model:open="switcherOpen" />
       <BranchSwitcher />
+      <GitSyncActions @feature="emit('feature')" @pull="emit('pull')" @publish="emit('publish')" />
       <DeployMenu />
       <span v-if="state.repo.ahead" class="badge wide-only" title="Versões salvas no seu computador que ainda não foram enviadas">
         <Icon name="up" :size="12" />{{ state.repo.ahead }}
