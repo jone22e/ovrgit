@@ -92,17 +92,18 @@ const sendStyle = computed(() => ({ '--p': sendP.value.toFixed(4) }))
   <div class="sync-actions">
     <button
       :disabled="!!state.busy || !!state.repo?.operation || !state.repo?.published"
-      :title="state.repo?.published ? 'Baixar: traz para o seu computador o que outras pessoas enviaram ao servidor (pull)' : 'Esta linha de trabalho ainda não existe no servidor: envie primeiro'"
+      :title="state.repo?.published ? 'Receber: traz para o seu computador o que outras pessoas enviaram ao servidor (pull)' : 'Esta linha de trabalho ainda não existe no servidor: envie primeiro'"
       @click="$emit('pull')"
-      class="ghost icon sync-button"
-      aria-label="Baixar"
+      class="sync-button"
+      aria-label="Receber"
     >
       <span v-if="state.busy === 'pull'" class="spinner" />
       <Icon v-else name="down" />
+      Receber<span v-if="state.repo?.behind" class="n">{{ state.repo.behind }}</span>
     </button>
     <div v-if="saveAndSend" ref="split" class="split">
       <button
-        class="primary icon main sync-button"
+        class="primary main sync-button"
         :class="sendClass"
         :style="sendStyle"
         :disabled="!canCommit"
@@ -113,6 +114,7 @@ const sendStyle = computed(() => ({ '--p': sendP.value.toFixed(4) }))
         <span v-if="sendPhase !== 'idle'" class="fill" />
         <span v-if="state.busy === 'commit' || state.busy === 'push'" class="spinner" />
         <Icon v-else name="up" />
+        {{ sendMode === 'send' ? 'Salvar e enviar' : 'Salvar e publicar' }}<span class="n">{{ nSelected }}</span>
       </button>
       <button class="primary icon more" :disabled="!!state.busy" title="Outras opções" @click="menuOpen = !menuOpen">
         <Icon name="chevron" :size="14" class="caret" />
@@ -133,7 +135,7 @@ const sendStyle = computed(() => ({ '--p': sendP.value.toFixed(4) }))
     <template v-if="!saveAndSend">
     <div v-if="sendMode === 'send'" ref="split" class="split">
       <button
-        class="ghost icon main sync-button"
+        class="main sync-button"
         :class="sendClass"
         :style="sendStyle"
         :disabled="!!state.busy || !!state.repo?.operation"
@@ -144,8 +146,9 @@ const sendStyle = computed(() => ({ '--p': sendP.value.toFixed(4) }))
         <span v-if="sendPhase !== 'idle'" class="fill" />
         <span v-if="state.busy === 'push'" class="spinner" />
         <Icon v-else name="up" />
+        Enviar<span v-if="state.repo?.ahead" class="n">{{ state.repo.ahead }}</span>
       </button>
-      <button class="ghost icon more plain" :disabled="!!state.busy" title="Outras opções" @click="menuOpen = !menuOpen">
+      <button class="icon more plain" :disabled="!!state.busy" title="Outras opções" @click="menuOpen = !menuOpen">
         <Icon name="chevron" :size="14" class="caret" />
       </button>
       <div v-if="menuOpen" class="menu">
@@ -158,7 +161,7 @@ const sendStyle = computed(() => ({ '--p': sendP.value.toFixed(4) }))
     </div>
     <button
       v-else
-      class="publish icon sync-button"
+      class="publish sync-button"
       :aria-label="sendMode === 'publishRepo' ? 'Publicar' : 'Publicar branch'"
       :class="sendClass"
       :style="sendStyle"
@@ -173,13 +176,14 @@ const sendStyle = computed(() => ({ '--p': sendP.value.toFixed(4) }))
       <span v-if="sendPhase !== 'idle'" class="fill" />
       <span v-if="state.busy === 'push'" class="spinner" />
       <Icon v-else name="cloudUp" />
+      {{ sendMode === 'publishRepo' ? 'Publicar' : 'Publicar branch' }}<span v-if="state.repo?.unpublished" class="n">{{ state.repo.unpublished }}</span>
     </button>
     </template>
   </div>
 </template>
 
 <style scoped>
-.sync-actions { display: flex; align-items: center; gap: 4px; -webkit-app-region: no-drag; }
+.sync-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; -webkit-app-region: no-drag; }
 .sync-button { flex: none; }
 .publish { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); color: var(--accent); }
 .publish:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 22%, transparent); }
@@ -190,15 +194,17 @@ const sendStyle = computed(() => ({ '--p': sendP.value.toFixed(4) }))
   border-left-color: color-mix(in srgb, var(--on-accent) 35%, var(--accent));
 }
 .split .more.plain { border-left-color: var(--border); }
-.caret { transform: rotate(90deg); }
+.caret { transform: rotate(-90deg); }
 .menu .item:disabled { opacity: 0.5; }
 .menu {
-  position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; width: 260px; padding: 6px;
+  position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 60; width: 260px; padding: 6px;
   background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
 }
 .menu .item { width: 100%; justify-content: flex-start; }
 .menu .item span { flex: 1; text-align: left; }
 .menu kbd { font-family: var(--mono); font-size: 11px; }
+.n { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: rgba(127, 127, 127, .18); font-size: 11px; font-weight: 700; }
+.primary .n { background: rgba(255, 255, 255, .25); }
 /* envio em andamento: o botão vira barra de progresso nas cores do tema (trilho suave, faixa na cor de destaque
    com um brilho que corre por ela) */
 .sending, .sending:disabled {

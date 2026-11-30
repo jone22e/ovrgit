@@ -5,6 +5,9 @@ import { analyze, cancelAnalysis, commit, generateMessage, hasPlan, ovseerReady,
 import PrStatus from './PrStatus.vue'
 import TaskPicker from './TaskPicker.vue'
 import Icon from './Icon.vue'
+import GitSyncActions from './GitSyncActions.vue'
+
+const emit = defineEmits<{ feature: []; pull: []; publish: [] }>()
 
 const nSelected = computed(() => state.selected.size)
 
@@ -121,6 +124,7 @@ function onKey(e: KeyboardEvent) {
         <Icon v-else name="commit" />
         Salvar versão<span class="n">{{ nSelected }}</span>
       </button>
+      <GitSyncActions @feature="emit('feature')" @pull="emit('pull')" @publish="emit('publish')" />
     </div>
   </footer>
 </template>
