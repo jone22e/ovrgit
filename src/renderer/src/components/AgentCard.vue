@@ -36,6 +36,13 @@ const props = defineProps<{
   compact?: boolean
 }>()
 const emit = defineEmits<{ pick: []; act: [action: AgentAction]; unread: [] }>()
+const scheduleTitle = computed(() => {
+  const summary = props.a.schedule
+  if (!summary?.count) return ''
+  const countText = summary.count === 1 ? '1 agendamento ativo' : `${summary.count} agendamentos ativos`
+  const next = summary.nextRunAt === null ? '' : `\nPróxima execução: ${new Date(summary.nextRunAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} (horário local)`
+  return `${countText}${next}`
+})
 const group = computed(() => groupOf(state.settings?.repoGroups ?? [], props.a.cwd, props.a.extraDirs))
 const repoIcon = computed(() => state.settings?.repoIcons?.[props.a.cwd] ?? null)
 const workspaceIcon = computed(() => group.value ? group.value.icon ?? null : repoIcon.value)
@@ -296,7 +303,8 @@ async function saveRename() {
     </span>
     <button v-if="compact && a.status === 'waiting'" type="button" class="list-review" @click.stop="emit('pick')">Revisar</button>
     <button v-else-if="compact && a.status === 'error'" type="button" class="list-review error" @click.stop="emit('act', { type: 'retry' })">Retomar</button>
-    <span v-if="compact && (a.context || hbTone !== 'idle')" class="list-vitals">
+    <span v-if="compact && (a.schedule?.count || a.context || hbTone !== 'idle')" class="list-vitals">
+      <span v-if="a.schedule?.count" class="schedule-indicator" role="img" :aria-label="scheduleTitle" :title="scheduleTitle" tabindex="0"><Icon name="clock" :size="13" /></span>
       <ContextBattery v-if="a.context" :context="a.context" />
       <Heartbeat v-if="hbTone !== 'idle'" :tone="hbTone" />
     </span>
@@ -380,6 +388,7 @@ async function saveRename() {
       <small v-else-if="a.status === 'waiting'" class="meta hint ellipsis">Clique para responder</small>
       <small v-else class="faint meta ellipsis" :title="effortLabel ? `${modeLabel} · ${effortLabel}` : modeLabel">{{ modeLabel }}<template v-if="effortLabel"> · {{ effortLabel }}</template></small>
       <span class="gap">
+        <span v-if="a.schedule?.count" class="schedule-indicator" role="img" :aria-label="scheduleTitle" :title="scheduleTitle" tabindex="0"><Icon name="clock" :size="13" /></span>
         <ContextBattery v-if="a.context" :context="a.context" />
         <Heartbeat v-if="hbTone !== 'idle'" :tone="hbTone" />
       </span>
@@ -507,6 +516,7 @@ async function saveRename() {
 .float { flex: none; display: inline-flex; color: var(--faint); }
 .steps { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: var(--hunk); flex: none; }
 .stats { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); flex: none; }
+.schedule-indicator { display: inline-flex; align-items: center; flex: none; color: var(--accent); }
 .sq { display: inline-flex; gap: 2px; }
 .sq i { width: 6px; height: 6px; border-radius: 1.5px; background: var(--add); }
 .sq i.del { background: var(--del); }
