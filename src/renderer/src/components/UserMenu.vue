@@ -62,11 +62,14 @@ async function checkUpdate() {
       <Icon v-else name="settings" :size="15" />
     </button>
     <div v-if="open" class="menu">
-      <div v-if="me" class="who">
-        <strong class="ellipsis">{{ me.name }}</strong>
-        <small v-if="me.email" class="faint ellipsis">{{ me.email }}</small>
+      <div class="who">
+        <template v-if="me">
+          <strong class="ellipsis">{{ me.name }}</strong>
+          <small v-if="me.email" class="faint ellipsis">{{ me.email }}</small>
+        </template>
+        <small v-else class="faint">Ovseer não conectado</small>
+        <small v-if="state.update?.current" class="version faint">Ovseer v{{ state.update.current }}</small>
       </div>
-      <div v-else class="who"><small class="faint">Ovseer não conectado</small></div>
       <button class="ghost item" @click="settings()">
         <Icon name="settings" :size="14" /> Configurações <span class="kbd">{{ mod }},</span>
       </button>
@@ -113,6 +116,7 @@ async function checkUpdate() {
 .who { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px 10px; border-bottom: 1px solid var(--border); margin-bottom: 4px; min-width: 0; }
 .who strong { font-size: 13px; }
 .who small { font-size: 11.5px; }
+.who .version { margin-top: 4px; font-size: 10.5px; }
 .item { justify-content: flex-start; gap: 10px; height: 32px; padding: 0 10px; font-weight: 500; color: var(--text); }
 .kbd { margin-left: auto; font-size: 11px; color: var(--faint); font-family: var(--mono); }
 </style>
