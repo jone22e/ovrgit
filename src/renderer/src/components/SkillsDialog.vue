@@ -4,6 +4,7 @@ import { api, state } from '../store'
 import { validateSkillInput, type LibrarySkill, type SharedSkill, type SkillInput } from '@shared/skills'
 import Modal from './Modal.vue'
 import Icon from './Icon.vue'
+import AgentLogo from './AgentLogo.vue'
 
 const emit = defineEmits<{ close: [] }>()
 const rows = ref<LibrarySkill[]>([])
@@ -12,6 +13,7 @@ const search = ref('')
 const busy = ref(false), error = ref(''), loading = ref(false), editing = ref(false)
 const empty = (): SkillInput => ({ name: '', description: '', instructions: '', providers: ['codex', 'claude'], files: [] })
 const draft = ref(empty())
+const providerLabel = { codex: 'Codex', claude: 'Claude' }
 const filtered = computed(() => rows.value.filter((s) => `${s.name} ${s.description} ${s.authorName}`.toLowerCase().includes(search.value.toLowerCase())))
 const installed = computed(() => rows.value.find((s) => s.id === selected.value?.id))
 const own = computed(() => selected.value?.authorId === state.ovseer?.user?.id)
@@ -79,10 +81,15 @@ onMounted(() => { if (state.ovseer?.connected) void load() })
           <button class="primary" :disabled="busy" @click="create"><Icon name="plus" :size="14" /> Nova skill</button>
           <small v-if="loading" class="muted">Carregando…</small>
           <div class="catalog">
-            <button v-for="s in filtered" :key="s.id" class="skill" :class="{ on: selected?.id === s.id }" :disabled="busy" @click="pick(s.id)">
-              <strong>{{ s.name }} <Icon v-if="s.enabled" name="check" :size="12" /></strong>
-              <span>{{ s.description }}</span>
-              <small>{{ s.authorName }} · v{{ s.version }} · {{ s.providers.join(' / ') }}</small>
+            <button v-for="s in filtered" :key="s.id" class="skill" :class="{ on: selected?.id === s.id }" :aria-pressed="selected?.id === s.id" :disabled="busy" @click="pick(s.id)">
+              <span class="skill-main">
+                <span class="skill-icon" aria-hidden="true"><Icon name="layers" :size="20" /></span>
+                <span class="skill-copy"><strong>{{ s.name }} <Icon v-if="s.enabled" name="check" :size="12" /></strong><span class="skill-summary" :title="s.description">{{ s.description }}</span></span>
+              </span>
+              <span class="skill-meta">
+                <small>{{ s.authorName }} · v{{ s.version }}</small>
+                <span class="providers" role="group" aria-label="IAs compatíveis"><span v-for="p in s.providers" :key="p" class="provider" :title="`Compatível com ${providerLabel[p]}`"><AgentLogo :source="p" :size="12" aria-hidden="true" />{{ providerLabel[p] }}</span></span>
+              </span>
             </button>
             <p v-if="!loading && !filtered.length" class="muted">Nenhuma skill encontrada.</p>
           </div>
@@ -92,7 +99,7 @@ onMounted(() => { if (state.ovseer?.connected) void load() })
             <p class="public-note">Ao salvar, esta skill ficará visível para todos os usuários. Inclua somente conteúdo que possa ser compartilhado.</p>
             <label>Nome<input v-model="draft.name" type="text" required maxlength="64" placeholder="revisar-alteracoes" :disabled="busy" /></label>
             <label>Quando usar<textarea v-model="draft.description" required maxlength="500" rows="2" :disabled="busy" /></label>
-            <fieldset :disabled="busy"><legend>Compatibilidade</legend><label v-for="p in (['codex', 'claude'] as const)" :key="p" class="check"><input v-model="draft.providers" type="checkbox" :value="p" /> {{ p === 'codex' ? 'Codex CLI' : 'Claude CLI' }}</label></fieldset>
+            <fieldset :disabled="busy"><legend>Compatibilidade</legend><label v-for="p in (['codex', 'claude'] as const)" :key="p" class="check"><input v-model="draft.providers" type="checkbox" :value="p" /><AgentLogo :source="p" :size="16" aria-hidden="true" />{{ providerLabel[p] }} CLI</label></fieldset>
             <label>Instruções<textarea v-model="draft.instructions" required rows="12" class="instructions" :disabled="busy" placeholder="Descreva o procedimento e quando aplicá-lo…" /></label>
             <details><summary>Arquivos de apoio (opcional)</summary>
               <div v-for="(file, index) in draft.files" :key="index" class="support">
@@ -105,9 +112,12 @@ onMounted(() => { if (state.ovseer?.connected) void load() })
             <div class="buttons"><button type="button" :disabled="busy" @click="editing = false">Cancelar</button><button class="primary" :disabled="busy" type="submit">{{ busy ? 'Salvando…' : 'Salvar na biblioteca pública' }}</button></div>
           </form>
           <template v-else-if="selected">
-            <div class="detail-head"><h4>{{ selected.name }}</h4><button v-if="own" class="ghost small" :disabled="busy" @click="edit">Editar</button></div>
-            <p>{{ selected.description }}</p>
-            <small class="muted">{{ selected.authorName }} · versão {{ selected.version }} · {{ selected.providers.join(' / ') }}</small>
+            <div class="detail-head">
+              <span class="skill-icon large" aria-hidden="true"><Icon name="layers" :size="27" /></span>
+              <div class="detail-copy"><div class="detail-title"><h4>{{ selected.name }}</h4><button v-if="own" class="ghost small" :disabled="busy" @click="edit"><Icon name="pencil" :size="13" />Editar</button></div><p class="detail-summary">{{ selected.description }}</p></div>
+            </div>
+            <small class="muted">{{ selected.authorName }} · versão {{ selected.version }}</small>
+            <div class="providers" role="group" aria-label="IAs compatíveis"><small class="muted">Funciona com</small><span v-for="p in selected.providers" :key="p" class="provider" :title="`Compatível com ${providerLabel[p]}`"><AgentLogo :source="p" :size="14" aria-hidden="true" />{{ providerLabel[p] }}</span></div>
             <pre class="preview">{{ selected.instructions }}</pre>
             <details v-for="file in selected.files" :key="file.path"><summary>{{ file.path }}</summary><pre class="preview">{{ file.content }}</pre></details>
             <div class="buttons">
@@ -133,10 +143,25 @@ aside { border-right: 1px solid var(--border); padding-right: 16px; }
 .catalog { max-height: 58vh; overflow: auto; display: flex; flex-direction: column; gap: 5px; }
 .skill { display: flex; flex-direction: column; align-items: stretch; gap: 5px; text-align: left; height: auto; padding: 10px; white-space: normal; }
 .skill strong { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; }
-.skill span, .skill small { font-size: 11px; color: var(--muted); font-weight: 400; }
+.skill-main { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.skill-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; flex: none; border: 1px solid var(--border); border-radius: 9px; background: var(--panel-2); color: var(--text); }
+.skill-icon.large { width: 54px; height: 54px; border-radius: 12px; }
+.skill-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.skill-copy strong { overflow-wrap: anywhere; gap: 5px; }
+.skill-summary { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; line-height: 1.45; color: var(--muted); font-weight: 400; }
+.skill-meta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.skill-meta small { font-size: 10.5px; color: var(--muted); font-weight: 400; }
+.providers { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.provider { display: inline-flex; align-items: center; gap: 4px; padding: 3px 5px; border: 1px solid var(--border); border-radius: 5px; color: var(--muted); font-size: 10.5px; font-weight: 400; line-height: 1; white-space: nowrap; }
 .skill.on { border-color: var(--accent); background: var(--accent-soft); }
+.skill.on .skill-icon { color: var(--accent); }
 .detail-head, .buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.detail-head h4 { margin: 0; flex: 1; }
+.detail-head { align-items: flex-start; flex-wrap: nowrap; gap: 14px; }
+.detail-copy { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0; }
+.detail-title { display: flex; align-items: flex-start; gap: 8px; }
+.detail-title h4 { margin: 0; flex: 1; font-size: 18px; overflow-wrap: anywhere; }
+.detail-title button { flex: none; }
+.detail-summary { color: var(--muted); line-height: 1.5; }
 section p { margin: 0; font-size: 13px; }
 label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
 label input, textarea { width: 100%; }
