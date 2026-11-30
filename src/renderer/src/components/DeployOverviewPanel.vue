@@ -51,8 +51,9 @@ const elapsed = (start?: string, end?: string, active = false) => {
   if (!start) return ''
   const from = Date.parse(start)
   const to = active ? now.value : Date.parse(end ?? '')
-  return Number.isFinite(from) && Number.isFinite(to) ? formatDuration(to - from) : ''
+  return Number.isFinite(from) && Number.isFinite(to) && to >= from ? formatDuration(to - from) : ''
 }
+const stepDuration = (step: DeployStepView, active: boolean) => elapsed(step.startedAt, step.endedAt, step.status === 'running' && active) || '—'
 
 const expandedStep = ref<string | null>(null)
 const logText = ref('')
@@ -109,10 +110,10 @@ async function openProject(root: string) {
             <span class="badge" :class="selectedRow.tone">{{ selectedRow.label }}</span>
           </div>
           <div v-if="selectedRow.release" class="metadata">
-            <span v-if="selectedRow.release.commit" class="mono">{{ selectedRow.release.commit.slice(0, 8) }}</span>
-            <span v-if="selectedRow.release.created_at">Início {{ since(selectedRow.release.created_at) }}</span>
-            <span v-if="selectedRow.target" class="ellipsis" :title="selectedRow.target">{{ selectedRow.target }}</span>
-            <span v-if="selectedRow.active && selectedRow.release.created_at" class="mono duration">{{ elapsed(selectedRow.release.created_at, undefined, true) }}</span>
+            <span v-if="selectedRow.release.commit" class="metadata-item"><small>Commit</small><span class="mono">{{ selectedRow.release.commit.slice(0, 8) }}</span></span>
+            <span v-if="selectedRow.release.created_at" class="metadata-item"><small>Início</small><span>{{ since(selectedRow.release.created_at) }}</span></span>
+            <span v-if="selectedRow.target" class="metadata-item target"><small>Alvo</small><span class="ellipsis" :title="selectedRow.target">{{ selectedRow.target }}</span></span>
+            <span v-if="elapsed(selectedRow.release.created_at, selectedRow.release.updated_at, selectedRow.active)" class="metadata-item duration"><small>{{ selectedRow.active ? 'Decorrido' : 'Tempo total' }}</small><strong class="mono">{{ elapsed(selectedRow.release.created_at, selectedRow.release.updated_at, selectedRow.active) }}</strong></span>
           </div>
           <div v-if="selectedRow.release" class="progress-block">
             <div class="progress-label"><strong v-if="selectedRow.active">Etapa {{ selectedRow.stage?.index ?? Math.min(selectedRow.done + 1, selectedRow.steps.length) }} de {{ selectedRow.steps.length }} · {{ selectedRow.stage?.title ?? 'Em andamento' }}</strong><strong v-else-if="selectedRow.failed">Falhou em {{ selectedRow.failure?.title ?? 'etapa não identificada' }}</strong><strong v-else>{{ selectedRow.label }}</strong><span>{{ selectedRow.done }}/{{ selectedRow.steps.length }} concluídas</span></div>
@@ -121,13 +122,16 @@ async function openProject(root: string) {
           <p v-if="selectedRow.snapshot.error" class="panel-error">{{ selectedRow.snapshot.error }}</p>
           <p v-if="selectedRow.snapshot.console === 'stopped'" class="note">Abra o projeto para iniciar o console e consultar as releases.</p>
           <p v-if="selectedRow.release && isLiveRelease(selectedRow.release) && !selectedRow.active" class="note">Nenhuma operação ativa registrada neste computador.</p>
+          <div v-if="selectedRow.release" class="steps-heading"><span>Etapas</span><span>Duração</span></div>
           <ol v-if="selectedRow.release" class="steps">
             <li v-for="step in selectedRow.steps" :key="step.id" :class="[step.status, { open: expandedStep === `${selectedRow.root}\0${selectedRow.release.tag}\0${step.id}` }]">
               <button class="step" :disabled="!step.phases.length && !step.subs.length" :aria-expanded="expandedStep === `${selectedRow.root}\0${selectedRow.release.tag}\0${step.id}`" @click="toggleStep(selectedRow.root, selectedRow.release.tag, step)">
                 <span class="mark"><span v-if="step.status === 'running' && selectedRow.active" class="spinner" /><Icon v-else-if="step.status === 'completed'" name="check" :size="12" /><Icon v-else-if="step.status === 'failed'" name="x" :size="12" /><span v-else-if="step.status === 'skipped'">–</span><span v-else class="pending-dot" /></span>
-                <span class="step-number">{{ step.index }}.</span>
-                <span class="step-title">{{ step.title }}</span>
-                <span class="step-detail ellipsis">{{ step.detail || (step.status === 'completed' ? 'Concluída' : step.status === 'failed' ? 'Falhou' : step.status === 'running' ? 'Em andamento' : step.status === 'skipped' ? 'Pulada' : 'Pendente') }}</span>
+                <span class="step-content">
+                  <span class="step-heading"><span class="step-number">{{ step.index }}.</span><span class="step-title">{{ step.title }}</span></span>
+                  <span class="step-detail">{{ step.detail || (step.status === 'completed' ? 'Concluída' : step.status === 'failed' ? 'Falhou' : step.status === 'running' ? 'Em andamento' : step.status === 'skipped' ? 'Pulada' : 'Pendente') }}</span>
+                </span>
+                <span class="step-time mono" :title="step.startedAt ? step.endedAt ? 'Duração registrada da etapa' : selectedRow.active && step.status === 'running' ? 'Tempo decorrido nesta etapa' : 'Sem horário de término registrado' : 'Etapa sem horário de início registrado'">{{ stepDuration(step, selectedRow.active) }}</span>
               </button>
               <ul v-if="step.subs.length && expandedStep === `${selectedRow.root}\0${selectedRow.release.tag}\0${step.id}`" class="subs">
                 <li v-for="(sub, i) in step.subs" :key="sub.id" :class="sub.status">
@@ -156,21 +160,25 @@ async function openProject(root: string) {
 .filters { display: flex; margin: 10px 12px 0; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); gap: 2px; }.filters button { flex: 1; border: 0; border-radius: 5px; padding: 6px 4px; color: var(--muted); background: transparent; font-size: 11px; cursor: pointer; }.filters button.on { background: var(--hover); color: var(--text); }.filters b { font-weight: 600; color: inherit; }
 .scroll { min-height: 0; overflow: auto; padding: 12px; }.empty { margin: 18px 4px; font-size: 12px; }.panel-error { margin: 8px 12px; color: var(--del); font-size: 11px; overflow-wrap: anywhere; }
 .current-card { border: 1px solid var(--border); border-radius: 10px; background: var(--bg); overflow: hidden; }.current-card.running { border-color: color-mix(in srgb, var(--accent) 25%, var(--border)); }.current-card.failed { border-color: color-mix(in srgb, var(--del) 25%, var(--border)); }
-.project-head { display: flex; align-items: center; gap: 10px; padding: 14px 12px 8px; }
+.project-head { display: flex; align-items: center; gap: 12px; padding: 16px 14px 14px; }
 .avatar { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; flex: none; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; }
 .avatar.mini { width: 27px; height: 27px; font-size: 11px; }
-.project-info { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.project-info { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0; line-height: 1.5; }
 .project-info strong { font-size: 13px; }
 .project-info .mono { font-size: 10.5px; color: var(--muted); }
 .badge { padding: 4px 7px; border-radius: 20px; color: var(--muted); background: var(--hover); font-size: 10px; font-weight: 600; white-space: nowrap; }
 .badge.running { background: var(--accent-soft); color: var(--accent); }
 .badge.failed { background: color-mix(in srgb, var(--del) 14%, transparent); color: var(--del); }
 .badge.done { background: color-mix(in srgb, #39b86d 14%, transparent); color: #39b86d; }
-.metadata { display: flex; flex-wrap: wrap; gap: 5px 11px; align-items: center; padding: 0 12px 12px 52px; font-size: 11px; color: var(--muted); }
-.metadata .duration { margin-left: auto; color: var(--text); }
-.progress-block { margin: 0 12px 10px; padding: 10px 11px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel-2); }
+.metadata { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: start; padding: 0 14px 16px; font-size: 11px; color: var(--text); }
+.metadata-item { display: flex; flex-direction: column; gap: 4px; min-width: 0; line-height: 1.5; }
+.metadata-item small { font-size: 10px; color: var(--muted); }
+.metadata .target { max-width: 100%; }
+.metadata .duration { margin-left: auto; text-align: right; }
+.metadata .duration strong { font-size: 13px; font-weight: 600; }
+.progress-block { margin: 0 14px 16px; padding: 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel-2); }
 .current-card.running .progress-block { border-color: color-mix(in srgb, var(--accent) 25%, var(--border)); }
-.progress-label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 11px; }
+.progress-label { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 14px; font-size: 11px; line-height: 1.5; }
 .progress-label strong { min-width: 0; font-size: 12px; font-weight: 650; }
 .progress-label span { flex: none; color: var(--muted); }
 .progress-track { display: flex; gap: 3px; margin-top: 10px; }
@@ -179,27 +187,33 @@ async function openProject(root: string) {
 .progress-track .running { background: var(--accent); }
 .progress-track .failed { background: var(--del); }
 .note { margin: 0 12px 10px; font-size: 11px; color: var(--muted); }
-.steps { list-style: none; padding: 8px 10px 10px; margin: 0; border-top: 1px solid var(--border); }
+.steps-heading { display: flex; justify-content: space-between; padding: 12px 18px 6px; border-top: 1px solid var(--border); color: var(--muted); font-size: 10px; font-weight: 600; }
+.steps { list-style: none; padding: 4px 10px 12px; margin: 0; }
 .steps > li { position: relative; }
-.steps > li::before { content: ''; position: absolute; left: 16px; top: 0; bottom: 0; width: 2px; background: var(--border); }
-.steps > li:first-child::before { top: 17px; }
-.steps > li:last-child::before { bottom: calc(100% - 17px); }
-.step { position: relative; display: grid; grid-template-columns: 20px 22px minmax(0, 1fr) minmax(0, 34%); align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 0 8px 0 6px; border: 0; border-radius: 7px; background: transparent; text-align: left; color: var(--text); }
+.steps > li::before { content: ''; position: absolute; left: 17px; top: 0; bottom: 0; width: 2px; background: var(--border); }
+.steps > li:first-child::before { top: 20px; }
+.steps > li:last-child::before { bottom: calc(100% - 20px); }
+.step { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: start; gap: 12px; width: 100%; height: auto; min-height: 54px; padding: 9px 8px; border: 0; border-radius: 7px; background: transparent; text-align: left; color: var(--text); white-space: normal; }
+.step:disabled { opacity: 1; }
 .step:not(:disabled) { cursor: pointer; }
 .step:not(:disabled):hover { background: var(--hover); }
 .steps > li.running > .step { background: var(--accent-soft); }
 .steps > li.failed > .step { background: color-mix(in srgb, var(--del) 9%, transparent); }
-.mark { position: relative; z-index: 1; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); border: 1px solid var(--border); background: var(--bg); }
-.completed .mark { background: var(--add); border-color: var(--add); color: #fff; }
-.running .mark { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.failed .mark { background: var(--del); border-color: var(--del); color: #fff; }
+.mark { position: relative; z-index: 1; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); border: 1px solid var(--border); background: var(--bg); }
+.steps > li.completed > .step .mark { background: var(--add); border-color: var(--add); color: #fff; }
+.steps > li.running > .step .mark { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.steps > li.failed > .step .mark { background: var(--del); border-color: var(--del); color: #fff; }
 .pending-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--muted); opacity: .5; }
-.step-number { color: var(--muted); text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; }
-.step-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; }
+.step-content { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.step-heading { display: flex; align-items: baseline; gap: 7px; line-height: 18px; }
+.step-number { color: var(--muted); min-width: 15px; text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; }
+.step-title { min-width: 0; overflow-wrap: anywhere; font-size: 12px; font-weight: 600; }
 .pending .step-title { color: var(--muted); font-weight: 500; }
-.step-detail { min-width: 0; color: var(--muted); text-align: right; font-size: 10.5px; }
-.failed .step-detail { color: var(--del); }
-.running .step-detail { color: var(--accent); }
+.step-detail { min-width: 0; padding-left: 22px; color: var(--muted); font-size: 10.5px; line-height: 15px; overflow-wrap: anywhere; }
+.steps > li.failed > .step .step-detail { color: var(--del); }
+.steps > li.running > .step .step-detail { color: var(--accent); }
+.step-time { min-width: 5ch; color: var(--muted); text-align: right; font-size: 11px; line-height: 18px; white-space: nowrap; }
+.steps > li.running > .step .step-time { color: var(--text); }
 .subs { margin: 0 8px 6px 16px; padding: 0 0 0 25px; border-left: 2px solid var(--border); list-style: none; }
 .subs li { position: relative; display: flex; align-items: center; gap: 7px; min-height: 24px; padding-right: 4px; font-size: 11px; }
 .subs li::before { content: ''; position: absolute; left: -25px; top: 50%; width: 19px; height: 2px; background: var(--border); }
@@ -219,13 +233,13 @@ async function openProject(root: string) {
 .recent { margin-top: 18px; }
 .recent h3 { margin: 0 2px 8px; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .06em; }
 .recent-list { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-.recent-row { display: flex; align-items: center; gap: 9px; width: 100%; padding: 10px; border: 0; border-bottom: 1px solid var(--border); background: var(--bg); color: var(--text); text-align: left; cursor: pointer; }
+.recent-row { display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; height: auto; min-height: 64px; padding: 12px; border: 0; border-bottom: 1px solid var(--border); background: var(--bg); color: var(--text); text-align: left; cursor: pointer; line-height: 1.5; }
 .recent-row:last-child { border-bottom: 0; }
 .recent-row:hover { background: var(--hover); }
-.recent-info { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.recent-info { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
 .recent-info strong { font-size: 12px; }
 .recent-info small { color: var(--muted); font-size: 10px; }
-.recent-status { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; color: var(--muted); font-size: 10.5px; white-space: nowrap; }
+.recent-status { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; color: var(--muted); font-size: 10.5px; white-space: nowrap; }
 .recent-status.running { color: var(--accent); }
 .recent-status.failed { color: var(--del); }
 .recent-status.done { color: #39b86d; }
