@@ -154,6 +154,14 @@ export class BrowserController {
       cursor.append(arrow)
       const activity = document.createElement('span'); activity.className = 'activity'
       pointer.append(halo, cursor, activity)
+      let pointerTimer
+      host.addEventListener('__ovseer_pointer__', () => {
+        clearTimeout(pointerTimer)
+        pointerTimer = setTimeout(() => {
+          host.style.setProperty('--ovseer-pointer-visibility', 'hidden')
+          host.style.removeProperty('--ovseer-pointer-action')
+        }, 1200)
+      })
       const typing = document.createElement('div'); typing.className = 'typing'; typing.hidden = true; typing.setAttribute('aria-hidden', 'true')
       const typingTitle = document.createElement('div'); typingTitle.className = 'typing-title'
       const typingText = document.createElement('div'); typingText.className = 'typing-text'
@@ -289,6 +297,7 @@ export class BrowserController {
         host.style.setProperty('--ovseer-pointer-y', `${point.y}px`)
         host.style.setProperty('--ovseer-pointer-visibility', 'visible')
       }
+      host.dispatchEvent(new CustomEvent('__ovseer_pointer__'))
     }, args: [action, point] }).catch(() => {}) // O indicador visual não deve impedir a ação na página.
   }
 
