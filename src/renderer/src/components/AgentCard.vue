@@ -71,7 +71,8 @@ const dashOffset = computed(() => CIRC * (1 - (fraction.value ?? 0.28)))
 const percent = computed(() => (fraction.value === null ? null : Math.round(fraction.value * 100)))
 
 /** Escrevendo para o agente (rascunho no campo): vale sobre concluído, falhou e sem conversa; rodando e aguardando pesam mais */
-const writing = computed(() => !!props.a.draft && (props.a.status === 'done' || props.a.status === 'error' || props.a.status === 'idle'))
+const hasDraft = computed(() => !!props.a.draft?.trim())
+const writing = computed(() => hasDraft.value && (props.a.status === 'done' || props.a.status === 'error' || props.a.status === 'idle'))
 const tone = computed(() =>
   writing.value ? 'writing' : props.a.status === 'live' && props.stalled ? 'stalled' : props.a.standby && props.a.status === 'idle' ? 'standby' : props.a.status
 )
@@ -285,12 +286,13 @@ async function saveRename() {
 </script>
 
 <template>
-  <article class="acard" :class="[tone, { sel: selected, fresh, compact, pinned: a.pinned }]" :data-uid="a.uid" @click="onClick" @contextmenu="onMenu">
+  <article class="acard" :class="[tone, { sel: selected, fresh, compact, pinned: a.pinned, 'has-draft': hasDraft }]" :data-uid="a.uid" @click="onClick" @contextmenu="onMenu">
     <span v-if="compact" class="list-avatar" :class="{ running: tone === 'live' }" :title="`${group?.name ?? a.project} · ${statusLabel}`"><RepoIcon :icon="workspaceIcon" :favicon="group ? null : projectIcons.get(a.cwd)" :group="!!group" :size="34" /><i :class="tone" /></span>
     <div v-if="compact" class="list-copy">
       <input v-if="renaming" ref="renameInput" v-model="draft" type="text" class="rename" maxlength="120" placeholder="Título da conversa" @keydown.stop @keydown.enter.prevent="saveRename" @keydown.esc.prevent="cancelRename" @blur="saveRename" />
       <span v-else class="list-heading">
         <strong class="list-title" :title="shownTitle">{{ shownTitle }}</strong>
+        <span v-if="hasDraft" class="draft-indicator" role="img" aria-label="Rascunho não enviado" :title="`Rascunho não enviado: ${a.draft}`"><Icon name="pencil" :size="12" /></span>
         <Icon v-if="a.pinned" name="pin" :size="12" class="list-pin" title="Conversa fixada" />
         <span v-if="a.status === 'live' && a.fast" class="fast-badge" title="Modo rápido 1,5x ativo nesta tarefa"><Icon name="zap" :size="11" />1,5x</span>
       </span>
@@ -563,6 +565,7 @@ async function saveRename() {
 .acard.compact.fresh { background: color-mix(in srgb, var(--add) 13%, var(--panel)); }
 .acard.compact.waiting { background: color-mix(in srgb, var(--mod) 9%, var(--panel)); }
 .acard.compact.error { background: color-mix(in srgb, var(--del) 7%, var(--panel)); }
+.acard.compact.has-draft:not(.sel):not(.waiting):not(.error) { background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
 .compact > .top, .compact > .status, .compact > .say, .compact > .track-steps, .compact > .foot, .compact > .close { display: none; }
 .list-avatar { position: relative; grid-column: 1; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--panel-2); }
 .list-avatar::before { content: ''; position: absolute; inset: 0; border: 2px solid color-mix(in srgb, var(--faint) 28%, transparent); border-radius: 50%; }
@@ -579,6 +582,7 @@ async function saveRename() {
 .list-heading { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .list-title { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
 .list-pin { color: color-mix(in srgb, var(--accent) 65%, var(--faint)); }
+.draft-indicator { display: inline-flex; align-items: center; flex: none; color: var(--accent); opacity: .8; }
 .list-meta { display: flex; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .list-meta > span:first-child { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
 .list-activity { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
