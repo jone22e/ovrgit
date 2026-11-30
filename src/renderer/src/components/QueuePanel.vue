@@ -5,6 +5,7 @@ import { groupOf } from '@shared/repoGroups'
 import { MODES, PROVIDER_LABEL } from '@shared/models'
 import { api, ask, saveSettings, state, toast } from '../store'
 import { readAgentPrefs } from '../agentPrefs'
+import { useVoiceCallOwnership } from '../voiceConversation'
 import Icon from './Icon.vue'
 import MiniComposer from './MiniComposer.vue'
 import RepoSelect from './RepoSelect.vue'
@@ -124,6 +125,7 @@ async function closeVoiceSetup() {
   } catch (e) { toast(String((e as Error).message)) }
   enableVoiceAfterSetup = false
 }
+useVoiceCallOwnership(voiceSession, () => { void toggleConversation() })
 function speakManagerReply(reply: string) {
   if (!conversation.value) return
   const lines = reply.split('\n')

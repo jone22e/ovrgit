@@ -13,6 +13,7 @@ import { formatAnswers, splitQuestions, type AgentQuestion } from '@shared/quest
 import { checksOf } from '@shared/agentChecks'
 import type { ScheduleSummary } from '@shared/schedules'
 import { useDictation } from './dictation'
+import { useVoiceCallOwnership, useVoiceConversation } from './voiceConversation'
 import { AUTO_RETRY_DELAYS, AUTO_RETRY_MAX, CONTINUE_REQUEST, canAutoRetry } from '@shared/autoRetry'
 import { handoffDigest, handoffPreamble, handoffTranscript } from '@shared/handoff'
 import { summaryOf } from '@shared/summary'
@@ -71,13 +72,17 @@ const voiceEnabled = ref<boolean | null>(null)
 const voiceSetup = ref(false)
 let enableVoiceAfterSetup = false
 const voicePendingCount = ref(0)
+const voiceCall = ref(false)
+const voiceCallStarting = ref(false)
+const voicePhase = ref<'idle' | 'generating' | 'playing'>('idle')
+let startCallAfterSetup = false
 const voiceError = ref('')
 let voiceText = ''
 let voiceInCode = false
 let voiceFenceTail = ''
 let voiceMutedForTurn = false
 const voicePlatform = api.platform === 'darwin' || api.platform === 'linux'
-const voiceActive = () => voicePlatform && !voiceMutedForTurn && voiceEnabled.value === true
+const voiceActive = () => voicePlatform && !voiceMutedForTurn && (voiceEnabled.value === true || voiceCall.value)
 function saveAgentVoice() {
   if (!sessionId.value || voiceEnabled.value === null) return
   try { localStorage.setItem(`ovseer.voice.${sessionId.value}`, voiceEnabled.value ? '1' : '0') } catch { /* preferência só desta sessão */ }
@@ -147,8 +152,33 @@ async function toggleVoice() {
 }
 async function closeVoiceSetup() {
   voiceSetup.value = false
-  if (enableVoiceAfterSetup && (await api.voiceStatus().catch(() => null))?.ready) { voiceEnabled.value = true; saveAgentVoice() }
+  if ((enableVoiceAfterSetup || startCallAfterSetup) && (await api.voiceStatus().catch(() => null))?.ready) {
+    if (enableVoiceAfterSetup) { voiceEnabled.value = true; saveAgentVoice() }
+    if (startCallAfterSetup) startVoiceCall()
+  }
   enableVoiceAfterSetup = false
+  startCallAfterSetup = false
+}
+function startVoiceCall() {
+  resetVoice()
+  voiceError.value = ''
+  voiceCall.value = true
+}
+function endVoiceCall() {
+  voiceCall.value = false
+  stopVoice()
+}
+async function toggleVoiceCall() {
+  if (voiceCall.value) return endVoiceCall()
+  if (voiceCallStarting.value) return
+  voiceCallStarting.value = true
+  try {
+    if (!(await api.voiceStatus()).ready) {
+      startCallAfterSetup = true
+      voiceSetup.value = true
+    } else startVoiceCall()
+  } catch (e) { voiceError.value = String((e as Error).message) }
+  finally { voiceCallStarting.value = false }
 }
 // Modo Arquiteto: declarados cedo porque a situação da janela (lida por observadores imediatos) depende deles
 /** Estado do Modo Arquiteto desta conversa (fica na vez em que a descoberta começou) */
@@ -1338,12 +1368,26 @@ function workStart(t: Turn) {
 /** O transcritor é o reconhecimento de fala do macOS: nos outros sistemas o botão não aparece */
 const canDictate = window.ovseer.platform === 'darwin'
 const dictation = useDictation((text) => {
+  if (voiceCall.value) {
+    // A fala é uma mensagem própria: não envia nem apaga um rascunho digitado antes da ligação.
+    onAct({ type: 'reply', text })
+    return
+  }
   draft.value = draft.value.trim() ? `${draft.value.replace(/\s+$/, '')} ${text}` : text
   nextTick(() => {
     autosize()
     box.value?.focus()
   })
+}, () => voiceCall.value, () => info.value ? [info.value.project, chatTitle.value] : [])
+const call = useVoiceConversation({
+  active: voiceCall,
+  busy: () => statusKind.value === 'live',
+  speaking: () => voicePendingCount.value > 0,
+  voicePhase: () => voicePhase.value,
+  microphone: dictation,
+  end: endVoiceCall
 })
+useVoiceCallOwnership(voiceCall, endVoiceCall)
 
 /** Agente livre: envia; ocupado: entra na fila (sai sozinha quando a resposta atual terminar). */
 async function send(text = draft.value, managerTaskId?: string) {
@@ -2096,7 +2140,12 @@ onMounted(async () => {
   }
   offs.push(api.onAgentEvent((u, ev) => u === uid && onEvent(ev)))
   offs.push(api.onVoiceQueue((q) => { if (q.uid === uid) voicePendingCount.value = q.pending }))
-  offs.push(api.onVoiceError((e) => { if (e.uid === uid) voiceError.value = e.message }))
+  offs.push(api.onVoicePhase((q) => { if (q.uid === uid) voicePhase.value = q.phase }))
+  offs.push(api.onVoiceError((e) => {
+    if (e.uid !== uid) return
+    voiceError.value = e.message
+    if (voiceCall.value) endVoiceCall()
+  }))
   offs.push(() => clearTimeout(textTimer))
   document.addEventListener('mousedown', onDocClick)
   offs.push(() => document.removeEventListener('mousedown', onDocClick))
@@ -2215,7 +2264,7 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
         <Icon name="clock" :size="13" /><span>{{ scheduleSummary.count }}</span>
       </span>
       <button type="button" class="ghost icon head-btn" :class="{ on: simulatorOpen }" :aria-pressed="simulatorOpen" title="Simuladores iOS e Android" @click="simulatorOpen = !simulatorOpen"><Icon name="smartphone" :size="15" /></button>
-      <button v-if="voicePlatform" type="button" class="ghost icon head-btn" :class="{ on: voiceActive() }" :title="voiceActive() ? 'Desativar voz deste agente' : 'Ativar voz deste agente'" @click="toggleVoice"><Icon name="volume" :size="15" /></button>
+      <button v-if="voicePlatform && !voiceCall" type="button" class="ghost icon head-btn" :class="{ on: voiceActive() }" :title="voiceActive() ? 'Desativar voz deste agente' : 'Ativar voz deste agente'" @click="toggleVoice"><Icon name="volume" :size="15" /></button>
       <button v-if="voicePlatform && voicePendingCount" type="button" class="ghost icon head-btn" title="Interromper e limpar áudios deste agente" @click="stopVoice"><Icon name="stop" :size="13" /></button>
       <div v-if="!docked" ref="gridRoot" class="grid-menu">
         <button type="button" class="ghost icon head-btn" :class="{ on: gridOpen }" title="Posicionar a janela na tela" @click="gridOpen = !gridOpen">
@@ -2526,6 +2575,14 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
       <p v-if="attachError" class="att-err">{{ attachError }}</p>
       <p v-if="voiceError" class="att-err">Voz: {{ voiceError }} <button type="button" class="ghost" @click="voiceSetup = true">Configurar</button></p>
       <p v-if="dictation.error.value" class="att-err">{{ dictation.error.value }}</p>
+      <div v-if="voiceCall" class="voice-call">
+        <Icon name="phone" :size="13" />
+        <span role="status" aria-live="polite">Ligação · {{ call.state.value }}</span>
+        <span class="spacer" />
+        <button type="button" class="ghost icon" :title="call.muted.value ? 'Ativar microfone' : 'Silenciar microfone'" :aria-label="call.muted.value ? 'Ativar microfone' : 'Silenciar microfone'" :aria-pressed="call.muted.value" @click="call.toggleMute"><Icon :name="call.muted.value ? 'micOff' : 'mic'" :size="14" /></button>
+        <button v-if="voicePendingCount" type="button" class="ghost icon" title="Parar resposta em voz" aria-label="Parar resposta em voz" @click="stopVoice"><Icon name="stop" :size="13" /></button>
+        <button type="button" class="ghost icon end-call" title="Encerrar ligação" aria-label="Encerrar ligação" @click="endVoiceCall"><Icon name="x" :size="15" /></button>
+      </div>
       <textarea
         ref="box"
         v-model="draft"
@@ -2555,8 +2612,9 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
           </div>
         </div>
         <span class="spacer" />
+        <button v-if="canDictate" type="button" class="ghost icon call-toggle" :class="{ on: voiceCall }" :disabled="!ready || voiceCallStarting" :title="voiceCall ? 'Encerrar ligação com este agente' : 'Ligar para este agente'" :aria-label="voiceCall ? 'Encerrar ligação com este agente' : 'Ligar para este agente'" :aria-pressed="voiceCall" @click="toggleVoiceCall"><Icon name="phone" :size="15" /></button>
         <!-- ditado: um clique grava, outro transcreve para o campo -->
-        <div v-if="canDictate" class="dictate" :class="dictation.phase.value">
+        <div v-if="canDictate && !voiceCall" class="dictate" :class="dictation.phase.value">
           <template v-if="dictation.phase.value === 'recording'">
             <button type="button" class="ghost icon dict-x" title="Descartar a gravação" @click="dictation.cancel"><Icon name="x" :size="13" /></button>
             <span class="dict-time mono">{{ dictation.time.value }}</span>
@@ -2974,6 +3032,11 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
 .slash-opt small { font-size: 12px; color: var(--muted); flex: 1; min-width: 0; text-align: left; }
 .slash-opt kbd { font-family: var(--mono); font-size: 10.5px; color: var(--faint); flex: none; }
 .composer:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); }
+.call-toggle { flex: none; width: 28px; height: 28px; padding: 0; color: var(--muted); }
+.call-toggle.on { color: var(--accent); background: var(--accent-soft); }
+.voice-call { display: flex; align-items: center; gap: 7px; padding: 4px 6px; border-bottom: 1px solid var(--border); color: var(--accent); font-size: 12px; }
+.voice-call button { width: 26px; height: 26px; padding: 0; color: var(--muted); }
+.voice-call .end-call { color: var(--del); }
 .composer textarea { border: 0; background: transparent; padding: 6px 6px 2px; font-size: var(--agent-size, 14px); line-height: 1.45; max-height: 200px; overflow-y: auto; }
 .composer textarea:focus { box-shadow: none; }
 .row { display: flex; align-items: center; gap: 6px; min-width: 0; }
