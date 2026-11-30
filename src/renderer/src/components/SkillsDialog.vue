@@ -77,7 +77,10 @@ onMounted(() => { if (state.ovseer?.connected) void load() })
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div class="library">
         <aside>
-          <div class="tools"><input v-model="search" type="search" placeholder="Buscar skill" aria-label="Buscar skill" /><button class="ghost icon" :disabled="loading || busy" title="Atualizar biblioteca" @click="load"><Icon name="refresh" :size="15" /></button></div>
+          <div class="tools">
+            <label class="search-field"><Icon name="search" :size="15" aria-hidden="true" /><input v-model="search" type="search" placeholder="Buscar skill" aria-label="Buscar skill" /></label>
+            <button class="ghost icon" :disabled="loading || busy" title="Atualizar biblioteca" @click="load"><Icon name="refresh" :size="15" /></button>
+          </div>
           <button class="primary" :disabled="busy" @click="create"><Icon name="plus" :size="14" /> Nova skill</button>
           <small v-if="loading" class="muted">Carregando…</small>
           <div class="catalog">
@@ -138,8 +141,12 @@ onMounted(() => { if (state.ovseer?.connected) void load() })
 .library { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 20px; min-height: 420px; }
 aside, section, form { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 aside { border-right: 1px solid var(--border); padding-right: 16px; }
-.tools { display: flex; gap: 4px; }
-.tools input { min-width: 0; width: 100%; }
+.tools { display: flex; align-items: center; gap: 8px; }
+.tools > button { flex: none; }
+.search-field { display: flex; flex-direction: row; align-items: center; flex: 1; min-width: 0; height: 34px; gap: 8px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--muted); cursor: text; transition: border-color 0.12s, box-shadow 0.12s; }
+.search-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.search-field input { appearance: none; min-width: 0; width: 100%; padding: 0; border: 0; outline: none; background: transparent; color: var(--text); font-size: 12.5px; user-select: text; }
+.search-field input::placeholder { color: var(--muted); opacity: 1; }
 .catalog { max-height: 58vh; overflow: auto; display: flex; flex-direction: column; gap: 5px; }
 .skill { display: flex; flex-direction: column; align-items: stretch; gap: 5px; text-align: left; height: auto; padding: 10px; white-space: normal; }
 .skill strong { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; }
