@@ -77,6 +77,7 @@ async function checkUpdate() {
       <button class="ghost item" @click="(open = false), (state.showServices = true)">
         <Icon name="server" :size="14" /> Serviços
       </button>
+      <button class="ghost item" @click="(open = false), (state.showSkills = true)"><Icon name="layers" :size="14" /> Biblioteca de skills</button>
       <button class="ghost item" :disabled="checkingUpdate || state.update?.status === 'checking' || state.update?.status === 'downloading'" @click="checkUpdate">
         <Icon name="refresh" :size="14" /> Verificar atualizações
       </button>

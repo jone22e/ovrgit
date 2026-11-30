@@ -188,6 +188,11 @@ const api: OvseerApi = {
     return () => ipcRenderer.off('term:exit', h)
   },
   ovseerStatus: () => ipcRenderer.invoke('ovseer:status'),
+  skillsList: () => ipcRenderer.invoke('skills:list'),
+  skillRead: (id) => ipcRenderer.invoke('skills:read', id),
+  skillCreate: (input) => ipcRenderer.invoke('skills:create', input),
+  skillUpdate: (id, input, version) => ipcRenderer.invoke('skills:update', id, input, version),
+  skillEnable: (id, enabled) => ipcRenderer.invoke('skills:enable', id, enabled),
   ovseerLogin: () => ipcRenderer.invoke('ovseer:login'),
   ovseerCancelLogin: () => ipcRenderer.invoke('ovseer:cancelLogin'),
   ovseerLogout: () => ipcRenderer.invoke('ovseer:logout'),

@@ -21,6 +21,7 @@ import { findBinary, runCli } from './cli'
 import { findFavicon } from './favicon'
 import { findPullRequest, publishInfo, publishToGitHub } from './github'
 import * as ovseer from './ovseer'
+import * as skills from './skills'
 import * as safety from './safety'
 import * as branches from './branches'
 import * as pr from './pullRequest'
@@ -559,6 +560,14 @@ function registerIpc() {
     if (o && Number.isFinite(dx) && Number.isFinite(dy)) w.setPosition(Math.round(o[0] + dx), Math.round(o[1] + dy))
   })
   ipcMain.handle('ovseer:status', () => ovseer.status())
+  ipcMain.handle('skills:list', skills.listSkills)
+  ipcMain.handle('skills:read', (_e, id: string) => skills.readSkill(id))
+  ipcMain.handle('skills:create', (_e, input: unknown) => skills.createSkill(input))
+  ipcMain.handle('skills:update', (_e, id: string, input: unknown, version: number) => skills.updateSkill(id, input, version))
+  ipcMain.handle('skills:enable', (_e, id: string, enabled: boolean) => {
+    if (typeof enabled !== 'boolean') throw new Error('Informe se a skill deve ser ativada.')
+    return skills.enableSkill(id, enabled)
+  })
   ipcMain.handle('ovseer:login', () => ovseer.login())
   ipcMain.handle('ovseer:cancelLogin', () => ovseer.cancelLogin())
   ipcMain.handle('ovseer:logout', () => {
@@ -1040,6 +1049,7 @@ app.whenReady().then(() => {
     .startAgentApi({
       schedules: scheduler ?? undefined,
       scheduleAgent: (uid) => agentChat.agentInfo(uid),
+      skills: { list: skills.listSkills, read: skills.readSkill, create: skills.createSkill, update: skills.updateSkill, enable: skills.enableSkill },
       simulators: simulatorAgentBackend,
       services: () => getSettings().services,
       states: services.serviceStates,

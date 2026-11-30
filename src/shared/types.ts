@@ -1094,6 +1094,11 @@ export interface ProviderStatus {
 }
 
 export interface OvseerApi {
+  skillsList(): Promise<import('./skills').LibrarySkill[]>
+  skillRead(id: string): Promise<import('./skills').SharedSkill>
+  skillCreate(input: import('./skills').SkillInput): Promise<import('./skills').SharedSkill>
+  skillUpdate(id: string, input: import('./skills').SkillInput, version: number): Promise<import('./skills').SharedSkill>
+  skillEnable(id: string, enabled: boolean): Promise<void>
   simulatorList(): Promise<SimulatorCatalog>
   simulatorDebugProjects(roots: string[]): Promise<SimulatorDebugProject[]>
   simulatorCheckEnvironment(roots: string[], platform: SimulatorPlatform, deviceId: string): Promise<SimulatorEnvironmentReport>

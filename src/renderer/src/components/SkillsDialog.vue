@@ -1,0 +1,153 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { api, state } from '../store'
+import { validateSkillInput, type LibrarySkill, type SharedSkill, type SkillInput } from '@shared/skills'
+import Modal from './Modal.vue'
+import Icon from './Icon.vue'
+
+const emit = defineEmits<{ close: [] }>()
+const rows = ref<LibrarySkill[]>([])
+const selected = ref<SharedSkill | null>(null)
+const search = ref('')
+const busy = ref(false), error = ref(''), loading = ref(false), editing = ref(false)
+const empty = (): SkillInput => ({ name: '', description: '', instructions: '', providers: ['codex', 'claude'], files: [] })
+const draft = ref(empty())
+const filtered = computed(() => rows.value.filter((s) => `${s.name} ${s.description} ${s.authorName}`.toLowerCase().includes(search.value.toLowerCase())))
+const installed = computed(() => rows.value.find((s) => s.id === selected.value?.id))
+const own = computed(() => selected.value?.authorId === state.ovseer?.user?.id)
+const message = (e: unknown) => String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+let request = 0
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    rows.value = await api.skillsList()
+    const current = rows.value.find((s) => s.id === selected.value?.id)
+    if (!editing.value && current && current.version !== selected.value?.version) await pick(current.id)
+  } catch (e) { error.value = message(e) }
+  finally { loading.value = false }
+}
+async function pick(id: string) {
+  const token = ++request
+  editing.value = false
+  selected.value = null
+  error.value = ''
+  try { const skill = await api.skillRead(id); if (token === request) selected.value = skill }
+  catch (e) { if (token === request) error.value = message(e) }
+}
+function create() { request++; selected.value = null; draft.value = empty(); editing.value = true; error.value = '' }
+function edit() {
+  if (!selected.value || !own.value) return
+  draft.value = structuredClone({ name: selected.value.name, description: selected.value.description, instructions: selected.value.instructions, providers: [...selected.value.providers], files: selected.value.files.map((f) => ({ ...f })) })
+  editing.value = true
+}
+async function save() {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    const input = validateSkillInput(draft.value)
+    selected.value = selected.value ? await api.skillUpdate(selected.value.id, input, selected.value.version) : await api.skillCreate(input)
+    editing.value = false
+    await load()
+  } catch (e) { error.value = message(e) }
+  finally { busy.value = false }
+}
+async function activate(enabled: boolean) {
+  if (!selected.value || busy.value) return
+  busy.value = true
+  error.value = ''
+  try { await api.skillEnable(selected.value.id, enabled); await load() }
+  catch (e) { error.value = message(e) }
+  finally { busy.value = false }
+}
+onMounted(() => { if (state.ovseer?.connected) void load() })
+</script>
+
+<template>
+  <Modal title="Biblioteca de skills" :width="960" @close="emit('close')">
+    <p class="intro muted">Skills compartilhadas com todos os usuários do Ovseer. Ative as que quiser usar com seus agentes neste computador.</p>
+    <template v-if="!state.ovseer?.connected">
+      <p>Conecte sua conta do Ovseer para acessar a biblioteca.</p>
+      <button class="primary" @click="emit('close'); state.showSettings = true">Abrir configurações</button>
+    </template>
+    <template v-else>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <div class="library">
+        <aside>
+          <div class="tools"><input v-model="search" type="search" placeholder="Buscar skill" aria-label="Buscar skill" /><button class="ghost icon" :disabled="loading || busy" title="Atualizar biblioteca" @click="load"><Icon name="refresh" :size="15" /></button></div>
+          <button class="primary" :disabled="busy" @click="create"><Icon name="plus" :size="14" /> Nova skill</button>
+          <small v-if="loading" class="muted">Carregando…</small>
+          <div class="catalog">
+            <button v-for="s in filtered" :key="s.id" class="skill" :class="{ on: selected?.id === s.id }" :disabled="busy" @click="pick(s.id)">
+              <strong>{{ s.name }} <Icon v-if="s.enabled" name="check" :size="12" /></strong>
+              <span>{{ s.description }}</span>
+              <small>{{ s.authorName }} · v{{ s.version }} · {{ s.providers.join(' / ') }}</small>
+            </button>
+            <p v-if="!loading && !filtered.length" class="muted">Nenhuma skill encontrada.</p>
+          </div>
+        </aside>
+        <section>
+          <form v-if="editing" @submit.prevent="save">
+            <p class="public-note">Ao salvar, esta skill ficará visível para todos os usuários. Inclua somente conteúdo que possa ser compartilhado.</p>
+            <label>Nome<input v-model="draft.name" type="text" required maxlength="64" placeholder="revisar-alteracoes" :disabled="busy" /></label>
+            <label>Quando usar<textarea v-model="draft.description" required maxlength="500" rows="2" :disabled="busy" /></label>
+            <fieldset :disabled="busy"><legend>Compatibilidade</legend><label v-for="p in (['codex', 'claude'] as const)" :key="p" class="check"><input v-model="draft.providers" type="checkbox" :value="p" /> {{ p === 'codex' ? 'Codex CLI' : 'Claude CLI' }}</label></fieldset>
+            <label>Instruções<textarea v-model="draft.instructions" required rows="12" class="instructions" :disabled="busy" placeholder="Descreva o procedimento e quando aplicá-lo…" /></label>
+            <details><summary>Arquivos de apoio (opcional)</summary>
+              <div v-for="(file, index) in draft.files" :key="index" class="support">
+                <label>Caminho<input v-model="file.path" type="text" :disabled="busy" placeholder="references/guia.md" /></label>
+                <label>Conteúdo<textarea v-model="file.content" :disabled="busy" rows="5" class="instructions" /></label>
+                <button type="button" class="ghost small" :disabled="busy" @click="draft.files.splice(index, 1)">Remover arquivo</button>
+              </div>
+              <button type="button" class="small" :disabled="busy || draft.files.length >= 20" @click="draft.files.push({ path: 'references/', content: '' })">Adicionar arquivo</button>
+            </details>
+            <div class="buttons"><button type="button" :disabled="busy" @click="editing = false">Cancelar</button><button class="primary" :disabled="busy" type="submit">{{ busy ? 'Salvando…' : 'Salvar na biblioteca pública' }}</button></div>
+          </form>
+          <template v-else-if="selected">
+            <div class="detail-head"><h4>{{ selected.name }}</h4><button v-if="own" class="ghost small" :disabled="busy" @click="edit">Editar</button></div>
+            <p>{{ selected.description }}</p>
+            <small class="muted">{{ selected.authorName }} · versão {{ selected.version }} · {{ selected.providers.join(' / ') }}</small>
+            <pre class="preview">{{ selected.instructions }}</pre>
+            <details v-for="file in selected.files" :key="file.path"><summary>{{ file.path }}</summary><pre class="preview">{{ file.content }}</pre></details>
+            <div class="buttons">
+              <button v-if="installed?.enabled && installed.installedVersion !== selected.version" :disabled="busy" @click="activate(true)">Atualizar para v{{ selected.version }}</button>
+              <button :class="{ primary: !installed?.enabled }" :disabled="busy" @click="activate(!installed?.enabled)">{{ busy ? 'Aguarde…' : installed?.enabled ? 'Desativar neste computador' : 'Ativar neste computador' }}</button>
+            </div>
+            <small v-if="installed?.enabled" class="muted">Versão instalada: {{ installed.installedVersion }}. Disponível para novas execuções dos CLIs; agentes já abertos recebem a lista na próxima mensagem.</small>
+          </template>
+          <p v-else class="muted empty">Escolha uma skill para consultar as instruções ou crie uma nova.</p>
+        </section>
+      </div>
+    </template>
+  </Modal>
+</template>
+
+<style scoped>
+.intro { margin: 0; font-size: 12.5px; }
+.library { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 20px; min-height: 420px; }
+aside, section, form { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+aside { border-right: 1px solid var(--border); padding-right: 16px; }
+.tools { display: flex; gap: 4px; }
+.tools input { min-width: 0; width: 100%; }
+.catalog { max-height: 58vh; overflow: auto; display: flex; flex-direction: column; gap: 5px; }
+.skill { display: flex; flex-direction: column; align-items: stretch; gap: 5px; text-align: left; height: auto; padding: 10px; white-space: normal; }
+.skill strong { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; }
+.skill span, .skill small { font-size: 11px; color: var(--muted); font-weight: 400; }
+.skill.on { border-color: var(--accent); background: var(--accent-soft); }
+.detail-head, .buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.detail-head h4 { margin: 0; flex: 1; }
+section p { margin: 0; font-size: 13px; }
+label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+label input, textarea { width: 100%; }
+fieldset { display: flex; gap: 16px; border: 1px solid var(--border); border-radius: 8px; }
+.check { flex-direction: row; align-items: center; }
+.check input { width: auto; }
+.instructions, .preview { font-family: var(--mono); font-size: 12px; line-height: 1.5; }
+.preview { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; max-height: 38vh; overflow: auto; padding: 12px; background: var(--bg); border-radius: 8px; }
+.public-note { color: var(--muted); font-size: 12px; }
+.support { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.empty { padding: 32px 16px; }
+summary { cursor: pointer; font-size: 12px; margin-bottom: 8px; }
+@media (max-width: 700px) { .library { grid-template-columns: 1fr; } aside { border-right: 0; padding-right: 0; } .catalog { max-height: 180px; } }
+</style>

@@ -2,6 +2,7 @@ import http from 'node:http'
 import { randomBytes } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
 import type { AgentWindowInfo, Service, ServiceState } from '../shared/types'
+import type { LibrarySkill, SharedSkill } from '../shared/skills'
 import { ScheduleError, type Scheduler } from './schedules'
 import { validSimulatorAction, type SimulatorAction, type SimulatorCatalog, type SimulatorDevice } from '../shared/simulator'
 
@@ -13,6 +14,13 @@ import { validSimulatorAction, type SimulatorAction, type SimulatorCatalog, type
  */
 
 export interface AgentApiBackend {
+  skills?: {
+    list(): Promise<LibrarySkill[]>
+    read(id: string): Promise<SharedSkill>
+    create(input: unknown): Promise<SharedSkill>
+    update(id: string, input: unknown, version: number): Promise<SharedSkill>
+    enable(id: string, enabled: boolean): Promise<void>
+  }
   schedules?: Pick<Scheduler, 'list' | 'create' | 'update' | 'enable' | 'remove' | 'run'>
   scheduleAgent?: (uid: string) => AgentWindowInfo | null
   services(): Service[]
@@ -38,15 +46,18 @@ export interface AgentApiBackend {
 /** Corpo JSON de um pedido (limitado a 64 KB) */
 function readBody(req: http.IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
-    let data = ''
+    const chunks: Buffer[] = []
+    let bytes = 0
     req.on('data', (c: Buffer) => {
-      data += c.toString('utf8')
-      if (data.length > 65_536) {
+      bytes += c.length
+      if (bytes > 65_536) {
         reject(new Error('Corpo grande demais.'))
         req.destroy()
+        return
       }
+      chunks.push(c)
     })
-    req.on('end', () => resolve(data))
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
     req.on('error', reject)
   })
 }
@@ -88,6 +99,29 @@ export function startAgentApi(backend: AgentApiBackend): Promise<AgentApiInfo> {
       const auth = req.headers.authorization ?? ''
       if (auth !== `Bearer ${token}`) return json(res, 401, { error: 'Token inválido. Use o cabeçalho Authorization: Bearer <token> da nota de serviços.' })
       const parts = url.pathname.split('/').filter(Boolean).map((p) => decodeURIComponent(p))
+      if (parts[0] === 'skills') {
+        const skills = backend.skills
+        if (!skills) return json(res, 503, { error: 'Biblioteca de skills indisponível.' })
+        const id = parts[1], action = parts[2]
+        if (parts.length > 3) return json(res, 404, { error: 'Rota de skill desconhecida.' })
+        if (req.method === 'GET' && !action) return json(res, 200, id ? await skills.read(id) : { skills: await skills.list() })
+        if ((req.method === 'POST' && !id) || (req.method === 'PUT' && id && !action) || (req.method === 'POST' && id && action === 'enable')) {
+          let data: Record<string, unknown>
+          try {
+            data = JSON.parse(await readBody(req))
+            if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error()
+          } catch { return json(res, 400, { error: 'Envie um objeto JSON válido.' }) }
+          try {
+            if (action === 'enable') {
+              if (typeof data.enabled !== 'boolean') return json(res, 400, { error: 'Informe enabled como booleano.' })
+              await skills.enable(id, data.enabled)
+              return json(res, 200, { enabled: data.enabled })
+            }
+            return json(res, id ? 200 : 201, id ? await skills.update(id, data, data.version as number) : await skills.create(data))
+          } catch (e) { return json(res, 400, { error: String((e as Error).message ?? e) }) }
+        }
+        return json(res, 405, { error: 'Use GET/POST /skills, GET/PUT /skills/{id}, POST /skills/{id}/enable.' })
+      }
       if (parts[0] === 'schedules') {
         const schedules = backend.schedules
         if (!schedules) return json(res, 503, { error: 'Agendamentos indisponíveis nesta instância.' })

@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it, vi } from 'vitest'
+import http from 'node:http'
 import type { Service, ServiceState } from '../src/shared/types'
 import { resolveService, startAgentApi, stopAgentApi } from '../src/main/agentApi'
 
@@ -19,6 +20,12 @@ const simulators = {
   openUrl: vi.fn(async () => ({ opened: true }))
 }
 const backend = {
+  skills: {
+    list: vi.fn(async () => []), read: vi.fn(async () => ({ id: 'skill' } as any)),
+    create: vi.fn(async (input: unknown) => ({ id: 'skill', ...input as object } as any)),
+    update: vi.fn(async (id: string, input: unknown, version: number) => ({ id, ...input as object, version: version + 1 } as any)),
+    enable: vi.fn(async () => {})
+  },
   simulators,
   services: () => services,
   states: () => services.map((s) => states.get(s.id) ?? { id: s.id, status: 'stopped' as const }),
@@ -46,6 +53,32 @@ afterAll(stopAgentApi)
 const call = (path: string, method = 'GET', token = api.token, body?: unknown) => fetch(`http://127.0.0.1:${api.port}${path}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
 
 describe('API local dos serviços para os agentes', () => {
+  it('preserva acentos nas instruções mesmo quando o JSON chega em partes', async () => {
+    const body = Buffer.from(JSON.stringify({ name: 'acao', description: 'Quando revisar', instructions: 'ação' }))
+    const split = body.indexOf(Buffer.from('ç')) + 1
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = http.request(`http://127.0.0.1:${api.port}/skills`, { method: 'POST', headers: { Authorization: `Bearer ${api.token}`, 'Content-Type': 'application/json' } }, (res) => {
+        res.resume(); res.on('end', () => resolve(res.statusCode!))
+      })
+      req.on('error', reject)
+      req.write(body.subarray(0, split))
+      setTimeout(() => req.end(body.subarray(split)), 10)
+    })
+    expect(status).toBe(201)
+    expect(backend.skills.create).toHaveBeenLastCalledWith(expect.objectContaining({ instructions: 'ação' }))
+  })
+  it('protege e disponibiliza a biblioteca para o agente criar e ativar skills', async () => {
+    expect((await call('/skills', 'GET', 'errado')).status).toBe(401)
+    expect(await (await call('/skills')).json()).toEqual({ skills: [] })
+    const input = { name: 'revisar-api', description: 'Quando revisar', instructions: 'Confira a API' }
+    expect((await call('/skills', 'POST', api.token, input)).status).toBe(201)
+    expect(backend.skills.create).toHaveBeenCalledWith(input)
+    expect((await call('/skills/skill', 'PUT', api.token, { ...input, version: 2 })).status).toBe(200)
+    expect(backend.skills.update).toHaveBeenCalledWith('skill', { ...input, version: 2 }, 2)
+    expect((await call('/skills/skill/enable', 'POST', api.token, { enabled: 'sim' })).status).toBe(400)
+    expect((await call('/skills/skill/enable', 'POST', api.token, { enabled: true })).status).toBe(200)
+    expect(backend.skills.enable).toHaveBeenCalledWith('skill', true)
+  })
   it('acha pelo id ou pelo nome, sem acento nem maiúsculas', () => {
     expect(resolveService(services, 'db')?.id).toBe('db')
     expect(resolveService(services, 'banco de dados')?.id).toBe('db')

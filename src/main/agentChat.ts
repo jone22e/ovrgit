@@ -32,6 +32,7 @@ import { chromeTools, type ChromeSession } from './chromeBridge'
 import type { PersistentMcpEndpoint } from './persistentMcp'
 import { schedulesNote } from '../shared/schedulesNote'
 import { SubagentHistory } from './subagentHistory'
+import { skillsNote } from './skills'
 import type { SubagentUpdate } from '../shared/subagents'
 
 /**
@@ -2009,7 +2010,7 @@ export async function sendToAgent(uid: string, text: string, opts: AgentSendOpti
       const simulators = setup?.simulatorNote?.() ?? ''
       const changed = simulators !== w.lastSimulators
       w.lastSimulators = simulators
-      const { prompt, inlineImages } = composeMessage('claude', (changed && simulators ? `${simulators}\n\n` : '') + text, attachments)
+      const { prompt, inlineImages } = composeMessage('claude', [skillsNote('claude'), changed ? simulators : '', text].filter(Boolean).join('\n\n'), attachments)
       if (w.claudeState) w.claudeState.done = false
       if (!w.turnDone) w.claudeCompletion?.steer()
       w.turnDone = false
@@ -2141,7 +2142,7 @@ export async function sendToAgent(uid: string, text: string, opts: AgentSendOpti
   const artifacts = artifactsRule(artifactsDir(w.info.cwd))
   // serviços rodando no computador (menu Serviços): o agente fica sabendo das portas e não sobe duplicados.
   // Claude recebe a cada pedido (no prompt de sistema); Codex e Antigravity, no primeiro e quando a lista muda.
-  const services = [servicesNote(), schedulesNote(agentApiInfo(), w.info)].filter(Boolean).join('\n\n')
+  const services = [servicesNote(), schedulesNote(agentApiInfo(), w.info), skillsNote(provider)].filter(Boolean).join('\n\n')
   const servicesChanged = services !== (w.lastServices ?? '')
   w.lastServices = services
   const servicesBlock = services && provider !== 'claude' && (servicesChanged || !w.info.sessionId) ? `${services}\n\n` : ''

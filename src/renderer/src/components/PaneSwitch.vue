@@ -58,6 +58,7 @@ function go(v: 'agents' | 'changes' | 'files' | 'history') {
       <span v-else-if="failedDeploys" class="deploy-failed" title="Há deploy que falhou">!</span>
     </button>
     <span class="gap" />
+    <button :class="{ on: state.showSkills }" title="Biblioteca de skills compartilhadas" @click="state.showSkills = true"><Icon name="layers" :size="18" /><span class="lbl">Skills</span></button>
     <!-- conta e configurações no pé, como no Codex -->
     <UserMenu side />
   </nav>
