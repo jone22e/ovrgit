@@ -3,6 +3,7 @@ import { count } from '@shared/plural'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type { AwsStatus, Service, ServiceState } from '@shared/types'
 import { api, openTerminalTab, state, toast } from '../store'
+import { restartRunningServices } from '../serviceActions'
 import Icon from './Icon.vue'
 
 /**
@@ -105,6 +106,7 @@ function toggle() {
 }
 
 async function start(s: Service) {
+  if (bulkBusy.value || busy.value) return
   busy.value = s.id
   try {
     await api.serviceStart(s.id)
@@ -115,6 +117,7 @@ async function start(s: Service) {
   }
 }
 async function stop(s: Service) {
+  if (bulkBusy.value || busy.value) return
   busy.value = s.id
   try {
     await api.serviceStop(s.id)
@@ -139,7 +142,7 @@ async function terminateExternal(id: string, pid: number) {
 const stopped = computed(() => services.value.filter((s) => stateOf(s.id)?.status !== 'running'))
 const startingAll = ref(false)
 async function startAll() {
-  if (startingAll.value) return
+  if (bulkBusy.value || busy.value) return
   startingAll.value = true
   const failed: string[] = []
   for (const s of [...stopped.value]) {
@@ -155,10 +158,24 @@ async function startAll() {
 /** "Interromper todos": só os serviços locais; a conexão com a AWS fica como está */
 const stoppingAll = ref(false)
 async function stopAll() {
-  if (stoppingAll.value) return
+  if (bulkBusy.value || busy.value) return
   stoppingAll.value = true
   for (const s of [...running.value]) await api.serviceStop(s.id).catch(() => undefined)
   stoppingAll.value = false
+}
+const restartingAll = ref(false)
+const bulkBusy = computed(() => startingAll.value || stoppingAll.value || restartingAll.value)
+async function restartAll() {
+  if (bulkBusy.value || busy.value) return
+  restartingAll.value = true
+  try {
+    const failed = await restartRunningServices(api, [...services.value])
+    if (failed.length) toast(`Não deu para reiniciar: ${failed.join(', ')}`)
+  } catch (e) {
+    toast(cleanErr(e))
+  } finally {
+    restartingAll.value = false
+  }
 }
 function manage() {
   open.value = false
@@ -192,11 +209,17 @@ onUnmounted(() => {
       <div class="head">
         <strong>Serviços</strong>
         <span class="head-right">
-          <button v-if="stopped.length" type="button" class="ghost start-all" :disabled="startingAll" :title="`Inicia os ${stopped.length} serviços parados`" @click="startAll">
-            <Icon name="play" :size="10" /> {{ startingAll ? 'Iniciando…' : 'Iniciar todos' }}
+          <button type="button" class="ghost icon bulk-action start-all" :disabled="bulkBusy || !!busy || !stopped.length" aria-label="Iniciar todos" :title="startingAll ? 'Iniciando…' : `Iniciar todos: ${stopped.length} serviços parados`" @click="startAll">
+            <span v-if="startingAll" class="spinner" />
+            <Icon v-else name="play" :size="13" />
           </button>
-          <button v-if="running.length" type="button" class="ghost start-all stop-all" :disabled="stoppingAll" :title="`Interrompe os ${running.length} serviços rodando (a AWS fica como está)`" @click="stopAll">
-            <Icon name="stop" :size="10" /> {{ stoppingAll ? 'Interrompendo…' : 'Interromper todos' }}
+          <button type="button" class="ghost icon bulk-action restart-all" :disabled="bulkBusy || !!busy || !running.length" aria-label="Reiniciar os ligados" :title="restartingAll ? 'Reiniciando…' : `Reiniciar os ${running.length} serviços ligados`" @click="restartAll">
+            <span v-if="restartingAll" class="spinner" />
+            <Icon v-else name="refresh" :size="13" />
+          </button>
+          <button type="button" class="ghost icon bulk-action stop-all" :disabled="bulkBusy || !!busy || !running.length" aria-label="Interromper todos" :title="stoppingAll ? 'Interrompendo…' : `Interromper todos: ${running.length} serviços rodando (a AWS fica como está)`" @click="stopAll">
+            <span v-if="stoppingAll" class="spinner" />
+            <Icon v-else name="stop" :size="13" />
           </button>
           <small class="faint">{{ running.length ? `${running.length} rodando` : 'nenhum rodando' }}</small>
         </span>
@@ -241,8 +264,8 @@ onUnmounted(() => {
           <small v-if="portsOf(s.id).length > 3" class="faint" :title="portsOf(s.id).slice(3).map((p) => `:${p}`).join(' ')">+{{ portsOf(s.id).length - 3 }}</small>
         </span>
         <small v-else class="side faint ellipsis" :title="stateOf(s.id)?.lastLine">{{ stateOf(s.id)?.status === 'running' ? (stateOf(s.id)?.lastLine || 'rodando') : stateOf(s.id)?.status === 'exited' ? 'encerrado' : 'parado' }}</small>
-        <button v-if="stateOf(s.id)?.status === 'running'" type="button" class="ghost icon small" title="Parar" :disabled="busy === s.id" @click="stop(s)"><Icon name="stop" :size="12" /></button>
-        <button v-else type="button" class="ghost icon small play" title="Iniciar" :disabled="busy === s.id" @click="start(s)"><Icon name="play" :size="12" /></button>
+        <button v-if="stateOf(s.id)?.status === 'running'" type="button" class="ghost icon small" title="Parar" :disabled="bulkBusy || !!busy" @click="stop(s)"><Icon name="stop" :size="12" /></button>
+        <button v-else type="button" class="ghost icon small play" title="Iniciar" :disabled="bulkBusy || !!busy" @click="start(s)"><Icon name="play" :size="12" /></button>
         <button type="button" class="ghost icon small" title="Ver o terminal (aba no painel)" @click="(open = false), openTerminalTab({ kind: 'service', serviceId: s.id })"><Icon name="terminal" :size="12" /></button>
       </div>
       </div>
@@ -273,10 +296,10 @@ onUnmounted(() => {
 .head { display: flex; align-items: center; justify-content: space-between; padding: 4px 10px 6px; border-bottom: 1px solid var(--border); margin-bottom: 2px; }
 .head strong { font-size: 13px; }
 .head small { font-size: 11.5px; }
-.head-right { display: inline-flex; align-items: center; gap: 10px; }
-/* discreto: texto pequeno, só ganha cor ao passar o mouse */
-.start-all { height: 20px; padding: 0 6px; gap: 4px; border-radius: 6px; font-size: 11.5px; font-weight: 500; color: var(--muted); }
+.head-right { display: inline-flex; align-items: center; gap: 4px; }
+.head .bulk-action { width: 26px; height: 26px; padding: 0; border-radius: 6px; color: var(--muted); }
 .start-all:hover:not(:disabled) { color: var(--add); background: color-mix(in srgb, var(--add) 12%, transparent); }
+.restart-all:hover:not(:disabled) { color: var(--accent); background: var(--accent-soft); }
 .stop-all:hover:not(:disabled) { color: var(--del); background: color-mix(in srgb, var(--del) 12%, transparent); }
 .sec { margin: 6px 10px 2px; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); }
 .alert-heading { color: var(--del); }
