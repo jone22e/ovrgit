@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import * as deploy from '../src/shared/deploy'
 import * as rows from '../src/shared/deployOverviewRows'
 import { emptyDeploymentFeed } from '../src/shared/deploymentFeed'
+import * as feed from '../src/shared/deploymentFeed'
 import type { DeploymentRecord } from '../src/shared/deployments'
 
 const source = readFileSync(new URL('../src/renderer/src/components/DeployOverviewPanel.vue', import.meta.url), 'utf8')
@@ -29,6 +30,7 @@ async function panel(live: boolean) {
     if (name === 'vue') return vue
     if (name === '@shared/deploy') return deploy
     if (name === '@shared/deployOverviewRows') return rows
+    if (name === '@shared/deploymentFeed') return feed
     if (name === '../store') return { state, api: {}, loadProject: () => {}, refreshAllDeploys: () => {}, setShowDeploys: () => {} }
     if (name === './Icon.vue') return { __esModule: true, default: { render: () => null } }
     throw new Error(`Import inesperado: ${name}`)

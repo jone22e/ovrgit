@@ -21,6 +21,8 @@ interface DeployManifestBase {
   /** Nome mostrado no botão e no serviço que sobe o console (padrão: "Deploy") */
   name: string
   steps: DeployStepSpec[]
+  /** Identificação explícita opcional; sem project, usa o origin do Git. Ambientes distintos precisam ser declarados. */
+  lock?: { project?: string; environment?: string }
 }
 export interface DeployConsoleManifest extends DeployManifestBase {
   kind: 'console'
@@ -74,6 +76,14 @@ export function parseDeployManifest(text: string): DeployManifest {
   if (raw.version !== 1) throw new Error('Versão do .ovseer/deploy.json não suportada (esperada: 1).')
   if (raw.kind !== 'console' && raw.kind !== 'script') throw new Error(`Tipo de deploy não suportado: ${String(raw.kind)} (esperado: "console" ou "script").`)
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'Deploy'
+  let lock: DeployManifestBase['lock']
+  if (raw.lock !== undefined) {
+    if (!isRecord(raw.lock) || ['project', 'environment'].some((key) => raw.lock && (raw.lock as Record<string, unknown>)[key] !== undefined
+      && (typeof (raw.lock as Record<string, unknown>)[key] !== 'string' || !(raw.lock as Record<string, string>)[key].trim() || (raw.lock as Record<string, string>)[key].length > 100))) {
+      throw new Error('"lock" precisa de "project" e/ou "environment" como identificadores de até 100 caracteres.')
+    }
+    lock = { ...(typeof raw.lock.project === 'string' ? { project: raw.lock.project.trim() } : {}), ...(typeof raw.lock.environment === 'string' ? { environment: raw.lock.environment.trim() } : {}) }
+  }
   const parseSteps = (required: boolean): DeployStepSpec[] | null => {
     if (raw.steps === undefined) {
       if (required) throw new Error('O .ovseer/deploy.json de tipo "script" precisa da lista "steps" (id e title de cada etapa).')
@@ -107,12 +117,12 @@ export function parseDeployManifest(text: string): DeployManifest {
     } else if (command.includes('{target}')) {
       throw new Error('O "command" usa {target}, mas o .ovseer/deploy.json não declara "targets".')
     }
-    return { ovseer: 'deploy', version: 1, kind: 'script', name, command, steps: parseSteps(true)!, ...(targets ? { targets } : {}) }
+    return { ovseer: 'deploy', version: 1, kind: 'script', name, command, steps: parseSteps(true)!, ...(targets ? { targets } : {}), ...(lock ? { lock } : {}) }
   }
   if (typeof raw.start !== 'string' || !raw.start.trim()) throw new Error('O .ovseer/deploy.json precisa do comando "start" que sobe o console.')
   const port = Number(raw.port)
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('A "port" do .ovseer/deploy.json precisa ser um inteiro entre 1024 e 65535.')
-  return { ovseer: 'deploy', version: 1, kind: 'console', name, start: raw.start.trim(), port, steps: parseSteps(false) ?? DEFAULT_CONSOLE_STEPS }
+  return { ovseer: 'deploy', version: 1, kind: 'console', name, start: raw.start.trim(), port, steps: parseSteps(false) ?? DEFAULT_CONSOLE_STEPS, ...(lock ? { lock } : {}) }
 }
 
 // ---------- o que a API do console devolve ----------
@@ -185,6 +195,8 @@ export interface DeployLockHolder {
 }
 
 export interface DeployLock {
+  shared?: import('./deploymentLocks').SharedDeploymentLock | null
+  engineStatus?: 'free' | 'active'
   status: 'free' | 'active'
   stale: boolean
   location: string

@@ -8,6 +8,8 @@ vi.mock('electron', () => ({ shell: {}, webContents: { getAllWebContents: () => 
 vi.mock('../src/main/settings', () => ({ getSettings: () => ({ recentProjects: sources.recent, services: sources.services.map((cwd) => ({ cwd })) }), saveSettings: vi.fn() }))
 vi.mock('../src/main/services', () => ({}))
 vi.mock('../src/main/deployAuth', () => ({ requireCode: vi.fn(), requireCodeAlways: vi.fn() }))
+vi.mock('../src/main/deploymentIdentity', () => ({ deploymentIdentity: async () => ({ projectKey: 'a'.repeat(64), environment: 'default' }) }))
+vi.mock('../src/main/ovseer', () => ({ deploymentConnection: () => ({ url: 'https://example.test', workspaceId: 'workspace' }), sharedDeployLock: async () => null }))
 vi.mock('../src/main/deployScript', () => ({
   activeRoots: () => sources.active,
   snapshot: (root: string) => ({

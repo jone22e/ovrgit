@@ -24,7 +24,7 @@ function menu() {
     steps: computed(() => buildDeploySteps(manifest, current.value)),
     operation: computed(() => snap.value?.operation ?? null),
     open: true, manifestError: '', activeDeploy: null, executing: false, lockedWithoutOperation: false,
-    remoteResult: '', remoteSucceeded: false, dot: '', lockSupported: true, lockError: '', lock: null,
+    remoteResult: '', remoteSucceeded: false, dot: '', lockSupported: true, lockError: '', lockLoading: false, lock: null,
     planning: false, historyOpen: false, isScript: false, busy: '', expanded: null, confirmCancel: false,
     attemptRejected: false, failure: null, elapsed: '', isLiveRelease, isSuccessfulRelease, releaseStatusLabel,
     time: () => '', stepTime: () => '', targetTitle: (id: string) => id,

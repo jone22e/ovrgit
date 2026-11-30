@@ -13,6 +13,7 @@ import type { SharedSkill, SkillInput, SkillSummary } from '../shared/skills'
 import type { DeploymentInput } from '../shared/deployments'
 import type { DeploymentConnection, DeploymentList } from './deploymentStream'
 import { deploymentForUpload } from '../shared/deploymentFeed'
+import type { DeploymentLockClaim, DeploymentLockScope, SharedDeploymentLock } from '../shared/deploymentLocks'
 
 /**
  * Integração com o Ovseer: login (token de integração obtido pelo navegador) e vínculo de commits a tarefas.
@@ -97,6 +98,17 @@ export function deploymentConnection(): DeploymentConnection | null {
 }
 export const listDeployments = (workspaceId: string): Promise<DeploymentList> =>
   api('GET', `/api/ovrgit/deployments?workspaceId=${encodeURIComponent(workspaceId)}`)
+
+export const sharedDeployLock = async (scope: DeploymentLockScope): Promise<SharedDeploymentLock | null> => {
+  const query = new URLSearchParams({ ...scope })
+  return (await api<{ lock: SharedDeploymentLock | null }>('GET', `/api/ovrgit/deployment-locks?${query}`)).lock
+}
+export const acquireDeployLock = async (claim: DeploymentLockClaim): Promise<SharedDeploymentLock> =>
+  (await api<{ lock: SharedDeploymentLock }>('POST', '/api/ovrgit/deployment-locks/acquire', claim)).lock
+export const renewDeployLock = (claim: DeploymentLockClaim): Promise<unknown> => api('POST', '/api/ovrgit/deployment-locks/renew', claim)
+export const releaseDeployLock = (claim: DeploymentLockClaim): Promise<unknown> => api('POST', '/api/ovrgit/deployment-locks/release', claim)
+export const forceReleaseDeployLock = (scope: DeploymentLockScope, id: string): Promise<unknown> =>
+  api('POST', '/api/ovrgit/deployment-locks/force-release', { ...scope, id, confirmation: 'LIBERAR' })
 
 export async function status(): Promise<OvseerStatus> {
   if (!readToken()) return { connected: false, url: baseUrl() }

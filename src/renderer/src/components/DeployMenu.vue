@@ -67,7 +67,7 @@ const now = ref(Date.now())
 
 const repoRoot = computed(() => state.repo?.root ?? '')
 const activeDeploy = computed(() => state.deployOverview.find(({ root, snapshot }) => root === repoRoot.value && snapshot.operation))
-/** Adaptador de script: sem console, sem trava compartilhada, sem retomada */
+/** Adaptador de script: sem console nem retomada; a reserva compartilhada é feita pelo Ovseer. */
 const isScript = computed(() => manifest.value?.kind === 'script')
 /** Alvos do deploy (uma loja, um ambiente…): escolhidos a cada novo deploy, sem lembrar o anterior */
 const targets = computed(() => (manifest.value?.kind === 'script' ? manifest.value.targets ?? [] : []))
@@ -416,7 +416,7 @@ watch(repoRoot, () => void loadManifest())
 
           <div v-else-if="consoleState === 'ready' && lockSupported && lockedWithoutOperation && lock" class="lockbar" :class="{ stale: lock.stale }">
             <Icon name="lock" :size="14" />
-            <span class="txt">{{ lockLine(lock, now) }}</span>
+            <span class="txt">{{ lockLine(lock, now) }}<small v-if="lock.shared" class="shared-lock">Reserva no Ovseer: {{ lock.shared.publisherName }} · {{ lock.shared.machine }} · {{ lock.shared.environment }}. {{ lock.shared.stale ? 'Sem sinal recente; o bloqueio permanece.' : 'Bloqueio ativo.' }}</small></span>
             <template v-if="lock.stale">
               <button v-if="!confirmUnlock" class="ghost small" title="Só depois de confirmar com o outro operador que o deploy foi abandonado" @click="confirmUnlock = true; authCode = ''">Liberar trava</button>
               <template v-else>
@@ -577,7 +577,7 @@ watch(repoRoot, () => void loadManifest())
               <button v-else-if="operation.cancellable" class="small danger" :disabled="busy === 'cancel'" @click="cancelDeploy">Confirmar cancelamento</button>
             </template>
             <template v-else-if="consoleState === 'ready'">
-              <button class="small primary" :disabled="lockedWithoutOperation || busy !== ''" :title="lockedWithoutOperation && lock ? lockLine(lock, now) : 'Gera o plano e pede sua aprovação antes de iniciar'" @click="startPlanning">
+              <button class="small primary" :disabled="lockedWithoutOperation || !!lockError || lockLoading || busy !== ''" :title="lockedWithoutOperation && lock ? lockLine(lock, now) : 'Gera o plano e pede sua aprovação antes de iniciar'" @click="startPlanning">
                 <Icon name="cloudUp" :size="13" /> Novo deploy
               </button>
               <template v-if="!isScript && current?.status === 'failed' && !remoteSucceeded">
@@ -614,6 +614,7 @@ watch(repoRoot, () => void loadManifest())
 
 <style scoped>
 .deploy-menu { position: relative; -webkit-app-region: no-drag; min-width: 0; }
+.shared-lock { display: block; margin-top: 6px; font-size: 10.5px; line-height: 1.5; }
 .deploy { border: 0; height: 24px; gap: 5px; cursor: pointer; }
 .deploy:hover, .deploy.on { filter: brightness(1.15); }
 .deploy.broken { color: var(--mod); }

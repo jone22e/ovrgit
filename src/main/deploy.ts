@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import { shell, webContents } from 'electron'
+import { app, shell, webContents } from 'electron'
 import type { Service } from '../shared/types'
 import {
   parseDeployManifest, type DeployConsoleManifest, type DeployLock, type DeployManifest, type DeployOperation, type DeployOverviewEntry, type DeployPlanResult, type DeployRelease, type DeploySnapshot
@@ -11,6 +11,10 @@ import { getSettings, saveSettings } from './settings'
 import * as services from './services'
 import * as script from './deployScript'
 import { requireCode, requireCodeAlways } from './deployAuth'
+import { deploymentIdentity } from './deploymentIdentity'
+import { DeploymentMutex } from './deploymentMutex'
+import * as ovseer from './ovseer'
+import type { DeploymentLockScope } from '../shared/deploymentLocks'
 
 /**
  * Deploy pelo app: o repositório declara em `.ovseer/deploy.json` como o deploy dele funciona.
@@ -48,6 +52,30 @@ function consoleManifestOf(root: string): DeployConsoleManifest {
 
 /** Token de mutação por repositório, entregue pelo bootstrap do console */
 const tokens = new Map<string, string>()
+const plans = new Map<string, { root: string; tag: string; expiresAt: number; projectKey: string; environment: string; destination: string }>()
+let mutex: DeploymentMutex | null = null
+let lockTimer: ReturnType<typeof setInterval> | null = null
+function deploymentMutex() {
+  if (!mutex) mutex = new DeploymentMutex(path.join(app.getPath('userData'), 'deployment-reservations.json'), {
+    connection: ovseer.deploymentConnection, acquire: ovseer.acquireDeployLock, renew: ovseer.renewDeployLock,
+    release: ovseer.releaseDeployLock, get: ovseer.sharedDeployLock, inspect: snapshot
+  })
+  return mutex
+}
+export function startLockMonitor() {
+  stopLockMonitor()
+  const guard = deploymentMutex()
+  guard.start()
+  lockTimer = setInterval(() => { void guard.tick() }, 2000)
+  lockTimer.unref()
+  void guard.tick()
+}
+export function stopLockMonitor() { if (lockTimer) clearInterval(lockTimer); lockTimer = null; mutex?.stop() }
+async function lockScope(root: string, manifest: DeployManifest): Promise<DeploymentLockScope> {
+  const connection = ovseer.deploymentConnection()
+  if (!connection) throw new Error('Conecte sua conta do Ovseer e selecione um workspace para confirmar a reserva de deploy.')
+  return { workspaceId: connection.workspaceId, ...await deploymentIdentity(root, manifest) }
+}
 
 interface Bootstrap {
   token: string
@@ -116,7 +144,7 @@ const serviceRunning = (root: string, m: DeployConsoleManifest) => {
 
 export async function snapshot(root: string): Promise<DeploySnapshot> {
   const m = manifestOf(root)
-  if (m.kind === 'script') return script.snapshot(root)
+  if (m.kind === 'script') return { ...script.snapshot(root), lockSupported: true }
   const origin = originOf(m)
   let boot: Bootstrap
   try {
@@ -160,11 +188,20 @@ export async function overview(): Promise<DeployOverviewEntry[]> {
 }
 
 /** Trava compartilhada: o console consulta o S3, então demora um ou dois segundos */
-export async function lock(root: string): Promise<DeployLock> {
-  const m = manifestOf(root)
+async function engineLock(root: string, m: DeployManifest): Promise<DeployLock> {
   if (m.kind === 'script') return script.lock()
   const result = (await request<{ lock: DeployLock }>(originOf(m), '/api/lock', {}, 20_000)).lock
   return { ...result, local_host: os.hostname() }
+}
+
+export async function lock(root: string): Promise<DeployLock> {
+  const manifest = manifestOf(root)
+  const scope = await lockScope(root, manifest)
+  const [engine, shared] = await Promise.all([engineLock(root, manifest), ovseer.sharedDeployLock(scope)])
+  if (!shared) return { ...engine, engineStatus: engine.status, shared: null }
+  return { ...engine, engineStatus: engine.status, shared, status: 'active', stale: shared.stale && (engine.status === 'free' || engine.stale),
+    location: [engine.location, 'Ovseer'].filter(Boolean).join(' + '),
+    lock: engine.status === 'active' ? engine.lock : { tag: shared.tag, host: shared.machine, user: shared.publisherName, acquired_at: shared.acquiredAt, status: 'reserved' } }
 }
 
 export async function log(root: string, tag: string, phase: string): Promise<string> {
@@ -178,17 +215,44 @@ export async function log(root: string, tag: string, phase: string): Promise<str
 // ---------- ações ----------
 
 /** Gera o plano (preflight: git, AWS, trava); pode levar alguns minutos */
-export const plan = (root: string, typesenseFirst: boolean, target?: string) => {
+export const plan = async (root: string, typesenseFirst: boolean, target?: string) => {
   const m = manifestOf(root)
-  if (m.kind === 'script') return script.plan(root, m, target)
-  return post<DeployPlanResult>(root, '/api/plan', { typesense_first: typesenseFirst }, 10 * 60_000)
+  const identity = await deploymentIdentity(root, m)
+  const destination = ovseer.deploymentDestination()
+  if (!destination) throw new Error('Conecte sua conta do Ovseer e selecione um workspace antes de fazer deploy.')
+  const currentLock = await lock(root)
+  if (currentLock.status === 'active') throw new Error(`Deploy bloqueado: ${currentLock.shared ? `${currentLock.shared.publisherName} em ${currentLock.shared.machine} reservou este projeto no Ovseer.` : 'há uma trava compartilhada no motor de deploy.'}`)
+  const result = m.kind === 'script' ? await script.plan(root, m, target)
+    : await post<DeployPlanResult>(root, '/api/plan', { typesense_first: typesenseFirst }, 10 * 60_000)
+  plans.set(result.plan_id, { root, tag: result.plan.tag, ...identity, destination, expiresAt: Date.now() + 15 * 60000 })
+  return result
 }
 
 export const run = async (root: string, planId: string, code?: string) => {
   const m = manifestOf(root)
   requireCode(code)
-  if (m.kind === 'script') return script.run(root, m, planId)
-  return (await post<{ operation: DeployOperation }>(root, '/api/deploy', { confirmed: true, plan_id: planId })).operation
+  const planned = plans.get(planId)
+  plans.delete(planId)
+  if (!planned || planned.root !== root || planned.expiresAt < Date.now()) throw new Error('Plano ausente ou expirado; gere um novo plano.')
+  const identity = await deploymentIdentity(root, m)
+  if (identity.projectKey !== planned.projectKey || identity.environment !== planned.environment || ovseer.deploymentDestination() !== planned.destination) {
+    throw new Error('O repositório, ambiente ou conta mudou depois do plano. Gere um novo plano.')
+  }
+  return guardedStart(root, m, planned.tag, () => m.kind === 'script' ? script.run(root, m, planId)
+    : post<{ operation: DeployOperation }>(root, '/api/deploy', { confirmed: true, plan_id: planId }).then((result) => result.operation), identity)
+}
+
+async function guardedStart(root: string, manifest: DeployManifest, tag: string, execute: () => Promise<DeployOperation>, identity?: { projectKey: string; environment: string }) {
+  const guard = deploymentMutex()
+  const reservation = await guard.reserve(root, identity ?? await deploymentIdentity(root, manifest), manifest.kind, tag)
+  try {
+    const engine = await engineLock(root, manifest)
+    if (engine.status === 'active') throw new Error(`Deploy bloqueado pela trava do motor${engine.lock?.user ? `: ${engine.lock.user} em ${engine.lock.host ?? 'outro computador'}` : '.'}`)
+  } catch (error) {
+    try { await guard.abortBeforeDispatch(reservation) } catch { /* reserva permanece bloqueando até confirmar a liberação */ }
+    throw error
+  }
+  return guard.dispatch(reservation, execute)
 }
 
 export const cancel = async (root: string, operationId: string, tag: string) => {
@@ -199,12 +263,25 @@ export const cancel = async (root: string, operationId: string, tag: string) => 
 
 export const resume = async (root: string, tag: string, code?: string) => {
   requireCode(code)
-  return (await post<{ operation: DeployOperation }>(root, `/api/releases/${encodeURIComponent(tag)}/resume`, {})).operation
+  const manifest = consoleManifestOf(root)
+  return guardedStart(root, manifest, tag, () => post<{ operation: DeployOperation }>(root, `/api/releases/${encodeURIComponent(tag)}/resume`, {}).then((result) => result.operation))
 }
 
 export const releaseLock = async (root: string, code?: string) => {
   requireCodeAlways(code)
-  return (await post<{ lock: DeployLock }>(root, '/api/lock/release', { confirmation: 'LIBERAR' }, 30_000)).lock
+  const manifest = manifestOf(root)
+  if ((await snapshot(root)).operation) throw new Error('Há uma operação ativa neste computador. Confirme o término antes de liberar a trava.')
+  const current = await lock(root)
+  if (current.status === 'free') return current
+  if (current.status === 'active' && !current.stale) throw new Error('A trava ainda recebe sinais de execução. Confirme o término com o responsável.')
+  if (current.shared && !current.shared.canRelease) throw new Error('Somente o responsável ou o dono do workspace pode liberar a reserva do Ovseer.')
+  // Mantém a reserva do Ovseer enquanto a trava antiga do motor é liberada.
+  if (manifest.kind === 'console' && current.engineStatus === 'active') await post(root, '/api/lock/release', { confirmation: 'LIBERAR' }, 30_000)
+  if (current.shared) {
+    await ovseer.forceReleaseDeployLock(await lockScope(root, manifest), current.shared.id)
+    deploymentMutex().forgetReleased(root, current.shared.id)
+  }
+  return lock(root)
 }
 
 export function openConsole(root: string): Promise<void> {

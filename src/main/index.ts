@@ -1022,6 +1022,7 @@ app.whenReady().then(() => {
     callback(own && (permission === 'media' || permission === 'clipboard-sanitized-write'))
   })
   registerIpc()
+  try { deploy.startLockMonitor() } catch (e) { console.error('Não consegui iniciar a proteção de deploys:', e) }
   try {
     startDeployRegistry((state) => {
       for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed()) wc.send('deploy:sharedChanged', state)
@@ -1088,6 +1089,7 @@ function prepareQuit() {
   ovseer.stopStream()
   agentWatch.stopAgentWatch()
   stopDeployRegistry()
+  deploy.stopLockMonitor()
   updater.stopUpdater()
   aws.stopAws()
   scheduler?.stop()

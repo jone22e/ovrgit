@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { formatDuration, isLiveRelease } from '@shared/deploy'
 import { deployOverviewRows } from '@shared/deployOverviewRows'
+import { sharedLockStale } from '@shared/deploymentFeed'
 import type { DeployStepView } from '@shared/deploy'
 import { api, loadProject, refreshAllDeploys, setShowDeploys, state } from '../store'
 import Icon from './Icon.vue'
@@ -75,6 +76,12 @@ async function openProject(root: string) {
       <span v-else>Conecte sua conta e selecione um workspace nas Configurações para acompanhar os deploys do time.</span>
     </div>
     <p v-if="state.deployShared.error" class="panel-error">{{ state.deployShared.error }}</p>
+    <div v-if="state.deployShared.locks.length" class="reservations">
+      <div v-for="reservation in state.deployShared.locks" :key="reservation.id" class="reservation">
+        <Icon name="lock" :size="13" />
+        <div><strong>{{ reservation.projectName }} · {{ reservation.environment }}</strong><span>{{ reservation.publisherName }} · {{ reservation.machine }}</span><small>{{ sharedLockStale(reservation, state.deployShared, now) ? 'Sem sinal recente; permanece bloqueado' : 'Reserva de deploy ativa no Ovseer' }}</small></div>
+      </div>
+    </div>
     <div class="filters" role="group" aria-label="Filtrar deploys">
       <button :class="{ on: filter === 'all' }" @click="filter = 'all'">Todos <b>{{ rows.length }}</b></button>
       <button :class="{ on: filter === 'active' }" @click="filter = 'active'">Ativos <b>{{ activeCount }}</b></button>
@@ -146,6 +153,12 @@ async function openProject(root: string) {
 .deploy-overview { height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
 .sharing { flex: none; padding: 10px 14px 0; font-size: 11px; line-height: 1.5; color: var(--muted); }
 .sharing.live { color: var(--add); }
+.reservations { flex: none; max-height: 160px; overflow: auto; margin: 10px 12px 0; border: 1px solid var(--border); border-radius: 8px; }
+.reservation { display: flex; align-items: flex-start; gap: 8px; padding: 10px; font-size: 11px; line-height: 1.5; color: var(--muted); }
+.reservation + .reservation { border-top: 1px solid var(--border); }
+.reservation > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.reservation strong { color: var(--text); font-weight: 600; }
+.reservation small { font-size: 10px; }
 .operator { display: flex; flex-wrap: wrap; gap: 5px 10px; padding: 0 14px 14px; font-size: 11px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
 .operator strong { color: var(--text); font-weight: 600; }
 .operator small { flex-basis: 100%; font-size: 10px; }

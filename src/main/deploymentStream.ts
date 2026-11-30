@@ -1,5 +1,6 @@
 import { emptyDeploymentFeed, type DeploymentFeed } from '../shared/deploymentFeed'
 import type { DeploymentRecord } from '../shared/deployments'
+import type { SharedDeploymentLock } from '../shared/deploymentLocks'
 
 export interface DeploymentConnection {
   key: string
@@ -7,7 +8,7 @@ export interface DeploymentConnection {
   token: string
   workspaceId: string
 }
-export interface DeploymentList { deployments: DeploymentRecord[]; serverTime: string }
+export interface DeploymentList { deployments: DeploymentRecord[]; locks?: SharedDeploymentLock[]; serverTime: string }
 
 /** Um canal por conta/workspace. Credenciais só atravessam o primeiro frame autenticado. */
 export class DeploymentStream {
@@ -108,7 +109,7 @@ export class DeploymentStream {
         const result = await this.load(workspaceId)
         if (generation !== this.generation || !this.ready) return
         if (!Number.isFinite(Date.parse(result.serverTime))) throw new Error('Atualize o Ovseer Web para sincronizar os deploys.')
-        if (!this.queued) this.update({ records: result.deployments, live: true, serverTime: result.serverTime, fetchedAt: Date.now(), error: undefined })
+        if (!this.queued) this.update({ records: result.deployments, locks: result.locks ?? [], live: true, serverTime: result.serverTime, fetchedAt: Date.now(), error: undefined })
       } while (this.queued)
     } catch (error) {
       if (generation === this.generation) {
