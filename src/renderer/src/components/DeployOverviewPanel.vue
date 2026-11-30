@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { buildDeploySteps, formatDuration, isLiveRelease, isSuccessfulRelease, releaseFailure, releaseStatusLabel } from '@shared/deploy'
+import { formatDuration, isLiveRelease } from '@shared/deploy'
+import { deployOverviewRows } from '@shared/deployOverviewRows'
 import type { DeployStepView } from '@shared/deploy'
-import { api, loadProject, refreshDeployOverview, setShowDeploys, state } from '../store'
+import { api, loadProject, refreshAllDeploys, setShowDeploys, state } from '../store'
 import Icon from './Icon.vue'
 
 const now = ref(Date.now())
@@ -10,43 +11,19 @@ let clock: ReturnType<typeof setInterval> | undefined
 onMounted(() => { clock = setInterval(() => (now.value = Date.now()), 1000) })
 onUnmounted(() => { if (clock) clearInterval(clock) })
 
-const rows = computed(() => state.deployOverview.map(({ root, manifest, snapshot }) => {
-  const release = snapshot.current
-  const steps = buildDeploySteps(manifest, release)
-  const active = !!snapshot.operation
-  const failed = !active && release?.status === 'failed'
-  const stage = steps.find((step) => step.status === 'running')
-  const done = steps.filter((step) => step.status === 'completed' || step.status === 'skipped').length
-  const failure = releaseFailure(release, steps)
-  const target = manifest.kind === 'script' ? manifest.targets?.find((item) => item.id === release?.target)?.title ?? release?.target : release?.target
-  const label = active ? 'Em execução'
-    : snapshot.console === 'error' ? 'Erro na consulta'
-    : snapshot.console === 'starting' ? 'Console iniciando'
-    : snapshot.console === 'stopped' ? 'Console parado'
-    : failed ? 'Falhou'
-    : isSuccessfulRelease(release) ? 'Concluído'
-    : isLiveRelease(release) ? 'Sem operação ativa'
-    : release ? releaseStatusLabel(release.status) : 'Nenhum deploy'
-  const tone = active ? 'running' : failed ? 'failed' : isSuccessfulRelease(release) ? 'done' : 'idle'
-  return { root, manifest, snapshot, release, steps, active, failed, stage, done, failure, target, label, tone }
-}).sort((a, b) => {
-  const priority = (row: { active: boolean; failed: boolean }) => row.active ? 0 : row.failed ? 1 : 2
-  const updated = (row: { release: { updated_at?: string; created_at?: string } | null }) => Date.parse(row.release?.updated_at ?? row.release?.created_at ?? '') || 0
-  return priority(a) - priority(b) || updated(b) - updated(a) || a.root.localeCompare(b.root)
-}))
+const rows = computed(() => deployOverviewRows(state.deployOverview, state.deployShared, now.value))
 const activeCount = computed(() => rows.value.filter((row) => row.active).length)
 const failedCount = computed(() => rows.value.filter((row) => row.failed).length)
 const filter = ref<'all' | 'active' | 'failed'>('all')
 const visibleRows = computed(() => rows.value.filter((row) => filter.value === 'all' || (filter.value === 'active' ? row.active : row.failed)))
 const selected = ref<string | null>(null)
 watch(visibleRows, (list) => {
-  if (!list.some((row) => row.root === selected.value)) selected.value = list[0]?.root ?? null
+  if (!list.some((row) => row.id === selected.value)) selected.value = list[0]?.id ?? null
 }, { immediate: true })
-const selectedRow = computed(() => visibleRows.value.find((row) => row.root === selected.value) ?? null)
-const recentRows = computed(() => visibleRows.value.filter((row) => row.root !== selected.value))
-const nameOf = (root: string) => root.split(/[/\\]/).filter(Boolean).pop() ?? root
-const initialOf = (root: string) => nameOf(root).charAt(0).toUpperCase()
-const since = (date?: string) => date ? new Date(date).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''
+const selectedRow = computed(() => visibleRows.value.find((row) => row.id === selected.value) ?? null)
+const recentRows = computed(() => visibleRows.value.filter((row) => row.id !== selected.value))
+const initialOf = (name: string) => name.charAt(0).toUpperCase()
+const since = (date?: string, seconds = false) => date ? new Date(date).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: seconds ? '2-digit' : undefined }) : ''
 const elapsed = (start?: string, end?: string, active = false) => {
   if (!start) return ''
   const from = Date.parse(start)
@@ -63,7 +40,8 @@ function select(root: string) {
   selected.value = root
   expandedStep.value = null
 }
-async function toggleStep(root: string, tag: string, step: DeployStepView) {
+async function toggleStep(root: string | null, tag: string, step: DeployStepView) {
+  if (!root) return
   const key = `${root}\0${tag}\0${step.id}`
   expandedStep.value = expandedStep.value === key ? null : key
   logText.value = ''
@@ -89,9 +67,14 @@ async function openProject(root: string) {
       <div class="heading"><strong>Deploys</strong><span v-if="activeCount" class="heading-status"><i />{{ activeCount }} em execução</span><span v-else-if="failedCount" class="heading-status failed"><i />{{ failedCount }} com falha</span></div>
       <span class="spacer" />
       <button v-if="state.settings?.ovseerUrl" class="ghost icon small" title="Abrir registro compartilhado no Ovseer Web" aria-label="Abrir registro compartilhado" @click="api.openExternal(`${state.settings.ovseerUrl.replace(/\/+$/, '')}/deployments`)"><Icon name="external" :size="14" /></button>
-      <button class="ghost icon small" title="Atualizar deploys" aria-label="Atualizar deploys" @click="refreshDeployOverview()"><Icon name="refresh" :size="14" /></button>
+      <button class="ghost icon small" title="Atualizar deploys" aria-label="Atualizar deploys" @click="refreshAllDeploys()"><Icon name="refresh" :size="14" /></button>
       <button class="ghost icon small" title="Fechar" aria-label="Fechar deploys" @click="setShowDeploys(false)"><Icon name="x" :size="14" /></button>
     </header>
+    <div class="sharing" :class="{ live: state.deployShared.live }" role="status">
+      <span v-if="state.deployShared.configured">{{ state.deployShared.live ? '● Workspace · Em tempo real' : '○ Registro compartilhado desconectado' }}</span>
+      <span v-else>Conecte sua conta e selecione um workspace nas Configurações para acompanhar os deploys do time.</span>
+    </div>
+    <p v-if="state.deployShared.error" class="panel-error">{{ state.deployShared.error }}</p>
     <div class="filters" role="group" aria-label="Filtrar deploys">
       <button :class="{ on: filter === 'all' }" @click="filter = 'all'">Todos <b>{{ rows.length }}</b></button>
       <button :class="{ on: filter === 'active' }" @click="filter = 'active'">Ativos <b>{{ activeCount }}</b></button>
@@ -100,36 +83,42 @@ async function openProject(root: string) {
     <p v-if="state.deployOverviewError" class="panel-error">{{ state.deployOverviewError }}</p>
     <div class="scroll">
       <p v-if="!rows.length && !state.deployOverviewAt" class="empty faint">Consultando os deploys dos projetos…</p>
-      <p v-else-if="!rows.length" class="empty faint">Nenhum projeto recente tem deploy configurado.</p>
+      <p v-else-if="!rows.length" class="empty faint">Nenhum deploy local ou compartilhado registrado.</p>
       <p v-else-if="!selectedRow" class="empty faint">Nenhum deploy nesta categoria.</p>
       <template v-if="selectedRow">
         <article class="current-card" :class="selectedRow.tone">
           <div class="project-head">
-            <span class="avatar">{{ initialOf(selectedRow.root) }}</span>
-            <div class="project-info"><strong class="ellipsis" :title="selectedRow.root">{{ nameOf(selectedRow.root) }}</strong><span class="mono ellipsis" :title="selectedRow.release?.tag">{{ selectedRow.release?.tag ?? selectedRow.manifest.name }}</span></div>
+            <span class="avatar">{{ initialOf(selectedRow.project) }}</span>
+            <div class="project-info"><strong class="ellipsis" :title="selectedRow.root ?? selectedRow.project">{{ selectedRow.project }}</strong><span class="mono ellipsis" :title="selectedRow.release?.tag">{{ selectedRow.release?.tag ?? selectedRow.manifestName }}</span></div>
             <span class="badge" :class="selectedRow.tone">{{ selectedRow.label }}</span>
+          </div>
+          <div class="operator">
+            <strong>{{ selectedRow.publisher || 'Este computador' }}</strong>
+            <span v-if="selectedRow.machine">{{ selectedRow.machine }}</span>
+            <small v-if="selectedRow.shared && selectedRow.receivedAt">Último sinal: {{ since(selectedRow.receivedAt, true) }}</small>
           </div>
           <div v-if="selectedRow.release" class="metadata">
             <span v-if="selectedRow.release.commit" class="metadata-item"><small>Commit</small><span class="mono">{{ selectedRow.release.commit.slice(0, 8) }}</span></span>
             <span v-if="selectedRow.release.created_at" class="metadata-item"><small>Início</small><span>{{ since(selectedRow.release.created_at) }}</span></span>
             <span v-if="selectedRow.target" class="metadata-item target"><small>Alvo</small><span class="ellipsis" :title="selectedRow.target">{{ selectedRow.target }}</span></span>
-            <span v-if="elapsed(selectedRow.release.created_at, selectedRow.release.updated_at, selectedRow.active)" class="metadata-item duration"><small>{{ selectedRow.active ? 'Decorrido' : 'Tempo total' }}</small><strong class="mono">{{ elapsed(selectedRow.release.created_at, selectedRow.release.updated_at, selectedRow.active) }}</strong></span>
+            <span v-if="elapsed(selectedRow.release.created_at, selectedRow.release.updated_at, selectedRow.active)" class="metadata-item duration"><small>{{ selectedRow.active ? 'Decorrido' : isLiveRelease(selectedRow.release) ? 'Último tempo registrado' : 'Tempo total' }}</small><strong class="mono">{{ elapsed(selectedRow.release.created_at, selectedRow.release.updated_at, selectedRow.active) }}</strong></span>
           </div>
           <div v-if="selectedRow.release" class="progress-block">
             <div class="progress-label"><strong v-if="selectedRow.active">Etapa {{ selectedRow.stage?.index ?? Math.min(selectedRow.done + 1, selectedRow.steps.length) }} de {{ selectedRow.steps.length }} · {{ selectedRow.stage?.title ?? 'Em andamento' }}</strong><strong v-else-if="selectedRow.failed">Falhou em {{ selectedRow.failure?.title ?? 'etapa não identificada' }}</strong><strong v-else>{{ selectedRow.label }}</strong><span>{{ selectedRow.done }}/{{ selectedRow.steps.length }} concluídas</span></div>
             <div class="progress-track" aria-label="Progresso das etapas"><span v-for="step in selectedRow.steps" :key="step.id" :class="step.status" /></div>
           </div>
-          <p v-if="selectedRow.snapshot.error" class="panel-error">{{ selectedRow.snapshot.error }}</p>
-          <p v-if="selectedRow.snapshot.console === 'stopped'" class="note">Abra o projeto para iniciar o console e consultar as releases.</p>
-          <p v-if="selectedRow.release && isLiveRelease(selectedRow.release) && !selectedRow.active" class="note">Nenhuma operação ativa registrada neste computador.</p>
-          <div v-if="selectedRow.release" class="steps-heading"><span>Etapas</span><span>Duração</span></div>
+          <p v-if="selectedRow.snapshot?.error" class="panel-error">{{ selectedRow.snapshot.error }}</p>
+          <p v-if="selectedRow.snapshot?.console === 'stopped'" class="note">Abra o projeto para iniciar o console e consultar as releases.</p>
+          <p v-if="selectedRow.unknown" class="note">O último estado indicava execução, mas não há confirmação recente. O resultado do deploy ainda não foi confirmado.</p>
+          <p v-else-if="!selectedRow.shared && selectedRow.release && isLiveRelease(selectedRow.release) && !selectedRow.active" class="note">Nenhuma operação ativa registrada neste computador.</p>
+          <div v-if="selectedRow.release" class="steps-heading"><span>{{ selectedRow.unknown ? 'Etapas · último estado recebido' : 'Etapas' }}</span><span>Duração</span></div>
           <ol v-if="selectedRow.release" class="steps">
             <li v-for="step in selectedRow.steps" :key="step.id" :class="[step.status, { open: expandedStep === `${selectedRow.root}\0${selectedRow.release.tag}\0${step.id}` }]">
-              <button class="step" :disabled="!step.phases.length && !step.subs.length" :aria-expanded="expandedStep === `${selectedRow.root}\0${selectedRow.release.tag}\0${step.id}`" @click="toggleStep(selectedRow.root, selectedRow.release.tag, step)">
+              <button class="step" :disabled="!selectedRow.root || !step.phases.length && !step.subs.length" :aria-expanded="expandedStep === `${selectedRow.root}\0${selectedRow.release.tag}\0${step.id}`" @click="toggleStep(selectedRow.root, selectedRow.release.tag, step)">
                 <span class="mark"><span v-if="step.status === 'running' && selectedRow.active" class="spinner" /><Icon v-else-if="step.status === 'completed'" name="check" :size="12" /><Icon v-else-if="step.status === 'failed'" name="x" :size="12" /><span v-else-if="step.status === 'skipped'">–</span><span v-else class="pending-dot" /></span>
                 <span class="step-content">
                   <span class="step-heading"><span class="step-number">{{ step.index }}.</span><span class="step-title">{{ step.title }}</span></span>
-                  <span class="step-detail">{{ step.detail || (step.status === 'completed' ? 'Concluída' : step.status === 'failed' ? 'Falhou' : step.status === 'running' ? 'Em andamento' : step.status === 'skipped' ? 'Pulada' : 'Pendente') }}</span>
+                  <span class="step-detail">{{ step.detail || (step.status === 'completed' ? 'Concluída' : step.status === 'failed' ? 'Falhou' : step.status === 'running' ? selectedRow.active ? 'Em andamento' : 'Último estado: em andamento' : step.status === 'skipped' ? 'Pulada' : 'Pendente') }}</span>
                 </span>
                 <span class="step-time mono" :title="step.startedAt ? step.endedAt ? 'Duração registrada da etapa' : selectedRow.active && step.status === 'running' ? 'Tempo decorrido nesta etapa' : 'Sem horário de término registrado' : 'Etapa sem horário de início registrado'">{{ stepDuration(step, selectedRow.active) }}</span>
               </button>
@@ -145,9 +134,9 @@ async function openProject(root: string) {
             </li>
           </ol>
           <p v-if="selectedRow.failed && selectedRow.failure" class="failure">{{ selectedRow.failure.detail }}</p>
-          <div class="actions"><button class="ghost small" @click="openProject(selectedRow.root)">Abrir projeto para ações</button></div>
+          <div class="actions"><button v-if="selectedRow.root" class="ghost small" @click="openProject(selectedRow.root)">Abrir projeto para ações</button><span v-else class="note">Deploy acompanhado pelo workspace. Ações e logs ficam no computador responsável.</span></div>
         </article>
-        <section v-if="recentRows.length" class="recent"><h3>OUTROS PROJETOS</h3><div class="recent-list"><button v-for="row in recentRows" :key="row.root" class="recent-row" @click="select(row.root)"><span class="avatar mini">{{ initialOf(row.root) }}</span><span class="recent-info"><strong class="ellipsis">{{ nameOf(row.root) }}</strong><small class="mono ellipsis">{{ row.release?.tag ?? row.manifest.name }}</small></span><span class="recent-status" :class="row.tone">{{ row.label }}<small v-if="row.release?.created_at">{{ since(row.release.created_at) }}</small></span><Icon name="chevron" :size="13" /></button></div></section>
+        <section v-if="recentRows.length" class="recent"><h3>OUTROS DEPLOYS</h3><div class="recent-list"><button v-for="row in recentRows" :key="row.id" class="recent-row" @click="select(row.id)"><span class="avatar mini">{{ initialOf(row.project) }}</span><span class="recent-info"><strong class="ellipsis">{{ row.project }}</strong><small class="mono ellipsis">{{ row.release?.tag ?? row.manifestName }}</small><small v-if="row.publisher" class="ellipsis">{{ row.publisher }} · {{ row.machine }}</small></span><span class="recent-status" :class="row.tone">{{ row.label }}<small v-if="row.release?.created_at">{{ since(row.release.created_at) }}</small></span><Icon name="chevron" :size="13" /></button></div></section>
       </template>
     </div>
   </aside>
@@ -155,6 +144,11 @@ async function openProject(root: string) {
 
 <style scoped>
 .deploy-overview { height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
+.sharing { flex: none; padding: 10px 14px 0; font-size: 11px; line-height: 1.5; color: var(--muted); }
+.sharing.live { color: var(--add); }
+.operator { display: flex; flex-wrap: wrap; gap: 5px 10px; padding: 0 14px 14px; font-size: 11px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.operator strong { color: var(--text); font-weight: 600; }
+.operator small { flex-basis: 100%; font-size: 10px; }
 .panel-head { min-height: 48px; padding: 0 14px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); flex: none; }
 .heading { display: flex; align-items: center; gap: 8px; min-width: 0; }.heading strong { font-size: 13px; }.heading-status { display: inline-flex; align-items: center; gap: 5px; border-radius: 20px; padding: 3px 7px; background: var(--accent-soft); color: var(--accent); font-size: 10px; white-space: nowrap; }.heading-status i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }.heading-status.failed { background: color-mix(in srgb, var(--del) 14%, transparent); color: var(--del); }.spacer { flex: 1; }
 .filters { display: flex; margin: 10px 12px 0; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); gap: 2px; }.filters button { flex: 1; border: 0; border-radius: 5px; padding: 6px 4px; color: var(--muted); background: transparent; font-size: 11px; cursor: pointer; }.filters button.on { background: var(--hover); color: var(--text); }.filters b { font-weight: 600; color: inherit; }

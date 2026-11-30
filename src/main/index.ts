@@ -52,7 +52,7 @@ import * as aws from './aws'
 import * as services from './services'
 import * as deploy from './deploy'
 import * as deployAuth from './deployAuth'
-import { startDeployRegistry, stopDeployRegistry } from './deployRegistry'
+import { deployRegistryState, refreshDeployRegistry, startDeployRegistry, stopDeployRegistry, syncDeployRegistryConnection } from './deployRegistry'
 import * as agentApi from './agentApi'
 import { Scheduler } from './schedules'
 import { scheduledAgentExecutor } from './scheduledAgents'
@@ -568,11 +568,13 @@ function registerIpc() {
     if (typeof enabled !== 'boolean') throw new Error('Informe se a skill deve ser ativada.')
     return skills.enableSkill(id, enabled)
   })
-  ipcMain.handle('ovseer:login', () => ovseer.login())
+  ipcMain.handle('ovseer:login', async () => {
+    try { return await ovseer.login() } finally { syncDeployRegistryConnection() }
+  })
   ipcMain.handle('ovseer:cancelLogin', () => ovseer.cancelLogin())
-  ipcMain.handle('ovseer:logout', () => {
+  ipcMain.handle('ovseer:logout', async () => {
     ovseer.stopStream()
-    return ovseer.logout()
+    try { return await ovseer.logout() } finally { syncDeployRegistryConnection() }
   })
   ipcMain.handle('ovseer:members', (_e, workspaceId: string) => ovseer.members(String(workspaceId)))
   ipcMain.handle('ovseer:createTask', (_e, input: OvseerNewTask) => ovseer.createTask({
@@ -894,6 +896,7 @@ function registerIpc() {
   ipcMain.handle('chrome-extension:prepare', () => prepareChromeExtension())
   ipcMain.handle('settings:save', (e, patch: Partial<Settings>) => {
     const next = saveSettings(patch)
+    syncDeployRegistryConnection()
     if ('captureShortcutKey' in patch) setScreenCaptureShortcut(next.captureShortcutKey)
     // as outras janelas (chats de agente) acompanham tema e fonte sem precisar reabrir
     for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && wc !== e.sender) wc.send('settings:changed', next)
@@ -927,6 +930,8 @@ function registerIpc() {
   ipcMain.handle('deploy:manifest', (_e, root: string) => deploy.readManifest(String(root)))
   ipcMain.handle('deploy:snapshot', (_e, root: string) => deploy.snapshot(String(root)))
   ipcMain.handle('deploy:overview', () => deploy.overview())
+  ipcMain.handle('deploy:shared', () => deployRegistryState())
+  ipcMain.handle('deploy:sharedRefresh', () => refreshDeployRegistry())
   ipcMain.handle('deploy:startConsole', (_e, root: string) => deploy.startConsole(String(root)))
   ipcMain.handle('deploy:lock', (_e, root: string) => deploy.lock(String(root)))
   ipcMain.handle('deploy:plan', (_e, root: string, typesenseFirst: boolean, target?: string) => deploy.plan(String(root), typesenseFirst === true, target === undefined ? undefined : String(target)))
@@ -1017,7 +1022,11 @@ app.whenReady().then(() => {
     callback(own && (permission === 'media' || permission === 'clipboard-sanitized-write'))
   })
   registerIpc()
-  try { startDeployRegistry() } catch (e) { console.error('Não consegui iniciar o registro compartilhado de deploys:', e) }
+  try {
+    startDeployRegistry((state) => {
+      for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed()) wc.send('deploy:sharedChanged', state)
+    })
+  } catch (e) { console.error('Não consegui iniciar o registro compartilhado de deploys:', e) }
   // A extensão acompanha cada atualização e fica pronta numa pasta fixa, sem abrir o Chrome.
   void chromeExtensionSetup().catch((e) => console.error('Não consegui preparar a extensão do Chrome:', e))
   buildMenu()

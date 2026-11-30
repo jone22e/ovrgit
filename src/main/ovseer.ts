@@ -11,6 +11,8 @@ import type {
 import { getSettings } from './settings'
 import type { SharedSkill, SkillInput, SkillSummary } from '../shared/skills'
 import type { DeploymentInput } from '../shared/deployments'
+import type { DeploymentConnection, DeploymentList } from './deploymentStream'
+import { deploymentForUpload } from '../shared/deploymentFeed'
 
 /**
  * Integração com o Ovseer: login (token de integração obtido pelo navegador) e vínculo de commits a tarefas.
@@ -79,13 +81,22 @@ async function api<T>(method: string, route: string, body?: unknown): Promise<T>
 
 /** Vincula a fila ao servidor, workspace e credencial que a originaram. */
 export function deploymentDestination(): string | null {
-  const token = readToken()
-  const workspace = getSettings().ovseerWorkspaceId
-  return token && workspace ? createHash('sha256').update(`${baseUrl()}\n${workspace}\n${token}`).digest('hex') : null
+  return deploymentConnection()?.key ?? null
 }
 
 export const recordDeployment = (input: DeploymentInput): Promise<{ ok: boolean }> =>
-  api('PUT', `/api/ovrgit/deployments/${input.id}`, input)
+  api('PUT', `/api/ovrgit/deployments/${input.id}`, deploymentForUpload(input))
+
+export function deploymentConnection(): DeploymentConnection | null {
+  const token = readToken()
+  const workspaceId = getSettings().ovseerWorkspaceId
+  if (!token || !workspaceId) return null
+  const url = baseUrl()
+  const key = createHash('sha256').update(`${url}\n${workspaceId}\n${token}`).digest('hex')
+  return { key, token, workspaceId, url }
+}
+export const listDeployments = (workspaceId: string): Promise<DeploymentList> =>
+  api('GET', `/api/ovrgit/deployments?workspaceId=${encodeURIComponent(workspaceId)}`)
 
 export async function status(): Promise<OvseerStatus> {
   if (!readToken()) return { connected: false, url: baseUrl() }

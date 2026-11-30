@@ -9,7 +9,7 @@ const dir = mkdtempSync(path.join(tmpdir(), 'deploy-registry-'))
 vi.mock('electron', () => ({ app: { getPath: () => dir } }))
 vi.mock('../src/main/settings', () => ({ getSettings: () => ({ ovseerWorkspaceId: state.workspace }) }))
 vi.mock('../src/main/deploy', () => ({ overview: async () => state.projects }))
-vi.mock('../src/main/ovseer', () => ({ deploymentDestination: () => state.destination, recordDeployment: state.send }))
+vi.mock('../src/main/ovseer', () => ({ deploymentConnection: () => null, listDeployments: vi.fn(), deploymentDestination: () => state.destination, recordDeployment: state.send }))
 vi.mock('../src/main/deployScript', () => ({ onScriptDeploymentChanged: (cb: () => void) => { state.changed = cb; return () => {} } }))
 const { registryRelease, startDeployRegistry, stopDeployRegistry } = await import('../src/main/deployRegistry')
 

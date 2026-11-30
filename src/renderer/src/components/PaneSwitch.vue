@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { deployOverviewRows } from '@shared/deployOverviewRows'
 import { count } from '@shared/plural'
 import { myDoingCount, setPane, setShowDeploys, setShowTasks, state } from '../store'
 import Icon from './Icon.vue'
@@ -9,8 +10,13 @@ import UserMenu from './UserMenu.vue'
 const current = () => (state.tab === 'changes' ? state.pane : state.tab)
 /** Agentes esperando resposta ou que falharam: selo no botão */
 const needYou = computed(() => state.agentSnaps.filter((a) => a.status === 'waiting' || a.status === 'error').length)
-const activeDeploys = computed(() => state.deployOverview.filter((d) => !!d.snapshot.operation).length)
-const failedDeploys = computed(() => state.deployOverview.filter((d) => !d.snapshot.operation && d.snapshot.current?.status === 'failed').length)
+const now = ref(Date.now())
+let clock: ReturnType<typeof setInterval> | undefined
+onMounted(() => { clock = setInterval(() => { now.value = Date.now() }, 1000) })
+onUnmounted(() => { if (clock) clearInterval(clock) })
+const deploys = computed(() => deployOverviewRows(state.deployOverview, state.deployShared, now.value))
+const activeDeploys = computed(() => deploys.value.filter((row) => row.active).length)
+const failedDeploys = computed(() => deploys.value.filter((row) => row.failed).length)
 function go(v: 'agents' | 'changes' | 'files' | 'history') {
   if (v === 'changes') {
     if (state.showGit) {

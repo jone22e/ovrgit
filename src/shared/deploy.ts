@@ -293,7 +293,7 @@ function testsDetail(result: Record<string, unknown> | undefined, phaseStatus?: 
 }
 
 /** Monta as etapas numeradas de uma release (ou todas pendentes, sem release) */
-export function buildDeploySteps(manifest: DeployManifest, release: DeployRelease | null): DeployStepView[] {
+export function buildDeploySteps(manifest: Pick<DeployManifest, 'steps'>, release: DeployRelease | null): DeployStepView[] {
   return manifest.steps.map((spec, i) => {
     const present = spec.phases.map((name) => [name, release?.phases?.[name]] as const).filter((e): e is readonly [string, DeployPhase] => !!e[1])
     const phases = present.map(([, p]) => p)

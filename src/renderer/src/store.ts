@@ -1,6 +1,7 @@
 import { count } from '@shared/plural'
 import { computed, reactive, watch } from 'vue'
 import type { DeployOverviewEntry } from '@shared/deploy'
+import { emptyDeploymentFeed, type DeploymentFeed } from '@shared/deploymentFeed'
 import { heuristicGroups, slugify } from '@shared/parse'
 import { applyTheme } from './theme'
 import type {
@@ -85,6 +86,7 @@ export const state = reactive({
   deployOverview: [] as DeployOverviewEntry[],
   deployOverviewAt: 0,
   deployOverviewError: null as string | null,
+  deployShared: emptyDeploymentFeed(),
   showDeploys: false,
   showNewTask: false,
   deliveryTask: null as OvseerTask | null,
@@ -230,7 +232,21 @@ export function setShowDeploys(v: boolean) {
 }
 
 let deployOverviewLoading = false
+let deploySharedListening = false
+function listenDeployShared() {
+  if (deploySharedListening) return
+  deploySharedListening = true
+  const accept = (feed: DeploymentFeed) => {
+    if (feed.version >= state.deployShared.version) state.deployShared = feed
+  }
+  api.onDeployShared(accept)
+  void api.deployShared().then(accept).catch(() => {})
+}
+export async function refreshAllDeploys() {
+  await Promise.all([refreshDeployOverview(), api.deploySharedRefresh()])
+}
 export async function refreshDeployOverview() {
+  listenDeployShared()
   if (deployOverviewLoading) return
   deployOverviewLoading = true
   try {

@@ -227,6 +227,13 @@ const api: OvseerApi = {
   deployManifest: (root) => ipcRenderer.invoke('deploy:manifest', root),
   deploySnapshot: (root) => ipcRenderer.invoke('deploy:snapshot', root),
   deployOverview: () => ipcRenderer.invoke('deploy:overview'),
+  deployShared: () => ipcRenderer.invoke('deploy:shared'),
+  deploySharedRefresh: () => ipcRenderer.invoke('deploy:sharedRefresh'),
+  onDeployShared: (cb) => {
+    const h = (_e: unknown, state: import('../shared/deploymentFeed').DeploymentFeed) => cb(state)
+    ipcRenderer.on('deploy:sharedChanged', h)
+    return () => ipcRenderer.off('deploy:sharedChanged', h)
+  },
   deployStartConsole: (root) => ipcRenderer.invoke('deploy:startConsole', root),
   deployLock: (root) => ipcRenderer.invoke('deploy:lock', root),
   deployPlan: (root, typesenseFirst, target) => ipcRenderer.invoke('deploy:plan', root, typesenseFirst, target),

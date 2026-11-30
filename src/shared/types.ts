@@ -1242,6 +1242,9 @@ export interface OvseerApi {
   deployManifest(root: string): Promise<{ manifest: import('./deploy').DeployManifest | null; error?: string }>
   deploySnapshot(root: string): Promise<import('./deploy').DeploySnapshot>
   deployOverview(): Promise<import('./deploy').DeployOverviewEntry[]>
+  deployShared(): Promise<import('./deploymentFeed').DeploymentFeed>
+  deploySharedRefresh(): Promise<void>
+  onDeployShared(cb: (state: import('./deploymentFeed').DeploymentFeed) => void): () => void
   /** Sobe o console de deploy como serviço (reaproveita o cadastrado com o mesmo comando e pasta) */
   deployStartConsole(root: string): Promise<void>
   /** Trava compartilhada entre computadores, consultada pelo console */
