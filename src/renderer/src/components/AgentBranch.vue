@@ -14,7 +14,10 @@ const emit = defineEmits<{ pick: []; act: [action: AgentAction]; unread: [] }>()
 const expanded = ref(true)
 const collapsed = ref(new Set<string>())
 const children = computed(() => props.a.subagents ?? [])
-const rows = computed(() => subagentRows(children.value, collapsed.value))
+const showFinished = ref(false)
+const finishedCount = computed(() => children.value.filter((a) => a.status === 'done' || a.status === 'stopped').length)
+const visibleChildren = computed(() => showFinished.value ? children.value : children.value.filter((a) => a.status !== 'done' && a.status !== 'stopped'))
+const rows = computed(() => subagentRows(visibleChildren.value, collapsed.value))
 const selected = ref<string | null>(null)
 const detail = ref<SubagentDetail | null>(null)
 const error = ref('')
@@ -51,14 +54,14 @@ const md = (text: string) => DOMPurify.sanitize(marked.parse(text, { async: fals
   <div class="agent-branch">
     <AgentCard :a="a" :n="n" :now="now" :selected="props.selected" :fresh="fresh" :stalled="stalled" :compact="compact" @pick="emit('pick')" @act="emit('act', $event)" @unread="emit('unread')">
       <template #children>
-        <button v-if="children.length" type="button" class="sub-count" :aria-expanded="expanded" :title="`${children.length} subagente(s) · ${expanded ? 'Recolher' : 'Expandir'}`" :aria-label="`${expanded ? 'Recolher' : 'Expandir'} ${children.length} subagentes de ${a.title}`" @click.stop="expanded = !expanded">
-          <Icon name="chevron" :size="11" :class="{ down: expanded }" /><Icon name="branch" :size="12" /><span>{{ children.length }}</span>
+        <button v-if="visibleChildren.length" type="button" class="sub-count" :aria-expanded="expanded" :title="`${visibleChildren.length} subagente(s) · ${expanded ? 'Recolher' : 'Expandir'}`" :aria-label="`${expanded ? 'Recolher' : 'Expandir'} ${visibleChildren.length} subagentes de ${a.title}`" @click.stop="expanded = !expanded">
+          <Icon name="chevron" :size="11" :class="{ down: expanded }" /><Icon name="branch" :size="12" /><span>{{ visibleChildren.length }}</span>
         </button>
       </template>
     </AgentCard>
-    <ul v-if="expanded && children.length" class="sub-tree" :aria-label="`Subagentes de ${a.title}`">
+    <ul v-if="expanded && visibleChildren.length" class="sub-tree" :aria-label="`Subagentes de ${a.title}`">
       <li v-for="row in rows" :key="row.agent.id" :style="{ marginLeft: `${row.depth * 16}px` }">
-        <button v-if="children.some((c) => c.parentId === row.agent.id)" type="button" class="sub-toggle" :aria-expanded="!collapsed.has(row.agent.id)" :aria-label="`Expandir ou recolher filhos de ${subagentTitle(row.agent)}`" @click="toggle(row.agent.id)"><Icon name="chevron" :size="11" :class="{ down: !collapsed.has(row.agent.id) }" /></button>
+        <button v-if="visibleChildren.some((c) => c.parentId === row.agent.id)" type="button" class="sub-toggle" :aria-expanded="!collapsed.has(row.agent.id)" :aria-label="`Expandir ou recolher filhos de ${subagentTitle(row.agent)}`" @click="toggle(row.agent.id)"><Icon name="chevron" :size="11" :class="{ down: !collapsed.has(row.agent.id) }" /></button>
         <span v-else class="sub-toggle-spacer" />
         <button type="button" class="sub-row" :title="`${subagentTitle(row.agent)}\n${row.agent.name} · ${SUBAGENT_STATUS[row.agent.status]}`" @click="open(row.agent.id)">
           <span class="sub-dot" :class="row.agent.status" />
@@ -67,6 +70,7 @@ const md = (text: string) => DOMPurify.sanitize(marked.parse(text, { async: fals
         </button>
       </li>
     </ul>
+    <button v-if="expanded && finishedCount" type="button" class="ghost sub-history" :aria-expanded="showFinished" :title="showFinished ? 'Ocultar subagentes concluídos e interrompidos' : 'Consultar histórico dos subagentes concluídos e interrompidos'" @click="showFinished = !showFinished"><Icon name="history" :size="11" />{{ showFinished ? 'Ocultar encerrados' : 'Histórico' }} · {{ finishedCount }}</button>
     <Teleport to="body">
     <Modal v-if="selected" :title="detail ? subagentTitle(detail) : 'Execução do subagente'" :width="760" @close="selected = null">
       <p class="sub-parent">Subagente de <strong>{{ a.title }}</strong><template v-if="detail"> · {{ SUBAGENT_STATUS[detail.status] }} · {{ detail.provider === 'claude' ? 'Claude' : 'Codex' }}</template></p>
@@ -100,6 +104,8 @@ const md = (text: string) => DOMPurify.sanitize(marked.parse(text, { async: fals
 .agent-branch { min-width: 0; }
 .sub-count { flex: none; display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 5px; border: 0; border-radius: 6px; background: transparent; color: var(--accent); font-size: 11px; cursor: pointer; }
 .sub-count:hover { background: var(--hover); }
+.sub-history { height: 24px; margin: 0 12px 6px 44px; padding: 0 6px; color: var(--faint); font-size: 10.5px; font-weight: 400; }
+.sub-history:hover { color: var(--muted); }
 .down { transform: rotate(90deg); }
 .sub-tree { margin: 0 12px 8px 32px; padding: 4px 0 4px 12px; list-style: none; border-left: 1px solid var(--border); }
 .sub-tree li { display: flex; align-items: center; min-width: 0; position: relative; }
