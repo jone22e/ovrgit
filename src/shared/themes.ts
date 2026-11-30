@@ -207,22 +207,22 @@ export const THEMES: Theme[] = [
       brightWhite: '#ffffff'
     }
   },
-  // Leonida: noite violeta, rosa e pôr do sol da identidade do GTA VI (rockstargames.com/VI).
+  // Leonida: paleta Costa Neon da referência, com superfícies violetas e ações em rosa.
   {
     id: 'leonida',
     name: 'Leonida',
     dark: true,
     colors: {
-      accent: '#ffb2c6', accentStrong: '#fc97b1', onAccent: '#111222',
-      bg: '#070810', panel: '#111222', panel2: '#18182d', hover: '#252644', border: '#38365d',
-      text: '#fff9cb', muted: '#c1b3f0', faint: '#988bd0',
-      add: '#89f5e3', del: '#f4717c', mod: '#ffdf80', hunk: '#adb5ff'
+      accent: '#ff4fa3', accentStrong: '#ff7ab8', onAccent: '#1a0716',
+      bg: '#110a1c', panel: '#160d26', panel2: '#1d1231', hover: '#32214f', border: '#3d2a5e',
+      text: '#fff0f6', muted: '#cdbbdd', faint: '#a28fba',
+      add: '#2ee6c8', del: '#ff5a4e', mod: '#ffc24d', hunk: '#7ab8ff'
     },
     ansi: {
-      black: '#18182d', red: '#f4717c', green: '#89f5e3', yellow: '#ffdf80', blue: '#929cfc', magenta: '#e963c7',
-      cyan: '#7ecdd3', white: '#f1eaff', brightBlack: '#988bd0', brightRed: '#f77e9c', brightGreen: '#b8f0ea',
-      brightYellow: '#fff9cb', brightBlue: '#adb5ff', brightMagenta: '#ffb2c6', brightCyan: '#a2e5e6',
-      brightWhite: '#fdfbff'
+      black: '#160d26', red: '#ff5a4e', green: '#2ee6c8', yellow: '#ffc24d', blue: '#7ab8ff', magenta: '#ff4fa3',
+      cyan: '#5cebd6', white: '#cdbbdd', brightBlack: '#a28fba', brightRed: '#ff8c83', brightGreen: '#7aefdc',
+      brightYellow: '#ffdb8c', brightBlue: '#a8d1ff', brightMagenta: '#ff7ab8', brightCyan: '#a1f5e8',
+      brightWhite: '#fff0f6'
     }
   },
   // Terminal: fundo quase preto e o verde dos terminais (xterm 77, sem neon); o resto em cinza, como um shell.

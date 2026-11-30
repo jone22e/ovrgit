@@ -2749,6 +2749,9 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
 .agent.docked .bar { -webkit-app-region: no-drag; }
 /* embutida no orquestrador: sem o cabeçalho (título, modelo, repositório e situação estão no cartão ao lado) */
 .agent.docked .bar { display: none; }
+:root[data-theme='leonida'] .agent { background: var(--bg); }
+:root[data-theme='leonida'] .bar { position: relative; background: var(--panel); border-bottom-color: transparent; }
+:root[data-theme='leonida'] .bar::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, var(--accent), var(--mod)); pointer-events: none; }
 :global(body.docked) { background: var(--panel); }
 :root[data-platform='win32'] .bar, :root[data-platform='linux'] .bar { padding-right: 146px; }
 .head-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; -webkit-app-region: no-drag; line-height: 1.25; user-select: none; cursor: default; }
@@ -2885,6 +2888,7 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
   background: var(--panel-2); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px;
 }
 .bubble p { margin: 0; font-size: var(--agent-size, 14px); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; line-height: 1.5; }
+:root[data-theme='leonida'] .user:not(.note) .bubble { background: var(--leonida-surface-3); border-color: var(--leonida-border-subtle); }
 .atts, .pending { display: flex; flex-wrap: wrap; gap: 6px; }
 .pending { padding: 2px 4px 0; }
 .att {
@@ -3036,6 +3040,8 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
 .slash-opt small { font-size: 12px; color: var(--muted); flex: 1; min-width: 0; text-align: left; }
 .slash-opt kbd { font-family: var(--mono); font-size: 10.5px; color: var(--faint); flex: none; }
 .composer:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); }
+:root[data-theme='leonida'] .composer { background: var(--panel-2); box-shadow: none; }
+:root[data-theme='leonida'] .composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .call-toggle { flex: none; width: 28px; height: 28px; padding: 0; color: var(--muted); }
 .call-toggle.on { color: var(--accent); background: var(--accent-soft); }
 .compose-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

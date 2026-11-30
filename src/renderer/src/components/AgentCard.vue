@@ -598,6 +598,14 @@ async function saveRename() {
 @container (max-width: 680px) { .acard.compact { gap: 8px; } }
 @container (max-width: 460px) { .list-when { display: none; } .list-meta > span:first-child { max-width: 75%; } }
 
+/* Leonida: superfícies chapadas; o destaque da conversa fica no contorno e na seleção. */
+:root[data-theme='leonida'] .acard { background: var(--panel-2); border-color: var(--leonida-border-subtle); box-shadow: none; }
+:root[data-theme='leonida'] .acard:hover { background: var(--hover); border-color: var(--leonida-border-strong); transform: none; }
+:root[data-theme='leonida'] .acard.sel { background: var(--leonida-surface-3); border-color: var(--leonida-border-strong); box-shadow: 0 0 0 1px var(--leonida-border-strong), 0 8px 20px -16px var(--accent); }
+:root[data-theme='leonida'] .acard.waiting:not(.sel), :root[data-theme='leonida'] .acard.stalled:not(.sel) { background: color-mix(in srgb, var(--mod) 7%, var(--panel-2)); border-color: color-mix(in srgb, var(--mod) 40%, var(--border)); }
+:root[data-theme='leonida'] .acard.error:not(.sel) { background: color-mix(in srgb, var(--del) 7%, var(--panel-2)); border-color: color-mix(in srgb, var(--del) 40%, var(--border)); }
+:root[data-theme='leonida'] .acard.has-draft:not(.sel):not(.waiting):not(.error) { background: color-mix(in srgb, var(--accent) 7%, var(--panel-2)); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+
 /* menu do botão direito (vive no body) */
 .ctx {
   position: fixed; z-index: 60; min-width: 240px; max-width: 320px; padding: 4px;

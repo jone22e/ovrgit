@@ -1,3 +1,5 @@
+@import '@fontsource-variable/inter/wght.css';
+
 :root {
   --accent: #a974f8;
   --accent-strong: #9459f0;
@@ -170,6 +172,15 @@ input[type='checkbox'] { accent-color: var(--accent); width: 14px; height: 14px;
 .faint { color: var(--faint); }
 .mono { font-family: var(--mono); }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Leonida: os níveis de superfície e borda acompanham a referência Costa Neon. */
+:root[data-theme='leonida'] {
+  --font: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --leonida-surface-3: #27193f;
+  --leonida-border-subtle: #2b1d44;
+  --leonida-border-strong: #5b4183;
+}
+:root[data-theme='leonida'] body { background: var(--bg); }
 
 /* tema Terminal: interface inteira em fonte mono, chapada, sem cantos arredondados nem halos, como num shell
    (os cantos da janela são do sistema e ficam). Só as caixas ficam quadradas: círculos (spinners, anéis,

@@ -103,6 +103,8 @@ const otherDeploys = computed(() => state.deployOverview.filter(({ root, snapsho
   flex: none;
 }
 :root[data-platform='darwin'] .topbar { padding-left: 94px; }
+:root[data-theme='leonida'] .topbar { position: relative; border-bottom-color: transparent; }
+:root[data-theme='leonida'] .topbar::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, var(--accent), var(--mod)); pointer-events: none; }
 :root[data-platform='win32'] .topbar,
 :root[data-platform='linux'] .topbar { padding-right: 146px; }
 button { -webkit-app-region: no-drag; }
