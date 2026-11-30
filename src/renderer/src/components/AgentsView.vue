@@ -150,6 +150,8 @@ function goToChanges() {
 /** Fecha as janelas dos concluídos já vistos (a conversa continua em Conversas) */
 const reviewed = computed(() => done.value.filter((a) => !isNew(a)))
 const archiveReviewed = () => api.agentClose(reviewed.value.map((a) => a.uid)).catch(() => undefined)
+/** Arquiva somente as conversas exibidas no grupo de concluídos dessa data. */
+const archiveDateGroup = (agents: AgentSnapshot[]) => api.agentClose(agents.map((a) => a.uid)).catch(reopenError)
 
 // ---------- filtro por situação: os contadores do cabeçalho; de novo no mesmo, ou em "agentes", volta a todos ----------
 type StatusFilter = 'all' | 'attention' | AgentSnapshot['status']
@@ -464,7 +466,10 @@ function pick(a: AgentSnapshot) {
            Quem espera resposta só avisa no cartão: a resposta é dada na conversa, ao lado -->
       <template v-if="compactList">
         <section v-for="section in listSections" v-show="section.agents.length" :key="section.key" class="list-section" :class="section.kind">
-          <h3>{{ section.label }} · {{ section.agents.length }}</h3>
+          <h3>
+            <span>{{ section.label }} · {{ section.agents.length }}</span>
+            <button v-if="section.kind === 'done' || section.kind === 'unread'" type="button" class="ghost archive-date" title="Arquivar todas deste grupo (continuam em Conversas)" :aria-label="`Arquivar todas: ${section.label} · ${section.agents.length}`" @click="archiveDateGroup(section.agents)"><Icon name="archive" :size="12" /></button>
+          </h3>
           <div class="list-rows">
             <AgentBranch v-for="a in section.agents" :key="a.uid" :a="a" :n="numberOf(a)" :now="now" :selected="selUid === a.uid || !!a.docked" :fresh="isNew(a)" :stalled="stalled(a)" compact @pick="pick(a)" @act="(action) => act(a, action)" @unread="markUnread(a)" />
           </div>
@@ -614,7 +619,10 @@ function pick(a: AgentSnapshot) {
 .list-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 12px; }
 .list-search kbd { flex: none; font: inherit; font-size: 10px; color: var(--faint); }
 .list-section { padding: 14px 6px 0; }
-.list-section h3 { margin: 0 10px 8px; color: var(--faint); font-size: 10px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
+.list-section h3 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 10px 8px; color: var(--faint); font-size: 10px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
+.archive-date { flex: none; width: 22px; height: 20px; padding: 0; color: var(--faint); opacity: .5; }
+.list-section:hover .archive-date, .archive-date:focus-visible { opacity: 1; }
+.archive-date:hover { color: var(--text); }
 .list-section.attention h3 { color: var(--mod); }
 .list-section.live h3 { color: var(--accent); }
 .list-rows { display: flex; flex-direction: column; gap: 4px; }
