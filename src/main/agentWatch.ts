@@ -2,6 +2,7 @@ import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, s
 import os from 'node:os'
 import path from 'node:path'
 import type { AgentContext, AgentEffort, AgentSession, KnownModels, ModelInfo, ProviderUsage, UsageWindow } from '../shared/types'
+import type { SubagentUpdate } from '../shared/subagents'
 
 /**
  * Acompanha agentes de IA pelos registros locais que eles mesmos gravam. Nada sai do computador.
@@ -20,6 +21,9 @@ interface Tracked extends AgentSession {
   partial: string
   /** Título dado pelo app Claude à conversa */
   customTitle?: string
+  codexIdentityRead?: boolean
+  /** Vínculo nativo gravado no session_meta dos filhos do Codex. */
+  subagent?: { parentId: string; name: string; stopped?: boolean }
 }
 
 const sessionsDir = () => process.env.OVSEER_CODEX_DIR || path.join(os.homedir(), '.codex', 'sessions')
@@ -34,12 +38,14 @@ let watchers: FSWatcher[] = []
 let poll: ReturnType<typeof setInterval> | null = null
 let startedAt = 0
 const debounce = new Map<string, ReturnType<typeof setTimeout>>()
+const publishedSubagents = new Map<string, string>()
 
 export interface AgentHandlers {
   onUpdate: (list: AgentSession[]) => void
   onFinished: (s: AgentSession) => void
   /** O Codex informou a janela de contexto de uma sessão (ao vivo) */
   onContext?: (sessionId: string, context: AgentContext) => void
+  onSubagent?: (sessionId: string, update: SubagentUpdate) => void
   /**
    * Só as sessões para as quais isto devolve true entram na lista e nos avisos (as conversas abertas pelo
    * próprio app). As demais continuam sendo lidas, porque é delas que vêm o consumo e os modelos do Codex,
@@ -243,6 +249,7 @@ export function sessionContext(id: string): AgentContext | undefined {
 }
 
 function finished(s: Tracked, live: boolean) {
+  if (s.subagent) return
   if (live && s.completedAt && s.completedAt >= startedAt - 5000 && (handlers?.isOwn?.(s.id) ?? true)) handlers?.onFinished(publicView(s))
 }
 
@@ -257,10 +264,19 @@ function apply(s: Tracked, line: string, live: boolean) {
   const p = o.payload ?? {}
   const kind = `${o.type}/${p.type ?? ''}`
   if (o.type === 'session_meta') {
+    // Filhos com fork carregam também os session_meta herdados do pai. A identidade é a primeira linha.
+    if (s.codexIdentityRead) return
+    s.codexIdentityRead = true
     s.id = String(p.id ?? s.id)
     if (typeof p.cwd === 'string') s.cwd = p.cwd
     const git = p.git as { branch?: string } | undefined
     if (git?.branch) s.branch = git.branch
+    const source = p.source as { subagent?: { thread_spawn?: { parent_thread_id?: string; agent_path?: string; agent_nickname?: string } } } | undefined
+    const spawn = source?.subagent?.thread_spawn
+    if (typeof spawn?.parent_thread_id === 'string' && spawn.parent_thread_id !== s.id) {
+      const name = typeof spawn.agent_path === 'string' ? spawn.agent_path.split('/').filter(Boolean).at(-1) : undefined
+      s.subagent = { parentId: spawn.parent_thread_id, name: name || (typeof spawn.agent_nickname === 'string' ? spawn.agent_nickname : '') || 'Subagente' }
+    }
   } else if (o.type === 'turn_context') {
     if (typeof p.cwd === 'string') s.cwd = p.cwd
     sawModel('codex', p.model, Date.parse(String((o as { timestamp?: string }).timestamp ?? '')) || s.updatedAt)
@@ -281,6 +297,7 @@ function apply(s: Tracked, line: string, live: boolean) {
     }
   } else if (kind === 'event_msg/task_started') {
     s.running = true
+    if (s.subagent) s.subagent.stopped = false
     s.stale = false
     s.startedAt = Number(p.started_at) ? Number(p.started_at) * 1000 : Date.now()
     s.completedAt = null
@@ -290,6 +307,10 @@ function apply(s: Tracked, line: string, live: boolean) {
     s.durationMs = Number(p.duration_ms) || null
     s.lastMessage = typeof p.last_agent_message === 'string' ? plainText(p.last_agent_message).slice(0, 600) : null
     finished(s, live)
+  } else if (kind === 'event_msg/turn_aborted' && s.subagent) {
+    s.running = false
+    s.subagent.stopped = true
+    s.completedAt = Date.now()
   }
 }
 
@@ -533,7 +554,7 @@ function seedCodexLimits() {
 }
 
 function publicView(s: Tracked): AgentSession {
-  const { file: _f, offset: _o, partial: _p, customTitle, ...rest } = s
+  const { file: _f, offset: _o, partial: _p, subagent: _subagent, codexIdentityRead: _identity, customTitle, ...rest } = s
   const title = (s.source === 'codex' ? threadName(s.id) : customTitle) || s.title
   return { ...rest, title }
 }
@@ -542,6 +563,7 @@ export function listAgents(): AgentSession[] {
   const now = Date.now()
   const list: AgentSession[] = []
   for (const s of tracked.values()) {
+    if (s.subagent) continue
     if (!s.cwd || (!s.title && !s.customTitle)) continue
     if (handlers?.isOwn && !handlers.isOwn(s.id)) continue
     // sem movimento há muito tempo "trabalhando": o app provavelmente foi fechado no meio
@@ -553,6 +575,29 @@ export function listAgents(): AgentSession[] {
 }
 
 function emit() {
+  if (handlers?.onSubagent) {
+    const byId = new Map([...tracked.values()].map((s) => [s.id, s]))
+    for (const s of tracked.values()) {
+      if (!s.subagent || (!s.running && s.completedAt === null)) continue
+      let root = s.subagent.parentId
+      const seen = new Set([s.id])
+      while (!seen.has(root) && byId.get(root)?.subagent) {
+        seen.add(root)
+        root = byId.get(root)!.subagent!.parentId
+      }
+      if (seen.has(root) || (handlers.isOwn && !handlers.isOwn(root))) continue
+      const update: SubagentUpdate = {
+        id: `codex:${s.id}`, nativeId: s.id, provider: 'codex', name: s.subagent.name,
+        parentId: s.subagent.parentId === root ? undefined : `codex:${s.subagent.parentId}`,
+        status: s.running ? 'live' : s.subagent.stopped ? 'stopped' : 'done',
+        result: !s.running && !s.subagent.stopped ? s.lastMessage ?? undefined : undefined
+      }
+      const signature = JSON.stringify([root, update])
+      if (publishedSubagents.get(s.id) === signature) continue
+      handlers.onSubagent(root, update)
+      publishedSubagents.set(s.id, signature)
+    }
+  }
   handlers?.onUpdate(listAgents())
 }
 
@@ -604,4 +649,5 @@ export function stopAgentWatch() {
   if (poll) clearInterval(poll)
   poll = null
   tracked.clear()
+  publishedSubagents.clear()
 }

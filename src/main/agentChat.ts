@@ -896,6 +896,12 @@ export function sessionContextChanged(sessionId: string, context: AgentContext) 
   broadcastSnapshots()
 }
 
+/** Filhos identificados pelo vínculo real no registro local do Codex. */
+export function sessionSubagentChanged(sessionId: string, update: SubagentUpdate) {
+  subagents.apply(sessionId, update)
+  broadcastSnapshots()
+}
+
 /** Só as janelas que não são de agente recebem (é a janela principal que mostra o gerenciador) */
 function broadcastSnapshots() {
   const all = agentSnapshots()

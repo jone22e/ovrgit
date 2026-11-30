@@ -140,6 +140,7 @@ function startAgents() {
     // com tarefa em segundo plano pendente a conversa continua: o aviso de "terminou" fica para o fim de verdade
     onFinished: (s) => !agentChat.sessionHasBackground(s.id) && toMain('agents:finished', s),
     onContext: (id, c) => agentChat.sessionContextChanged(id, c),
+    onSubagent: (id, update) => agentChat.sessionSubagentChanged(id, update),
     // só as conversas do próprio app: as que têm janela aberta ou estão no histórico dele
     isOwn: (id) => agentChat.agentWindows().includes(id) || !!agentHistory.findHistory(id)
   })
