@@ -57,7 +57,6 @@ import * as agentApi from './agentApi'
 import { Scheduler } from './schedules'
 import { scheduledAgentExecutor } from './scheduledAgents'
 import { randomUUID } from 'node:crypto'
-import * as buddy from './buddy'
 import * as servicesShare from './servicesShare'
 import * as voice from './voice'
 import { setScreenCaptureShortcut, startScreenCapture, stopScreenCapture } from './screenCapture'
@@ -1031,17 +1030,6 @@ app.whenReady().then(() => {
       for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed()) wc.send('schedules:changed')
     })
   } catch (e) { console.error('Não consegui carregar os agendamentos:', e) }
-  buddy.registerBuddyIpc()
-  buddy.setupBuddy({
-    showMain: () => {
-      if (!win || win.isDestroyed()) createWindow()
-      else {
-        if (win.isMinimized()) win.restore()
-        win.show()
-        win.focus()
-      }
-    }
-  })
   services.setupServices({ icon, background: initialBackground })
   services.startAutostart()
   startScreenCapture(getSettings().captureShortcutKey)

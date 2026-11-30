@@ -18,12 +18,6 @@ const emit = defineEmits<{ close: [] }>()
 const s = state.settings!
 
 type Section = 'general' | 'commits' | 'agents' | 'terminal' | 'tasks' | 'aws' | 'deploy'
-/** O mascote é ligado pelo processo principal (abre e fecha a janelinha); o estado local acompanha na hora */
-function toggleBuddy(on: boolean) {
-  if (state.settings) state.settings.buddy = on
-  api.buddySet(on).catch(() => undefined)
-}
-
 const SECTIONS: { id: Section; label: string; icon: 'settings' | 'sparkles' | 'bot' | 'terminal' | 'task' | 'cloud' | 'shield' }[] = [
   { id: 'general', label: 'Geral', icon: 'settings' },
   { id: 'commits', label: 'IA dos commits', icon: 'sparkles' },
@@ -371,15 +365,6 @@ async function save() {
           <!-- Agentes -->
           <template v-else-if="section === 'agents'">
             <h2>Agentes</h2>
-            <div v-if="api.platform === 'darwin'" class="block">
-              <label class="switch-row">
-                <div>
-                  <strong>Mascote no topo da tela</strong>
-                  <p>Um personagem ao lado do recorte da câmera, num pedaço preto que se emenda a ele, que acompanha o cursor e mostra como os agentes estão. Passe o mouse para ver os agentes; arraste um arquivo nele, ou clique nele e cole (⌘V), e ele engole e começa um agente com aquilo, sem abrir a janela (acompanhe pela ilha ou pela lista de agentes). Clique duplo abre o Ovseer.</p>
-                </div>
-                <input type="checkbox" class="switch" :checked="!!state.settings?.buddy" @change="toggleBuddy(($event.target as HTMLInputElement).checked)" />
-              </label>
-            </div>
             <div class="block">
               <div class="row-head">
                 <div>
@@ -441,18 +426,6 @@ async function save() {
                 </div>
                 <input type="checkbox" class="switch" :checked="state.settings?.restoreAgents !== false" @change="saveSettings({ restoreAgents: ($event.target as HTMLInputElement).checked })" />
               </label>
-            </div>
-            <div class="block">
-              <div class="row-head">
-                <div>
-                  <strong>Indicador do agente trabalhando</strong>
-                  <p>O que aparece no canto do cartão, no orquestrador, enquanto o agente trabalha ou espera por você: o anel de progresso, ou o mascote em miniatura (olha em volta, pisca, e o balão diz o que ele está fazendo).</p>
-                </div>
-                <select class="pick" :value="state.settings?.cardIndicator ?? 'ring'" @change="saveSettings({ cardIndicator: ($event.target as HTMLSelectElement).value === 'mascot' ? 'mascot' : 'ring' })">
-                  <option value="ring">Anel</option>
-                  <option value="mascot">Mascote</option>
-                </select>
-              </div>
             </div>
             <div class="block">
               <div class="field">

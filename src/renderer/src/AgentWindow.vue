@@ -2210,7 +2210,7 @@ onMounted(async () => {
   scrollToEnd(true)
   known.value = await api.knownModels().catch(() => null)
   box.value?.focus()
-  // a primeira tarefa (e os arquivos que vieram com ela, ex.: pelo mascote) só é enviada uma vez (não numa recarga).
+  // a primeira tarefa (e os arquivos que vieram com ela) só é enviada uma vez (não numa recarga).
   // Conta só o que veio de fora: um arquivo colado ou arrastado pelo usuário enquanto a janela carregava fica no
   // campo, esperando ele enviar
   let firstFiles = 0

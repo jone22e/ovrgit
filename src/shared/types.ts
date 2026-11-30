@@ -353,8 +353,6 @@ export interface Settings {
   /** Tamanho e posição da janela principal na última sessão */
   mainWindowBounds?: WindowBounds
   mainWindowMaximized?: boolean
-  /** Mascote no topo da tela, ao lado do recorte da câmera */
-  buddy: boolean
   /** Modo orquestrador: na aba Agentes, os agentes viram cartões e a conversa do selecionado aparece ao lado,
    * dentro da janela principal, em vez de cada um numa janela solta */
   /** Fila de tarefas: agentes em espera que já terminaram uma tarefa continuam disponíveis (continuam a conversa
@@ -370,8 +368,6 @@ export interface Settings {
   agentIconsPromoted?: boolean
   /** Ao abrir o app, reabre os agentes que estavam abertos ao fechar (conversas retomadas, em espera, a da área do orquestrador) */
   restoreAgents: boolean
-  /** Canto do cartão do agente trabalhando (orquestrador): o anel de progresso, ou o mascote em miniatura */
-  cardIndicator: 'ring' | 'mascot'
   /** Respostas dos pedidos do gerenciador em voz, usando o Phonon local */
   managerConversationVoice: boolean
 }
@@ -478,7 +474,7 @@ export interface AgentChatOpen {
   firstFiles?: string[]
   /** Metadados dos anexos quando a primeira tarefa veio do gerenciador */
   firstAttachments?: AgentAttachment[]
-  /** Começa escondida: a conversa roda sem janela na tela, em segundo plano (o gerenciador e o mascote a mostram quando pedido) */
+  /** Começa escondida: a conversa roda sem janela na tela, em segundo plano (o gerenciador a mostra quando pedido) */
   hidden?: boolean
   /** Continuar uma conversa já existente (id da sessão do CLI) */
   resumeId?: string
@@ -1459,16 +1455,6 @@ export interface OvseerApi {
   onQueueChange(cb: (tasks: QueueTask[]) => void): () => void
   /** Fecha janelas de agente */
   agentClose(uids: string[]): Promise<void>
-  /** Mascote do topo da tela */
-  buddySet(on: boolean): Promise<void>
-  buddyFiles(paths: string[]): Promise<void>
-  buddyPaste(): Promise<{ ate: boolean; kind?: 'image' | 'text' }>
-  buddyOpenMain(): void
-  buddyMenu(): void
-  /** Abre (cresce para baixo do recorte) ou fecha a ilha; `buddyFocus` abre e toma o foco, para colar */
-  buddyExpand(on: boolean): void
-  buddyFocus(): void
-  onBuddyCursor(cb: (p: { x: number; y: number }) => void): () => void
   /** Esconde a janela do agente sem fechar (a conversa e o agente continuam) */
   agentHide(uid: string): Promise<void>
   /** Todas as janelas de agente: mostrar, esconder, (tirar do) segundo plano ou fechar */

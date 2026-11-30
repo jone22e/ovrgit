@@ -21,7 +21,7 @@ export interface OpenAgent {
   /** Sessão do CLI, para retomar a conversa (ausente: agente ainda sem conversa, ex.: em espera) */
   sessionId?: string
   standby?: boolean
-  /** Escondida, em segundo plano (ex.: começada pelo mascote) */
+  /** Escondida, em segundo plano */
   hidden?: boolean
   /** Ocupava a área da conversa no orquestrador */
   docked?: boolean

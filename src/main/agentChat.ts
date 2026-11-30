@@ -662,11 +662,11 @@ export async function openAgentWindow(opts: AgentChatOpen, order?: AgentOrderSta
   const own = visibleBounds(prev?.bounds ?? null)
   const saved = own.x === undefined ? visibleBounds(historyBounds()) : own
   const slot = own.x === undefined ? freeGridSlot(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea, getSettings().agentGrid, openAgentBounds()) : null
-  // a conversa nasce embutida na principal (sem janela); escondida (ex.: pelo mascote) ou em janela própria nasce janela
+  // a conversa nasce embutida na principal (sem janela); escondida ou em janela própria nasce janela
   const main = setup?.main()
   const embedded = !opts.hidden && !opts.floating && !!main && !main.isDestroyed()
   const win = createHost(info, slot ?? saved, embedded)
-  // conversa escondida (ex.: começada pelo mascote): a janela existe e trabalha, mas não aparece; sem a
+  // conversa escondida: a janela existe e trabalha, mas não aparece; sem a
   // desaceleração que o sistema aplica a janelas invisíveis, porque é ela que fala com o agente
   if (opts.hidden) win.webContents.setBackgroundThrottling(false)
   // escondida já nasce em segundo plano: fechar pelo X, depois de mostrada, só a esconde de novo

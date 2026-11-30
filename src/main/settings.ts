@@ -34,13 +34,11 @@ const DEFAULTS: Settings = {
   awsWatch: true,
   recentProjects: [],
   lastProject: null,
-  buddy: false,
   queueReuse: true,
   queueSmart: true,
   repoGroups: [],
   repoIcons: {},
   restoreAgents: true,
-  cardIndicator: 'ring',
   managerConversationVoice: false
 }
 
