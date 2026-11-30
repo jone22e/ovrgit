@@ -3,14 +3,13 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 import type { AgentAction, AgentHistoryItem, AgentMode, AgentSnapshot, KnownModels } from '@shared/types'
-import { api, ask, loadProjectIcon, openNewAgent, projectIcons, saveSettings, setPane, setShowDock, setShowQueue, state, toast } from '../store'
+import { api, ask, loadProjectIcon, openNewAgent, projectIcons, saveSettings, setPane, setShowDock, state, toast } from '../store'
 import { groupOf } from '@shared/repoGroups'
 import { PROVIDER_LABEL } from '@shared/models'
 import { ago as agoSince } from '../ago'
 import { groupAgentsByDate } from '../agentDateGroups'
 import { dockCovered, useDockVisibility } from '../dockVisibility'
 import AgentBranch from './AgentBranch.vue'
-import QueuePanel from './QueuePanel.vue'
 import AskCard from './AskCard.vue'
 import AgentWindowMenu from './AgentWindowMenu.vue'
 import Icon from './Icon.vue'
@@ -291,45 +290,19 @@ const historyWorkspaceIcon = (h: AgentHistoryItem) => {
  * só onde a área fica: a cada mudança de tamanho ou posição, e quando um diálogo cobre a tela (aí a área some, para
  * a janela presa não ficar por cima do diálogo).
  */
-/** Tarefas esperando na fila (selo no botão) */
-const queuedCount = computed(() => state.queue.filter((t) => t.status === 'queued' || t.status === 'running').length)
 /** Conversa mostrada na área agora */
 const docked = computed(() => snaps.value.find((a) => a.docked) ?? null)
 const bodyEl = ref<HTMLElement>()
-const managerEl = ref<HTMLElement>()
-const managerWidth = ref(Number(localStorage.getItem('ovseer.manager.width')) || 360)
 const agentsEl = ref<HTMLElement>()
 const dockEl = ref<HTMLElement>()
 const dockWidth = ref(0)
 const savedDockRatio = Number(localStorage.getItem('ovseer.dock.ratio'))
 const dockRatio = ref(Number.isFinite(savedDockRatio) && savedDockRatio > 0 && savedDockRatio < 1 ? savedDockRatio : 0.5)
-// As duas colunas dividem o espaço restante em proporção, inclusive com a fila aberta.
-const bodyColumns = computed(() => {
-  const queue = state.showQueue ? `clamp(280px, ${managerWidth.value}px, calc(100% - ${state.showDock ? 702 : 321}px)) 1px ` : ''
-  return queue + (state.showDock ? `minmax(0, ${1 - dockRatio.value}fr) 1px minmax(0, ${dockRatio.value}fr)` : 'minmax(0, 1fr)')
-})
-function clampManagerWidth(width: number) {
-  const available = (bodyEl.value?.clientWidth ?? window.innerWidth) - (state.showDock ? 702 : 321)
-  return Math.min(Math.max(width, 280), Math.max(280, available))
-}
-function resizeManagerBy(delta: number) {
-  managerWidth.value = clampManagerWidth((managerEl.value?.clientWidth ?? managerWidth.value) + delta)
-  localStorage.setItem('ovseer.manager.width', String(managerWidth.value))
-}
-function startManagerResize(e: MouseEvent) {
-  const startX = e.clientX
-  const start = managerEl.value?.clientWidth ?? managerWidth.value
-  const move = (ev: MouseEvent) => {
-    managerWidth.value = clampManagerWidth(start + ev.clientX - startX)
-  }
-  const up = () => {
-    window.removeEventListener('mousemove', move)
-    window.removeEventListener('mouseup', up)
-    localStorage.setItem('ovseer.manager.width', String(managerWidth.value))
-  }
-  window.addEventListener('mousemove', move)
-  window.addEventListener('mouseup', up)
-}
+// A lista e a conversa dividem o espaço disponível em proporção.
+const bodyColumns = computed(() => state.showDock
+  ? `minmax(0, ${1 - dockRatio.value}fr) 1px minmax(0, ${dockRatio.value}fr)`
+  : 'minmax(0, 1fr)'
+)
 function startDockResize(e: MouseEvent) {
   const startX = e.clientX
   const start = dockEl.value?.parentElement?.getBoundingClientRect().width ?? 0
@@ -416,9 +389,6 @@ function pick(a: AgentSnapshot) {
   <div ref="root" class="agents orch">
     <div class="toolbar">
       <button class="primary new-agent" :disabled="!state.repo" title="Novo agente de IA neste projeto (⌘⇧N)" @click="openNewAgent()"><Icon name="plus" :size="14" /> Novo agente</button>
-      <button class="ghost tool" :class="{ on: state.showQueue }" title="Conversar com o gerenciador de agentes" @click="setShowQueue(!state.showQueue)">
-        <Icon name="bot" :size="14" /><span class="lbl">Gerenciador de agentes</span><span v-if="queuedCount" class="cnt">{{ queuedCount }}</span>
-      </button>
       <span class="gap" />
       <div class="view-switch" role="group" aria-label="Visualização dos agentes">
         <button type="button" class="ghost icon" :class="{ on: !compactList }" title="Cartões de agentes" aria-label="Cartões de agentes" :aria-pressed="!compactList" @click="setCompactList(false)"><Icon name="grid" :size="14" /></button>
@@ -427,11 +397,6 @@ function pick(a: AgentSnapshot) {
     </div>
 
     <div ref="bodyEl" class="body" :style="{ gridTemplateColumns: bodyColumns }">
-    <!-- a fila de tarefas é uma coluna própria, antes dos cartões -->
-    <aside v-show="state.showQueue" ref="managerEl" class="queue-col">
-      <QueuePanel />
-    </aside>
-    <div v-show="state.showQueue" class="queue-resizer" role="separator" aria-orientation="vertical" aria-label="Redimensionar gerenciador de agentes" tabindex="0" @mousedown.prevent="startManagerResize" @keydown.left.prevent="resizeManagerBy(-20)" @keydown.right.prevent="resizeManagerBy(20)" />
     <div ref="agentsEl" class="scroll" :class="{ 'list-mode': compactList }">
       <header v-if="compactList" class="list-head">
         <strong>{{ snaps.length }} {{ snaps.length === 1 ? 'agente' : 'agentes' }}</strong>
@@ -545,22 +510,18 @@ function pick(a: AgentSnapshot) {
 <style scoped>
 .agents { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--panel); }
 .body { flex: 1; display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; min-width: 0; }
-.queue-col { flex: none; min-width: 280px; overflow: visible; background: var(--panel); }
 .toolbar { gap: 10px; }
 .orch-btn { height: 26px; padding: 0 8px; gap: 6px; font-size: 12px; color: var(--muted); }
 .new-agent { height: 28px; gap: 6px; font-size: 12.5px; }
-.tool { height: 26px; padding: 0 8px; gap: 6px; font-size: 12px; color: var(--muted); }
-.tool.on { color: var(--accent); background: var(--accent-soft); }
-.tool .cnt { min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
 .orch-btn.on { color: var(--accent); background: var(--accent-soft); }
 /* modo orquestrador: a conversa do agente escolhido fica à direita, numa área redimensionável */
 .dock { flex: 0 1 auto; min-width: 0; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--border); }
 /* o fundo imita a janela presa (cabeçalho em cima, corpo embaixo): os cantos arredondados dela ficam invisíveis */
 .dock-area { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: linear-gradient(var(--panel) 0 var(--titlebar), var(--bg) var(--titlebar)); }
 .dock-frozen { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; display: block; }
-.queue-resizer, .dock-resizer { width: 5px; margin: 0 -2px; cursor: col-resize; position: relative; z-index: 2; flex: none; }
-.queue-resizer::after, .dock-resizer::after { content: ''; position: absolute; left: 2px; top: 0; bottom: 0; width: 1px; background: var(--border); }
-.queue-resizer:hover::after, .dock-resizer:hover::after { background: var(--accent); width: 2px; left: 1.5px; }
+.dock-resizer { width: 5px; margin: 0 -2px; cursor: col-resize; position: relative; z-index: 2; flex: none; }
+.dock-resizer::after { content: ''; position: absolute; left: 2px; top: 0; bottom: 0; width: 1px; background: var(--border); }
+.dock-resizer:hover::after { background: var(--accent); width: 2px; left: 1.5px; }
 /* por baixo da janela presa: só aparece se ela estiver escondida por um instante (ex.: com um diálogo aberto) */
 .dock-under { display: flex; align-items: center; gap: 8px; padding: 14px 16px; font-size: 13px; color: var(--muted); min-width: 0; }
 .dock-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; color: var(--faint); text-align: center; }

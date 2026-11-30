@@ -5,7 +5,7 @@ import { heuristicGroups, slugify } from '@shared/parse'
 import { applyTheme } from './theme'
 import type {
   Analysis, ChangeGroup, CommitInfo, FileChange, OperationResult, OvseerNewTask, OvseerStatus, OvseerTask, RepoStatus,
-  AgentSession, AgentSnapshot, AgentStatus, CheckFinding, PullRequestInfo, SavedChanges, Settings, SshConnection, TerminalSpec, UpdateState, QueueTask
+  AgentSession, AgentSnapshot, AgentStatus, CheckFinding, PullRequestInfo, SavedChanges, Settings, SshConnection, TerminalSpec, UpdateState
 } from '@shared/types'
 
 const api = window.ovseer
@@ -45,9 +45,6 @@ export const state = reactive({
   gitReturnPane: (readPref('ovseer.pane') === 'files' ? 'files' : 'changes') as Pane,
   /** ⌘N pelo menu: mostrar a conversa do cartão N da aba Agentes (o carimbo faz o mesmo número valer de novo) */
   agentPick: null as { n: number; at: number } | null,
-  /** Pedidos do gerenciador e tarefas antigas da fila; conversa do gerenciador aberta */
-  queue: [] as QueueTask[],
-  showQueue: readPref('ovseer.manager.show') === '1',
   message: '',
   messageEdited: false,
   busy: null as Busy,
@@ -211,11 +208,6 @@ export function setShowTerminal(v: boolean) {
 export function setShowDock(v: boolean) {
   state.showDock = v
   writePref('ovseer.dock.show', v ? '1' : '0')
-}
-
-export function setShowQueue(v: boolean) {
-  state.showQueue = v
-  writePref('ovseer.manager.show', v ? '1' : '0')
 }
 
 export function setShowTasks(v: boolean) {
@@ -1095,8 +1087,6 @@ function listenAgents() {
   api.onAgentSnapshots((s) => (state.agentSnaps = s))
   // configurações mudadas pelo processo principal (ex.: modo orquestrador pelo menu Exibir)
   api.onSettingsChanged((s) => (state.settings = s))
-  api.queueList().then((q) => (state.queue = q)).catch(() => undefined)
-  api.onQueueChange((q) => (state.queue = q))
   // link de arquivo clicado numa conversa: troca de projeto se for preciso e abre o arquivo no editor
   api.onSourceOpen(async ({ root, path }) => {
     try { await openResolvedSource({ root, path }) }

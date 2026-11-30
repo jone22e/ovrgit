@@ -1024,7 +1024,6 @@ app.whenReady().then(() => {
     const info = agentApi.agentApiInfo()
     return info ? simulatorAgentNote(info, connectedSimulators()) : ''
   } })
-  taskQueue.setupQueue((tasks) => toMain('queue:changed', tasks))
   try {
     scheduler = new Scheduler(path.join(app.getPath('userData'), 'schedules.json'), scheduledAgentExecutor(), () => {
       for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed()) wc.send('schedules:changed')
@@ -1067,8 +1066,8 @@ app.whenReady().then(() => {
   createWindow()
   // os agentes abertos da última vez voltam como estavam (conversas retomadas, em espera, a da área do orquestrador)
   const agentsReady = getSettings().restoreAgents !== false
-    ? agentChat.restoreOpenAgents().catch((e) => console.error('Não consegui reabrir os agentes:', e)).finally(() => taskQueue.resume())
-    : Promise.resolve(taskQueue.resume())
+    ? agentChat.restoreOpenAgents().catch((e) => console.error('Não consegui reabrir os agentes:', e))
+    : Promise.resolve()
   void Promise.allSettled([apiReady, agentsReady]).then(() => scheduler?.start())
   if (getSettings().watchAgents) startAgents()
   updater.setupUpdater((s) => toMain('update:changed', s))

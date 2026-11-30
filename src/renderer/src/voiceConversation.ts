@@ -11,7 +11,7 @@ interface ConversationMicrophone {
   hangUp(): void
 }
 
-/** Uma ligação por vez, inclusive entre o gerenciador e as janelas dos agentes. */
+/** Uma ligação por vez entre as janelas dos agentes. */
 export function useVoiceCallOwnership(active: Ref<boolean>, end: () => void) {
   const channel = new BroadcastChannel('ovseer-voice-call')
   channel.onmessage = () => { if (active.value) end() }
