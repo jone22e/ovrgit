@@ -87,6 +87,7 @@ async function openProject(root: string) {
     <header class="panel-head">
       <div class="heading"><strong>Deploys</strong><span v-if="activeCount" class="heading-status"><i />{{ activeCount }} em execução</span><span v-else-if="failedCount" class="heading-status failed"><i />{{ failedCount }} com falha</span></div>
       <span class="spacer" />
+      <button v-if="state.settings?.ovseerUrl" class="ghost icon small" title="Abrir registro compartilhado no Ovseer Web" aria-label="Abrir registro compartilhado" @click="api.openExternal(`${state.settings.ovseerUrl.replace(/\/+$/, '')}/deployments`)"><Icon name="external" :size="14" /></button>
       <button class="ghost icon small" title="Atualizar deploys" aria-label="Atualizar deploys" @click="refreshDeployOverview()"><Icon name="refresh" :size="14" /></button>
       <button class="ghost icon small" title="Fechar" aria-label="Fechar deploys" @click="setShowDeploys(false)"><Icon name="x" :size="14" /></button>
     </header>

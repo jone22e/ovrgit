@@ -52,6 +52,7 @@ import * as aws from './aws'
 import * as services from './services'
 import * as deploy from './deploy'
 import * as deployAuth from './deployAuth'
+import { startDeployRegistry, stopDeployRegistry } from './deployRegistry'
 import * as agentApi from './agentApi'
 import { Scheduler } from './schedules'
 import { scheduledAgentExecutor } from './scheduledAgents'
@@ -1017,6 +1018,7 @@ app.whenReady().then(() => {
     callback(own && (permission === 'media' || permission === 'clipboard-sanitized-write'))
   })
   registerIpc()
+  try { startDeployRegistry() } catch (e) { console.error('Não consegui iniciar o registro compartilhado de deploys:', e) }
   // A extensão acompanha cada atualização e fica pronta numa pasta fixa, sem abrir o Chrome.
   void chromeExtensionSetup().catch((e) => console.error('Não consegui preparar a extensão do Chrome:', e))
   buildMenu()
@@ -1088,6 +1090,7 @@ function prepareQuit() {
   ovseer.cancelLogin()
   ovseer.stopStream()
   agentWatch.stopAgentWatch()
+  stopDeployRegistry()
   updater.stopUpdater()
   aws.stopAws()
   scheduler?.stop()

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { execFile } from 'node:child_process'
+import { EventEmitter } from 'node:events'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -47,6 +48,11 @@ export const activeRoots = () => [...active.keys()]
 const plans = new Map<string, { root: string; tag: string; target?: string; expiresAt: number }>()
 const LOG_MAX = 200_000
 const RUNS_MAX = 20
+const changes = new EventEmitter()
+export function onScriptDeploymentChanged(listener: () => void) {
+  changes.on('change', listener)
+  return () => { changes.off('change', listener) }
+}
 
 const runsFile = (root: string) => path.join(app.getPath('userData'), 'deploy-runs', `${Buffer.from(root).toString('base64url')}.json`)
 
@@ -78,6 +84,7 @@ function saveRuns(root: string) {
   mkdirSync(path.dirname(file), { recursive: true })
   writeFileSync(`${file}.tmp`, JSON.stringify(runs))
   renameSync(`${file}.tmp`, file)
+  changes.emit('change')
 }
 
 const git = (root: string, args: string[]) =>

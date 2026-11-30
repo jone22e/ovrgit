@@ -1,5 +1,5 @@
 import { app, safeStorage, shell } from 'electron'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -10,6 +10,7 @@ import type {
 } from '../shared/types'
 import { getSettings } from './settings'
 import type { SharedSkill, SkillInput, SkillSummary } from '../shared/skills'
+import type { DeploymentInput } from '../shared/deployments'
 
 /**
  * Integração com o Ovseer: login (token de integração obtido pelo navegador) e vínculo de commits a tarefas.
@@ -75,6 +76,16 @@ async function api<T>(method: string, route: string, body?: unknown): Promise<T>
     clearTimeout(timer)
   }
 }
+
+/** Vincula a fila ao servidor, workspace e credencial que a originaram. */
+export function deploymentDestination(): string | null {
+  const token = readToken()
+  const workspace = getSettings().ovseerWorkspaceId
+  return token && workspace ? createHash('sha256').update(`${baseUrl()}\n${workspace}\n${token}`).digest('hex') : null
+}
+
+export const recordDeployment = (input: DeploymentInput): Promise<{ ok: boolean }> =>
+  api('PUT', `/api/ovrgit/deployments/${input.id}`, input)
 
 export async function status(): Promise<OvseerStatus> {
   if (!readToken()) return { connected: false, url: baseUrl() }
