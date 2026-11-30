@@ -3,7 +3,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import type { AgentAction, AgentSnapshot } from '@shared/types'
-import { SUBAGENT_STATUS, subagentRows, type SubagentDetail } from '@shared/subagents'
+import { SUBAGENT_STATUS, subagentRows, subagentTitle, type SubagentDetail } from '@shared/subagents'
 import { api } from '../store'
 import AgentCard from './AgentCard.vue'
 import Icon from './Icon.vue'
@@ -58,21 +58,22 @@ const md = (text: string) => DOMPurify.sanitize(marked.parse(text, { async: fals
     </AgentCard>
     <ul v-if="expanded && children.length" class="sub-tree" :aria-label="`Subagentes de ${a.title}`">
       <li v-for="row in rows" :key="row.agent.id" :style="{ marginLeft: `${row.depth * 16}px` }">
-        <button v-if="children.some((c) => c.parentId === row.agent.id)" type="button" class="sub-toggle" :aria-expanded="!collapsed.has(row.agent.id)" :aria-label="`Expandir ou recolher filhos de ${row.agent.name}`" @click="toggle(row.agent.id)"><Icon name="chevron" :size="11" :class="{ down: !collapsed.has(row.agent.id) }" /></button>
+        <button v-if="children.some((c) => c.parentId === row.agent.id)" type="button" class="sub-toggle" :aria-expanded="!collapsed.has(row.agent.id)" :aria-label="`Expandir ou recolher filhos de ${subagentTitle(row.agent)}`" @click="toggle(row.agent.id)"><Icon name="chevron" :size="11" :class="{ down: !collapsed.has(row.agent.id) }" /></button>
         <span v-else class="sub-toggle-spacer" />
-        <button type="button" class="sub-row" :title="`${row.agent.name} · ${SUBAGENT_STATUS[row.agent.status]}`" @click="open(row.agent.id)">
+        <button type="button" class="sub-row" :title="`${subagentTitle(row.agent)}\n${row.agent.name} · ${SUBAGENT_STATUS[row.agent.status]}`" @click="open(row.agent.id)">
           <span class="sub-dot" :class="row.agent.status" />
-          <span class="sub-copy"><strong>{{ row.agent.name }}</strong><small>{{ row.agent.activity || SUBAGENT_STATUS[row.agent.status] }}</small></span>
+          <span class="sub-copy"><strong>{{ subagentTitle(row.agent) }}</strong><small>{{ SUBAGENT_STATUS[row.agent.status] }}<template v-if="row.agent.activity"> · {{ row.agent.activity }}</template></small></span>
           <Icon name="chevron" :size="12" class="sub-open" />
         </button>
       </li>
     </ul>
     <Teleport to="body">
-    <Modal v-if="selected" :title="detail?.name ?? 'Execução do subagente'" :width="760" @close="selected = null">
+    <Modal v-if="selected" :title="detail ? subagentTitle(detail) : 'Execução do subagente'" :width="760" @close="selected = null">
       <p class="sub-parent">Subagente de <strong>{{ a.title }}</strong><template v-if="detail"> · {{ SUBAGENT_STATUS[detail.status] }} · {{ detail.provider === 'claude' ? 'Claude' : 'Codex' }}</template></p>
       <p v-if="error" class="error">{{ error }}</p>
       <p v-else-if="!detail" class="faint">Carregando execução…</p>
       <template v-if="detail">
+        <small class="faint">Nome técnico: {{ detail.name }}</small>
         <section v-if="detail.prompt"><h4>Pedido do principal</h4><pre class="sub-prompt">{{ detail.prompt }}</pre></section>
         <details v-if="detail.requests?.length"><summary>Outros pedidos do principal</summary><pre v-for="(text, index) in detail.requests" :key="index" class="sub-prompt">{{ text }}</pre></details>
         <section class="sub-transcript">
@@ -105,10 +106,10 @@ const md = (text: string) => DOMPurify.sanitize(marked.parse(text, { async: fals
 .sub-tree li::before { content: ''; position: absolute; top: 50%; left: -12px; width: 10px; border-top: 1px solid var(--border); }
 .sub-toggle, .sub-toggle-spacer { width: 16px; flex: none; }
 .sub-toggle { padding: 0; height: 24px; border: 0; background: transparent; color: var(--muted); }
-.sub-row { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; padding: 7px 8px; border: 0; border-radius: 7px; text-align: left; background: transparent; cursor: pointer; }
+.sub-row { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; height: auto; padding: 7px 8px; border: 0; border-radius: 7px; text-align: left; background: transparent; cursor: pointer; }
 .sub-row:hover { background: var(--hover); }
 .sub-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
-.sub-copy strong { font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.sub-copy strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 12px; font-weight: 500; line-height: 1.4; overflow: hidden; overflow-wrap: anywhere; white-space: normal; color: var(--text); }
 .sub-copy small { font-size: 10px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--faint); }
 .sub-dot.live { background: var(--accent); box-shadow: 0 0 5px var(--accent); }

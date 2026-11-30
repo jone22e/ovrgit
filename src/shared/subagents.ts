@@ -5,6 +5,8 @@ export interface SubagentSummary {
   id: string
   parentId?: string
   name: string
+  /** Tarefa ou resultado observado, resumido para a lista; o nome técnico continua preservado. */
+  task?: string
   provider: 'claude' | 'codex'
   nativeId?: string
   status: SubagentStatus
@@ -33,6 +35,27 @@ export interface SubagentUpdate {
 
 export const SUBAGENT_STATUS: Record<SubagentStatus, string> = {
   live: 'Trabalhando', done: 'Concluído', error: 'Falhou', stopped: 'Interrompido'
+}
+
+/** Usa texto registrado, sem traduzir nomes técnicos nem tratar conteúdo opaco como uma tarefa. */
+export function subagentTask(text?: string): string | undefined {
+  const value = text?.trim()
+  if (!value || /^[A-Za-z0-9_=-]{100,}$/.test(value)) return undefined
+  const lines = value.slice(0, 1500).split('\n').map((line) => line
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^\s*(?:#{1,6}\s+|[-*]\s+|\d+[.)]\s+)/, '')
+    .replace(/[`*~]/g, '').trim()).filter(Boolean)
+  while (lines[0] && /^(?:conclu[ií]do|pronto|feito|ok|done|completed)[.!:]?$/i.test(lines[0])) lines.shift()
+  const task = (lines[0]?.endsWith(':') && lines[1] ? `${lines[0]} ${lines[1]}` : lines[0])?.replace(/\s+/g, ' ')
+  return task ? task.length > 180 ? `${task.slice(0, 177).trimEnd()}…` : task : undefined
+}
+
+export function subagentTitle(agent: Pick<SubagentSummary, 'name' | 'task'>): string {
+  if (agent.task) return agent.task
+  const name = agent.name.trim()
+  // Sem descrição registrada, apenas melhora a leitura do identificador existente.
+  const readable = /^[\w-]+$/.test(name) ? name.replace(/[_-]+/g, ' ') : name
+  return readable ? readable[0].toUpperCase() + readable.slice(1) : 'Subagente'
 }
 
 /** Pais desconhecidos ficam na raiz; ciclos não podem esconder nós ou recursar sem fim. */

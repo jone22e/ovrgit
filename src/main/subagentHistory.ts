@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { SubagentDetail, SubagentSummary, SubagentUpdate } from '../shared/subagents'
+import { subagentTask } from '../shared/subagents'
 
 /** Somente eventos observados no CLI. As conversas dos filhos não se misturam com a resposta do principal. */
 export class SubagentHistory {
@@ -25,11 +26,11 @@ export class SubagentHistory {
     return list
   }
   list(sessionId: string | null): SubagentSummary[] {
-    return sessionId ? this.load(sessionId).map(({ blocks: _blocks, prompt: _prompt, result: _result, requests: _requests, ...summary }) => ({ ...summary })) : []
+    return sessionId ? this.load(sessionId).map(({ blocks: _blocks, prompt, result, requests: _requests, ...summary }) => ({ ...summary, task: subagentTask(prompt) ?? subagentTask(result) })) : []
   }
   detail(sessionId: string, id: string): SubagentDetail | null {
     const node = this.load(sessionId).find((a) => a.id === id)
-    return node ? structuredClone(node) : null
+    return node ? { ...structuredClone(node), task: subagentTask(node.prompt) ?? subagentTask(node.result) } : null
   }
   apply(sessionId: string, update: SubagentUpdate) {
     const list = this.load(sessionId)

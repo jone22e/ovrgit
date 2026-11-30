@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { parseClaudeLine, parseCodexLine, type ClaudeParseState, type CodexParseState } from '../src/main/agentChat'
 import { SubagentHistory } from '../src/main/subagentHistory'
-import { subagentRows, type SubagentSummary, type SubagentUpdate } from '../src/shared/subagents'
+import { subagentRows, subagentTask, subagentTitle, type SubagentSummary, type SubagentUpdate } from '../src/shared/subagents'
 import type { AgentChatEvent } from '../src/shared/types'
 
 const root = (): ClaudeParseState => ({ cwd: '/repo', streamed: 0, done: false })
@@ -93,8 +93,17 @@ describe('histórico e árvore dos filhos', () => {
     expect(reopened.list('root')).toHaveLength(2)
     expect(reopened.list('root')[0]).not.toHaveProperty('blocks')
     expect(reopened.list('root')[0]).not.toHaveProperty('result')
+    expect(reopened.list('root')[0].task).toBe('Analise a API')
     expect(reopened.list('other-root')).toEqual([])
     expect(subagentRows(reopened.list('root')).map((r) => [r.agent.id, r.depth])).toEqual([['claude:child', 0], ['claude:grandchild', 1]])
+  })
+  it('usa o resultado registrado quando o pedido não está disponível, sem alterar o identificador', () => {
+    const { store } = history()
+    store.apply('root', update({ name: 'saas_users_api', result: 'Backend pronto:\n\n- `GET/POST /v1/platform/users`\n- Testes passaram.', status: 'done' }))
+    const row = store.list('root')[0]
+    expect(row.name).toBe('saas_users_api')
+    expect(subagentTitle(row)).toBe('Backend pronto: GET/POST /v1/platform/users')
+    expect(store.detail('root', row.id)?.task).toBe(row.task)
   })
   it('mantém a mesma instância de filho ao receber novos estados e marca interrupção ao reabrir', () => {
     const { dir, store } = history()
@@ -112,5 +121,30 @@ describe('histórico e árvore dos filhos', () => {
     const list = [node('a'), node('b', 'a'), node('c', 'b'), node('orphan', 'missing')]
     expect(subagentRows(list, new Set(['a'])).map((r) => r.agent.id)).toEqual(['a', 'orphan'])
     expect(subagentRows([node('a', 'b'), node('b', 'a')])).toHaveLength(2)
+  })
+})
+
+describe('títulos legíveis dos subagentes', () => {
+  it('prioriza a tarefa observada e mantém nomes livres sem transformá-los em suposições', () => {
+    expect(subagentTitle({ name: 'theme_toggle', task: 'Adicionar seletor claro/escuro' })).toBe('Adicionar seletor claro/escuro')
+    expect(subagentTitle({ name: 'theme_toggle' })).toBe('Theme toggle')
+    expect(subagentTitle({ name: 'Revisão da API' })).toBe('Revisão da API')
+    expect(subagentTitle({ name: '' })).toBe('Subagente')
+  })
+
+  it('remove só a marcação e usa a primeira linha do pedido, com limite para a lista', () => {
+    expect(subagentTask('## Revisar **cadastro de usuários**\nMantenha as permissões existentes.')).toBe('Revisar cadastro de usuários')
+    expect(subagentTask('Verificar [cadastro](https://example.test/usuarios)')).toBe('Verificar cadastro')
+    expect(subagentTask('Revisar `users_api.ts`')).toBe('Revisar users_api.ts')
+    expect(subagentTask('Concluído.\nCadastro de usuários revisado.')).toBe('Cadastro de usuários revisado.')
+    expect(subagentTask('Concluído.')).toBeUndefined()
+    const title = subagentTask('Revisar '.repeat(100))!
+    expect(title.length).toBeLessThanOrEqual(180)
+    expect(title.endsWith('…')).toBe(true)
+  })
+
+  it('não mostra texto cifrado como nome de tarefa', () => {
+    expect(subagentTask('gAAAA' + 'x'.repeat(150))).toBeUndefined()
+    expect(subagentTask('   ')).toBeUndefined()
   })
 })
