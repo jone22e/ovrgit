@@ -4,6 +4,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { commit, push, state } from '../store'
 import Icon from './Icon.vue'
 
+const props = withDefaults(defineProps<{ compact?: boolean }>(), { compact: false })
 const emit = defineEmits<{ feature: []; pull: []; publish: [] }>()
 const mod = window.ovseer.platform === 'darwin' ? '⌘' : 'Ctrl'
 
@@ -16,7 +17,7 @@ const nSelected = computed(() => state.selected.size)
 const canCommit = computed(() => nSelected.value > 0 && state.message.trim() !== '' && !state.busy)
 
 // com arquivos marcados, o envio vira "Salvar e enviar"; o menu da setinha permite apenas salvar
-const saveAndSend = computed(() => nSelected.value > 0 && !state.repo?.operation && sendMode.value !== 'publishRepo')
+const saveAndSend = computed(() => !props.compact && nSelected.value > 0 && !state.repo?.operation && sendMode.value !== 'publishRepo')
 const menuOpen = ref(false)
 const split = ref<HTMLElement>()
 const onDoc = (e: MouseEvent) => {
@@ -89,17 +90,18 @@ const sendStyle = computed(() => ({ '--p': sendP.value.toFixed(4) }))
 </script>
 
 <template>
-  <div class="sync-actions">
+  <div class="sync-actions" :class="{ compact }">
     <button
       :disabled="!!state.busy || !!state.repo?.operation || !state.repo?.published"
       :title="state.repo?.published ? 'Receber: traz para o seu computador o que outras pessoas enviaram ao servidor (pull)' : 'Esta linha de trabalho ainda não existe no servidor: envie primeiro'"
       @click="$emit('pull')"
       class="sync-button"
-      aria-label="Receber"
+      :class="{ 'ghost icon': compact }"
+      :aria-label="compact ? 'Baixar' : 'Receber'"
     >
       <span v-if="state.busy === 'pull'" class="spinner" />
       <Icon v-else name="down" />
-      Receber<span v-if="state.repo?.behind" class="n">{{ state.repo.behind }}</span>
+      <template v-if="!compact">Receber<span v-if="state.repo?.behind" class="n">{{ state.repo.behind }}</span></template>
     </button>
     <div v-if="saveAndSend" ref="split" class="split">
       <button
@@ -136,7 +138,7 @@ const sendStyle = computed(() => ({ '--p': sendP.value.toFixed(4) }))
     <div v-if="sendMode === 'send'" ref="split" class="split">
       <button
         class="main sync-button"
-        :class="sendClass"
+        :class="[sendClass, { 'ghost icon': compact }]"
         :style="sendStyle"
         :disabled="!!state.busy || !!state.repo?.operation"
         aria-label="Enviar"
@@ -146,12 +148,12 @@ const sendStyle = computed(() => ({ '--p': sendP.value.toFixed(4) }))
         <span v-if="sendPhase !== 'idle'" class="fill" />
         <span v-if="state.busy === 'push'" class="spinner" />
         <Icon v-else name="up" />
-        Enviar<span v-if="state.repo?.ahead" class="n">{{ state.repo.ahead }}</span>
+        <template v-if="!compact">Enviar<span v-if="state.repo?.ahead" class="n">{{ state.repo.ahead }}</span></template>
       </button>
-      <button class="icon more plain" :disabled="!!state.busy" title="Outras opções" @click="menuOpen = !menuOpen">
+      <button v-if="!compact" class="icon more plain" :disabled="!!state.busy" title="Outras opções" @click="menuOpen = !menuOpen">
         <Icon name="chevron" :size="14" class="caret" />
       </button>
-      <div v-if="menuOpen" class="menu">
+      <div v-if="!compact && menuOpen" class="menu">
         <button class="ghost item" :disabled="!canFeature" title="Separa o seu trabalho numa branch própria, atualizada com o servidor, e envia" @click="feature">
           <Icon name="feature" :size="14" />
           <span>Criar Feature…</span>
@@ -163,7 +165,7 @@ const sendStyle = computed(() => ({ '--p': sendP.value.toFixed(4) }))
       v-else
       class="publish sync-button"
       :aria-label="sendMode === 'publishRepo' ? 'Publicar' : 'Publicar branch'"
-      :class="sendClass"
+      :class="[sendClass, { icon: compact }]"
       :style="sendStyle"
       :disabled="!!state.busy || !!state.repo?.operation || !state.repo?.hasCommits"
       :title="
@@ -176,7 +178,7 @@ const sendStyle = computed(() => ({ '--p': sendP.value.toFixed(4) }))
       <span v-if="sendPhase !== 'idle'" class="fill" />
       <span v-if="state.busy === 'push'" class="spinner" />
       <Icon v-else name="cloudUp" />
-      {{ sendMode === 'publishRepo' ? 'Publicar' : 'Publicar branch' }}<span v-if="state.repo?.unpublished" class="n">{{ state.repo.unpublished }}</span>
+      <template v-if="!compact">{{ sendMode === 'publishRepo' ? 'Publicar' : 'Publicar branch' }}<span v-if="state.repo?.unpublished" class="n">{{ state.repo.unpublished }}</span></template>
     </button>
     </template>
   </div>
@@ -184,6 +186,8 @@ const sendStyle = computed(() => ({ '--p': sendP.value.toFixed(4) }))
 
 <style scoped>
 .sync-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; -webkit-app-region: no-drag; }
+.sync-actions.compact { flex-wrap: nowrap; }
+.compact .split .main { border-radius: var(--radius); }
 .sync-button { flex: none; }
 .publish { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); color: var(--accent); }
 .publish:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 22%, transparent); }

@@ -222,7 +222,7 @@ onUnmounted(() => {
 
 <template>
   <div class="app">
-    <TopBar v-model:switcher="showSwitcher" v-model:simulator="simulatorOpen" />
+    <TopBar v-model:switcher="showSwitcher" v-model:simulator="simulatorOpen" @pull="doPull()" @publish="showPublish = true" />
 
     <div v-if="state.error" class="error-bar">
       <Icon name="alert" />
