@@ -1,4 +1,4 @@
-import { app, safeStorage, shell } from 'electron'
+import { app, safeStorage, shell, webContents } from 'electron'
 import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
@@ -8,7 +8,7 @@ import type {
   OvseerComment, OvseerDeliveryInput, OvseerLinkInput, OvseerMember, OvseerNewTask, OvseerStatus, OvseerTask,
   OvseerTaskDetail
 } from '../shared/types'
-import { getSettings } from './settings'
+import { getSettings, saveSettings } from './settings'
 import type { SharedSkill, SkillInput, SkillSummary } from '../shared/skills'
 import type { DeploymentInput } from '../shared/deployments'
 import type { DeploymentConnection, DeploymentList } from './deploymentStream'
@@ -111,9 +111,24 @@ export const forceReleaseDeployLock = (scope: DeploymentLockScope, id: string): 
   api('POST', '/api/ovrgit/deployment-locks/force-release', { ...scope, id, confirmation: 'LIBERAR' })
 
 export async function status(): Promise<OvseerStatus> {
-  if (!readToken()) return { connected: false, url: baseUrl() }
+  const token = readToken()
+  if (!token) return { connected: false, url: baseUrl() }
+  const url = baseUrl()
+  const workspaceBefore = getSettings().ovseerWorkspaceId
   try {
     const me = await api<{ user: OvseerStatus['user']; workspaces: OvseerStatus['workspaces'] }>('GET', '/api/ovrgit/me')
+    // A interface já usa o primeiro disponível quando não há escolha válida. Salva a mesma seleção para
+    // que deploys e sincronização leiam o workspace exibido, inclusive em instalações anteriores.
+    // Uma resposta atrasada não pode sobrescrever troca de conta, servidor ou seleção explícita.
+    if (readToken() === token && baseUrl() === url && getSettings().ovseerWorkspaceId === workspaceBefore) {
+      const workspaces = me.workspaces ?? []
+      const selected = workspaces.find((workspace) => workspace.id === workspaceBefore) ?? workspaces[0]
+      const workspaceId = selected?.id ?? null
+      if (workspaceId !== workspaceBefore) {
+        const next = saveSettings({ ovseerWorkspaceId: workspaceId })
+        for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed()) wc.send('settings:changed', next)
+      }
+    }
     return { connected: true, url: baseUrl(), user: me.user, workspaces: me.workspaces }
   } catch (e) {
     const err = e as OvseerError

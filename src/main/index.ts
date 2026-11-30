@@ -559,7 +559,11 @@ function registerIpc() {
     const o = dragOrigin.get(w)
     if (o && Number.isFinite(dx) && Number.isFinite(dy)) w.setPosition(Math.round(o[0] + dx), Math.round(o[1] + dy))
   })
-  ipcMain.handle('ovseer:status', () => ovseer.status())
+  ipcMain.handle('ovseer:status', async () => {
+    const status = await ovseer.status()
+    syncDeployRegistryConnection()
+    return status
+  })
   ipcMain.handle('skills:list', skills.listSkills)
   ipcMain.handle('skills:read', (_e, id: string) => skills.readSkill(id))
   ipcMain.handle('skills:create', (_e, input: unknown) => skills.createSkill(input))
