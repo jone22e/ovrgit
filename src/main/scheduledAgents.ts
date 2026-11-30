@@ -1,8 +1,10 @@
 import * as agents from './agentChat'
 import { validateSchedule, type ScheduleExecutor, type RunResult } from './schedules'
 import type { ScheduledTask } from '../shared/schedules'
+import { agentApiInfo } from './agentApi'
+import { scheduledPrompt } from './scheduleInstructions'
 
-/** Retoma a sessão de origem e entrega a tarefa como uma mensagem normal, sem interromper a conversa. */
+/** Retoma a sessão de origem com um gatilho da rotina salva, sem interromper a conversa. */
 export function scheduledAgentExecutor(): ScheduleExecutor {
   const sessions = new Map<string, Promise<RunResult>>()
   const active = new Map<string, {
@@ -61,7 +63,7 @@ export function scheduledAgentExecutor(): ScheduleExecutor {
         sentAt = Date.now()
         try {
           agents.deliverScheduledMessage(uid, { type: 'scheduled', runId, sessionId,
-            text: `Tarefa periódica: ${task.name}\n\n${task.prompt}`, model: task.model, effort: task.effort, mode: task.mode })
+            name: task.name, text: scheduledPrompt(task, agentApiInfo()), model: task.model, effort: task.effort, mode: task.mode })
         } catch (e) { finish(String((e as Error).message ?? e)) }
       }
       const timer = setInterval(attempt, 1000)

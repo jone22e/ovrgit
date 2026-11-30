@@ -4,11 +4,13 @@ import os from 'node:os'
 import path from 'node:path'
 import type { AgentChatEvent, AgentStatus } from '../src/shared/types'
 import type { ScheduledTask } from '../src/shared/schedules'
+import { scheduleInstructions } from '../src/main/scheduleInstructions'
 
 const hooks = vi.hoisted(() => ({
   event: (_uid: string, _event: AgentChatEvent) => {}, status: (_uid: string, _status: AgentStatus) => {}, gone: (_uid: string) => {},
-  open: vi.fn(), infos: vi.fn(), info: vi.fn(), statusOf: vi.fn(), deliver: vi.fn(), release: vi.fn()
+  open: vi.fn(), infos: vi.fn(), info: vi.fn(), statusOf: vi.fn(), deliver: vi.fn(), release: vi.fn(), apiInfo: vi.fn()
 }))
+vi.mock('../src/main/agentApi', () => ({ agentApiInfo: hooks.apiInfo }))
 vi.mock('../src/main/agentChat', () => ({
   onAgentEvent: (fn: typeof hooks.event) => { hooks.event = fn },
   onAgentStatus: (fn: typeof hooks.status) => { hooks.status = fn },
@@ -28,6 +30,7 @@ beforeEach(() => {
   hooks.infos.mockReturnValue([origin()])
   hooks.info.mockReturnValue(origin())
   hooks.statusOf.mockReturnValue('done')
+  hooks.apiInfo.mockReturnValue({ port: 12345, token: 'token-do-teste' })
 })
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.clearAllMocks(); rmSync(cwd, { recursive: true, force: true }) })
 const task = (): ScheduledTask => ({ id: 'task-id', sessionId: 'session-origin', name: 'Resumo', prompt: 'Confira erros', cwd, provider: 'codex', model: '', effort: 'high', mode: 'plan', enabled: true, timing: { kind: 'interval', minutes: 60 }, createdAt: Date.now(), nextRunAt: Date.now(), runs: [] })
@@ -40,7 +43,12 @@ describe('agendamentos na conversa original', () => {
     const promise = scheduledAgentExecutor()(task(), progress, 'run-id')
     await flush()
     expect(hooks.open).not.toHaveBeenCalled()
-    expect(hooks.deliver).toHaveBeenCalledWith('agent-id', expect.objectContaining({ sessionId: 'session-origin', runId: 'run-id', text: 'Tarefa periódica: Resumo\n\nConfira erros' }))
+    expect(hooks.deliver).toHaveBeenCalledWith('agent-id', expect.objectContaining({ sessionId: 'session-origin', runId: 'run-id', name: 'Resumo' }))
+    const text = hooks.deliver.mock.calls[0][1].text
+    expect(text).not.toContain('Confira erros')
+    expect(text).toContain('/schedules/task-id/instructions')
+    expect(text).toContain(scheduleInstructions(task()).revision)
+    expect(text).not.toContain('token-do-teste')
     start()
     hooks.event('agent-id', { type: 'text', delta: 'Sem erros' })
     done()
@@ -124,5 +132,25 @@ describe('agendamentos na conversa original', () => {
     rmSync(cwd, { recursive: true })
     await expect(execute(task(), () => {}, 'run-2')).rejects.toThrow('pasta')
     expect(hooks.open).not.toHaveBeenCalled()
+  })
+  it('mantém o gatilho estável entre rodadas e identifica alterações na definição', async () => {
+    const execute = scheduledAgentExecutor()
+    const original = task()
+    const first = execute(original, () => {}, 'run-1')
+    await flush(); start('run-1'); done(); await first
+    const second = execute({ ...original, runs: [{ id: 'run-1', startedAt: 1, status: 'done', result: 'Resultado anterior' }] }, () => {}, 'run-2')
+    await flush(); start('run-2'); done(); await second
+    expect(hooks.deliver.mock.calls[0][1].text).toBe(hooks.deliver.mock.calls[1][1].text)
+    const third = execute({ ...original, prompt: 'Nova orientação' }, () => {}, 'run-3')
+    await flush(); start('run-3'); done(); await third
+    expect(hooks.deliver.mock.calls[2][1].text).not.toBe(hooks.deliver.mock.calls[0][1].text)
+    expect(hooks.deliver.mock.calls[2][1].text).not.toContain('Nova orientação')
+  })
+  it('preserva as instruções se a API local estiver indisponível', async () => {
+    hooks.apiInfo.mockReturnValue(null)
+    const promise = scheduledAgentExecutor()(task(), () => {}, 'run-id')
+    await flush()
+    expect(hooks.deliver.mock.calls[0][1].text).toBe('Tarefa periódica: Resumo\n\nConfira erros')
+    start(); done(); await promise
   })
 })

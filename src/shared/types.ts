@@ -664,6 +664,7 @@ export type AgentBlock =
 export interface AgentTurn {
   /** Esta mensagem foi entregue por um agendamento da própria conversa. */
   scheduled?: boolean
+  scheduledName?: string
   id: string
   user: string
   /** Pedido feito pelo app, não digitado pelo usuário (ex.: o aviso de pressa): não aparece como mensagem na conversa */
@@ -858,7 +859,7 @@ export interface AgentSnapshot {
 
 /** Ação feita no gerenciador de agentes e executada pela janela do agente */
 export type AgentAction =
-  | { type: 'scheduled'; runId: string; sessionId: string; text: string; model: string; effort: AgentEffort; mode: AgentMode }
+  | { type: 'scheduled'; runId: string; sessionId: string; name?: string; text: string; model: string; effort: AgentEffort; mode: AgentMode }
   | { type: 'decide'; choice: string | null }
   | { type: 'plan'; mode: AgentMode }
   /** Fecha o cartão (continuar planejando / responder pelo campo) */

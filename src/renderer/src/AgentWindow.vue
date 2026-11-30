@@ -1003,6 +1003,7 @@ async function copyUser(t: Turn) {
   }
 }
 const sentAt = (t: Turn) => (t.startedAt ? new Date(t.startedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '')
+const scheduleLabel = (t: Turn) => t.scheduledName || (t.user.startsWith('Tarefa periódica: ') ? t.user.split('\n')[0].slice('Tarefa periódica: '.length) : 'Tarefa agendada')
 const isLongUser = (t: Turn) => t.user.length > LONG_USER || t.user.split('\n').length > PASTE_LINES
 function removePending(i: number) {
   const [a] = pending.splice(i, 1)
@@ -1012,7 +1013,7 @@ const sizeOf = (n: number) => (!n ? '' : n < 1024 * 1024 ? `${Math.max(1, Math.r
 
 /** Mensagem pronta para ir ao agente: texto (digitado + colados) e anexos */
 interface Payload {
-  scheduledRun?: { id: string; sessionId: string }
+  scheduledRun?: { id: string; sessionId: string; name?: string }
   id: string
   body: string
   managerTaskId?: string
@@ -1071,7 +1072,7 @@ async function dispatch(p: Payload, since?: number, checklistItems?: ChecklistIt
   if (p.auto) clearRetryTimer()
   else resetRetry()
   const fast = provider.value === 'codex' && codexFast.value
-  const turn: Turn = { id: p.id, user: p.silent ? '' : p.body, scheduled: !!p.scheduledRun, silent: p.silent, auto: p.auto || undefined, attachments: p.attachments, blocks: [], running: true, thinking: true, activity: 'thinking', startedAt: Date.now(), workSince: since, mode: mode.value, fast, checklist: checklistItems }
+  const turn: Turn = { id: p.id, user: p.silent ? '' : p.body, scheduled: !!p.scheduledRun, scheduledName: p.scheduledRun?.name, silent: p.silent, auto: p.auto || undefined, attachments: p.attachments, blocks: [], running: true, thinking: true, activity: 'thinking', startedAt: Date.now(), workSince: since, mode: mode.value, fast, checklist: checklistItems }
   // checklist com etapas em aberto: a mensagem vai com a lista do que falta (o usuário vê só o que escreveu)
   const reminder = !checklistItems && !p.silent && checklist.value ? checklistReminder(checklist.value) : ''
   // Modo Arquiteto: a primeira vez neste modo abre a descoberta; o estado da conversa fica guardado nela
@@ -2025,7 +2026,7 @@ function onAct(a: AgentAction) {
   if (a.type === 'scheduled') {
     if (!ready.value || sessionId.value !== a.sessionId) return
     const p: Payload = { id: crypto.randomUUID(), body: a.text, model: a.model, effort: a.effort, mode: a.mode,
-      scheduledRun: { id: a.runId, sessionId: a.sessionId }, attachments: [] }
+      scheduledRun: { id: a.runId, sessionId: a.sessionId, name: a.name }, attachments: [] }
     if (running.value || showAsk.value || showPlanAsk.value || bgTasks.value.length) queue.push(p)
     else void dispatch(p)
   }
@@ -2269,7 +2270,10 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
       </div>
 
       <article v-for="t in turns" :key="t.id" class="turn">
-        <div v-if="!t.silent" class="user" :class="{ note: t.auto }">
+        <div v-if="t.scheduled" class="scheduled-run" role="note">
+          <Icon name="clock" :size="12" /><span class="ellipsis">Execução agendada · {{ scheduleLabel(t) }}</span><small>{{ sentAt(t) }}</small>
+        </div>
+        <div v-else-if="!t.silent" class="user" :class="{ note: t.auto }">
           <div class="bubble">
             <div v-if="t.attachments.length" class="atts">
               <template v-for="a in t.attachments" :key="a.path">
@@ -2802,6 +2806,9 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
 .cl-foot span { flex: 1; min-width: 0; }
 .cl-foot .small { height: 28px; gap: 6px; flex: none; }
 .user { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.scheduled-run { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--faint); font-size: 11.5px; }
+.scheduled-run > svg, .scheduled-run small { flex: none; }
+.scheduled-run small { margin-left: auto; font-size: 10.5px; font-variant-numeric: tabular-nums; }
 /* vez aberta pelo app (tarefa em segundo plano que terminou): uma nota, não uma mensagem sua */
 .user.note .bubble { background: transparent; border: 1px dashed var(--border); color: var(--muted); font-size: 12.5px; }
 /* hora e copiar: aparecem ao passar o mouse na mensagem */

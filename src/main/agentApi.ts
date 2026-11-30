@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net'
 import type { AgentWindowInfo, Service, ServiceState } from '../shared/types'
 import type { LibrarySkill, SharedSkill } from '../shared/skills'
 import { ScheduleError, type Scheduler } from './schedules'
+import { scheduleInstructions } from './scheduleInstructions'
 import { validSimulatorAction, type SimulatorAction, type SimulatorCatalog, type SimulatorDevice } from '../shared/simulator'
 
 /**
@@ -127,6 +128,10 @@ export function startAgentApi(backend: AgentApiBackend): Promise<AgentApiInfo> {
         if (!schedules) return json(res, 503, { error: 'Agendamentos indisponíveis nesta instância.' })
         if (parts.length > 3) return json(res, 404, { error: 'Rota de agendamento desconhecida.' })
         const id = parts[1], action = parts[2]
+        if (req.method === 'GET' && id && action === 'instructions') {
+          const task = schedules.list().find((t) => t.id === id)
+          return task ? json(res, 200, scheduleInstructions(task)) : json(res, 404, { error: 'Agendamento não encontrado.' })
+        }
         if (req.method === 'GET' && !action) {
           if (!id) return json(res, 200, { schedules: schedules.list() })
           const task = schedules.list().find((t) => t.id === id)
