@@ -175,8 +175,21 @@ input[type='checkbox'] { accent-color: var(--accent); width: 14px; height: 14px;
    (os cantos da janela são do sistema e ficam). Só as caixas ficam quadradas: círculos (spinners, anéis,
    pontos, avatares, rádios) continuam redondos. */
 :root[data-theme='terminal'] { --font: var(--mono); }
-:root[data-theme='terminal'] :not([class*='spin'], [class*='ring'], [class*='dot'], .dots i, .ball, .apulse, .dirty, .dm-check, .sep, .d, .c i, .row i, .prio i, .bubble, .av, .avatar, .radio),
-:root[data-theme='terminal'] :not([class*='spin'], [class*='ring'], [class*='dot'], .dots i, .ball, .apulse, .dirty, .dm-check, .sep, .d, .c i, .row i, .prio i, .bubble, .av, .avatar, .radio)::before,
-:root[data-theme='terminal'] :not([class*='spin'], [class*='ring'], [class*='dot'], .dots i, .ball, .apulse, .dirty, .dm-check, .sep, .d, .c i, .row i, .prio i, .bubble, .av, .avatar, .radio)::after { border-radius: 0 !important; }
+:root[data-theme='terminal'] :not(
+  [class*='spin'], [class*='ring'], [class*='dot'], .dots i,
+  .ball, .apulse, .dirty, .dm-check, .sep, .d, .c i, .row i, .prio i, .bubble, .av, .avatar, .radio,
+  /* avatares da lista: inclui o anel em ::before, a imagem e o ponto de status */
+  .list-avatar, .pinned-avatar, :is(.list-avatar, .pinned-avatar) :is(.repo-icon, img, i),
+  /* selos de estado, etapas de deploy e marcadores de planos/checklists */
+  .acard .badge, .rail .run, .rail .deploy-failed, .heading-status i,
+  :is(.deploy-menu, .deploy-overview) .mark, .sub-mark,
+  .plan .num, .ask-opt .num, .ac-num, .cl-num, .cl-box,
+  /* controles circulares da conversa e da gravação de voz */
+  button.send, button.attach, button.mic, .dict-x, .thumb-rm, .zoom-close,
+  .voice-led, .voice-core, .voice-action-icon, .voice-dots i
+) {
+  /* A trilha do switch fica quadrada; só o botão circular em ::after é preservado. */
+  &, &::before, &:not(.switch)::after { border-radius: 0 !important; }
+}
 /* foco: a borda muda de cor e pronto */
 :root[data-theme='terminal'] :is(input, textarea, select):focus { box-shadow: none; }
