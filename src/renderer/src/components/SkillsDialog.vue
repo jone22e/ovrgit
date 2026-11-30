@@ -67,7 +67,7 @@ onMounted(() => { if (state.ovseer?.connected) void load() })
 </script>
 
 <template>
-  <Modal title="Biblioteca de skills" :width="960" @close="emit('close')">
+  <Modal title="Biblioteca de skills" :width="960" show-close @close="emit('close')">
     <p class="intro muted">Skills compartilhadas com todos os usuários do Ovseer. Ative as que quiser usar com seus agentes neste computador.</p>
     <template v-if="!state.ovseer?.connected">
       <p>Conecte sua conta do Ovseer para acessar a biblioteca.</p>
