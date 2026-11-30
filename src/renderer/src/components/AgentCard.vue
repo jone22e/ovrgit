@@ -298,11 +298,13 @@ async function saveRename() {
       </span>
       <small class="list-meta"><span>{{ group?.name ?? a.project }} · {{ a.model }}</span><span v-if="detail" class="list-activity"> · {{ detail }}</span></small>
     </div>
-    <slot v-if="compact" name="children" />
-    <span v-if="compact && a.files?.count" class="stats mono list-stats" :title="`${a.files.count} ${a.files.count === 1 ? 'arquivo alterado' : 'arquivos alterados'} · +${a.files.add} −${a.files.del} linhas`">
-      <Icon name="pencil" :size="11" /> {{ a.files.count }}
-      <span class="sq" aria-hidden="true"><i v-for="k in 4" :key="k" :class="k <= addSquares ? 'add' : 'del'" /></span>
-    </span>
+    <div v-if="compact" class="list-stats">
+      <slot name="children" />
+      <span v-if="a.files?.count" class="stats mono" :title="`${a.files.count} ${a.files.count === 1 ? 'arquivo alterado' : 'arquivos alterados'} · +${a.files.add} −${a.files.del} linhas`">
+        <Icon name="pencil" :size="11" /> {{ a.files.count }}
+        <span class="sq" aria-hidden="true"><i v-for="k in 4" :key="k" :class="k <= addSquares ? 'add' : 'del'" /></span>
+      </span>
+    </div>
     <button v-if="compact && a.status === 'waiting'" type="button" class="list-review" @click.stop="emit('pick')">Revisar</button>
     <button v-else-if="compact && a.status === 'error'" type="button" class="list-review error" @click.stop="emit('act', { type: 'retry' })">Retomar</button>
     <span v-if="compact && (a.schedule?.count || a.context || hbTone !== 'idle')" class="list-vitals">
@@ -588,7 +590,7 @@ async function saveRename() {
 .list-activity { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .compact.waiting .list-activity { color: var(--mod); }
 .compact.error .list-activity { color: var(--del); }
-.list-stats { grid-column: 3; }
+.list-stats { grid-column: 3; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .list-review { grid-column: 4; min-height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--mod) 82%, var(--panel)); color: var(--bg); font-size: 12px; font-weight: 700; }
 .list-review.error { background: color-mix(in srgb, var(--del) 20%, var(--panel)); color: var(--del); }
 .list-vitals { grid-column: 5; display: inline-flex; align-items: center; gap: 8px; }
