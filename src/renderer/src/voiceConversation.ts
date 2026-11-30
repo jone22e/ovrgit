@@ -1,5 +1,7 @@
 import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 
+export type VoiceCallState = 'listening' | 'thinking' | 'responding' | 'muted' | 'typing'
+
 interface ConversationMicrophone {
   phase: Ref<'idle' | 'recording' | 'transcribing'>
   error: Ref<string | null>
@@ -27,9 +29,10 @@ export function useVoiceConversation(options: {
   end: () => void
 }) {
   const muted = ref(false)
+  const typing = ref(false)
   const mic = options.microphone
   let resumeTimer: ReturnType<typeof setTimeout> | undefined
-  const canListen = () => options.active.value && !muted.value && !options.busy() && !options.speaking() && mic.phase.value === 'idle'
+  const canListen = () => options.active.value && !muted.value && !typing.value && !options.busy() && !options.speaking() && mic.phase.value === 'idle'
   function resume() {
     clearTimeout(resumeTimer)
     if (!canListen()) return
@@ -42,30 +45,36 @@ export function useVoiceConversation(options: {
   }
   watch(options.active, () => {
     muted.value = false
+    typing.value = false
     // Ao iniciar, fecha também um ditado comum: o modo conversa precisa do detector de pausas.
     mic.hangUp()
   }, { flush: 'sync' })
-  watch([options.active, muted, options.busy, options.speaking, mic.phase], () => {
+  watch([options.active, muted, typing, options.busy, options.speaking, mic.phase], () => {
     clearTimeout(resumeTimer)
     if (!options.active.value) return
     if (options.busy() || options.speaking()) mic.flush()
     else resume()
   }, { immediate: true })
   watch(mic.error, (error) => { if (error && options.active.value) options.end() })
-  const state = computed(() => {
-    if (options.voicePhase() === 'playing') return 'Respondendo'
-    if (options.busy() || options.speaking() || mic.phase.value === 'transcribing') return 'Pensando'
-    if (muted.value) return 'Microfone mudo'
-    return 'Ouvindo'
+  const state = computed<VoiceCallState>(() => {
+    if (typing.value) return 'typing'
+    if (options.voicePhase() === 'playing') return 'responding'
+    if (options.busy() || options.speaking() || mic.phase.value === 'transcribing') return 'thinking'
+    if (muted.value) return 'muted'
+    return 'listening'
   })
   function toggleMute() {
     muted.value = !muted.value
     if (muted.value) mic.cancel()
+  }
+  function toggleTyping() {
+    typing.value = !typing.value
+    if (typing.value) mic.cancel()
   }
   onScopeDispose(() => {
     clearTimeout(resumeTimer)
     if (options.active.value) options.end()
     mic.hangUp()
   })
-  return { muted, state, toggleMute }
+  return { muted, typing, state, toggleMute, toggleTyping }
 }

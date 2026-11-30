@@ -32,6 +32,7 @@ import RepoMenu from './components/RepoMenu.vue'
 import { applyGroup } from '@shared/repoGroups'
 import WindowGrid from './components/WindowGrid.vue'
 import VoiceSetupDialog from './components/VoiceSetupDialog.vue'
+import VoiceCallPanel from './components/VoiceCallPanel.vue'
 import { applyTheme } from './theme'
 
 /**
@@ -1388,11 +1389,16 @@ const call = useVoiceConversation({
   end: endVoiceCall
 })
 useVoiceCallOwnership(voiceCall, endVoiceCall)
+function toggleCallTyping() {
+  call.toggleTyping()
+  if (call.typing.value) nextTick(() => { autosize(); box.value?.focus() })
+}
 
 /** Agente livre: envia; ocupado: entra na fila (sai sozinha quando a resposta atual terminar). */
 async function send(text = draft.value, managerTaskId?: string) {
   const p = takePayload(text)
   if (!p || !info.value) return
+  if (voiceCall.value) call.typing.value = false
   p.managerTaskId = managerTaskId
   if (running.value) queue.push(p)
   else await dispatch(p)
@@ -1471,7 +1477,10 @@ function sendNow() {
     }
   }
   const p = takePayload()
-  if (p) sendAfter(p)
+  if (p) {
+    if (voiceCall.value) call.typing.value = false
+    sendAfter(p)
+  }
 }
 
 function stop() {
@@ -2526,7 +2535,9 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
         <button type="button" class="small primary" @click="continueChecklist"><Icon name="play" :size="11" /> Continuar o checklist</button>
       </div>
     </section>
-    <footer class="composer" :class="{ drop: dragging }">
+    <footer class="composer" :class="{ drop: dragging, conversation: voiceCall }">
+      <VoiceCallPanel v-if="voiceCall" :state="call.state.value" :muted="call.muted.value" :typing="call.typing.value" :can-dictate="canDictate" @toggle-mute="call.toggleMute" @end="endVoiceCall" @stop-reply="stopVoice" @toggle-typing="toggleCallTyping" />
+      <div v-show="!voiceCall || call.typing.value" class="compose-body">
       <div v-if="slashItems.length" class="slash">
         <button v-for="(c, i) in slashItems" :key="c.id" type="button" class="ghost slash-opt" :class="{ cur: i === slashIndex }" @mousedown.prevent @mouseenter="slashIndex = i" @click="runSlash(c)">
           <Icon :name="c.icon" :size="13" />
@@ -2575,14 +2586,6 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
       <p v-if="attachError" class="att-err">{{ attachError }}</p>
       <p v-if="voiceError" class="att-err">Voz: {{ voiceError }} <button type="button" class="ghost" @click="voiceSetup = true">Configurar</button></p>
       <p v-if="dictation.error.value" class="att-err">{{ dictation.error.value }}</p>
-      <div v-if="voiceCall" class="voice-call">
-        <Icon name="phone" :size="13" />
-        <span role="status" aria-live="polite">Ligação · {{ call.state.value }}</span>
-        <span class="spacer" />
-        <button type="button" class="ghost icon" :title="call.muted.value ? 'Ativar microfone' : 'Silenciar microfone'" :aria-label="call.muted.value ? 'Ativar microfone' : 'Silenciar microfone'" :aria-pressed="call.muted.value" @click="call.toggleMute"><Icon :name="call.muted.value ? 'micOff' : 'mic'" :size="14" /></button>
-        <button v-if="voicePendingCount" type="button" class="ghost icon" title="Parar resposta em voz" aria-label="Parar resposta em voz" @click="stopVoice"><Icon name="stop" :size="13" /></button>
-        <button type="button" class="ghost icon end-call" title="Encerrar ligação" aria-label="Encerrar ligação" @click="endVoiceCall"><Icon name="x" :size="15" /></button>
-      </div>
       <textarea
         ref="box"
         v-model="draft"
@@ -2653,6 +2656,7 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
           </div>
         </template>
         <button v-else type="button" class="icon send primary" title="Enviar (Enter)" :disabled="!canCompose || !info" @click="send()"><Icon name="up" :size="16" /></button>
+      </div>
       </div>
     </footer>
     <!-- destaque de "esta é a janela": borda na cor do tema, some sozinha -->
@@ -3034,9 +3038,9 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
 .composer:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); }
 .call-toggle { flex: none; width: 28px; height: 28px; padding: 0; color: var(--muted); }
 .call-toggle.on { color: var(--accent); background: var(--accent-soft); }
-.voice-call { display: flex; align-items: center; gap: 7px; padding: 4px 6px; border-bottom: 1px solid var(--border); color: var(--accent); font-size: 12px; }
-.voice-call button { width: 26px; height: 26px; padding: 0; color: var(--muted); }
-.voice-call .end-call { color: var(--del); }
+.compose-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.composer.conversation { gap: 0; padding: 0; background: var(--panel-2); }
+.composer.conversation .compose-body { padding: 0 10px 10px; }
 .composer textarea { border: 0; background: transparent; padding: 6px 6px 2px; font-size: var(--agent-size, 14px); line-height: 1.45; max-height: 200px; overflow-y: auto; }
 .composer textarea:focus { box-shadow: none; }
 .row { display: flex; align-items: center; gap: 6px; min-width: 0; }

@@ -82,7 +82,7 @@ describe('ligação com um agente', () => {
     await vi.advanceTimersByTimeAsync(350)
     expect(call.microphone.hangUp).toHaveBeenCalled()
     expect(call.microphone.start).toHaveBeenCalledOnce()
-    expect(call.state.value).toBe('Ouvindo')
+    expect(call.state.value).toBe('listening')
   })
 
   it('pausa enquanto o agente trabalha e fala, e volta a ouvir ao terminar o áudio', async () => {
@@ -92,12 +92,12 @@ describe('ligação com um agente', () => {
     call.busy.value = true
     await nextTick()
     expect(call.microphone.flush).toHaveBeenCalled()
-    expect(call.state.value).toBe('Pensando')
+    expect(call.state.value).toBe('thinking')
     call.speaking.value = true
     call.voicePhase.value = 'playing'
     call.busy.value = false
     await vi.advanceTimersByTimeAsync(1000)
-    expect(call.state.value).toBe('Respondendo')
+    expect(call.state.value).toBe('responding')
     expect(call.microphone.start).toHaveBeenCalledOnce()
     call.speaking.value = false
     call.voicePhase.value = 'idle'
@@ -112,10 +112,25 @@ describe('ligação com um agente', () => {
     call.toggleMute()
     await vi.advanceTimersByTimeAsync(1000)
     expect(call.microphone.cancel).toHaveBeenCalledOnce()
-    expect(call.state.value).toBe('Microfone mudo')
+    expect(call.state.value).toBe('muted')
     expect(call.microphone.start).toHaveBeenCalledOnce()
     call.toggleMute()
     await vi.advanceTimersByTimeAsync(350)
+    expect(call.microphone.start).toHaveBeenCalledTimes(2)
+  })
+
+  it('Digitar pausa a escuta, e Voltar retoma a ligação', async () => {
+    const call = setup()
+    call.active.value = true
+    await vi.advanceTimersByTimeAsync(350)
+    call.toggleTyping()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(call.state.value).toBe('typing')
+    expect(call.microphone.cancel).toHaveBeenCalledOnce()
+    expect(call.microphone.start).toHaveBeenCalledOnce()
+    call.toggleTyping()
+    await vi.advanceTimersByTimeAsync(350)
+    expect(call.state.value).toBe('listening')
     expect(call.microphone.start).toHaveBeenCalledTimes(2)
   })
 
