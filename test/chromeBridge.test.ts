@@ -174,4 +174,16 @@ describe('extensão própria do Ovseer — ponte local', () => {
     bridge.bundledVersion = '1.0.8'
     expect(await extension('/poll', { immediate: true, version: '1.0.7' })).toMatchObject({ version: '1.0.8' })
   })
+
+  it('avisa a extensão na hora quando uma gravação de tela começa ou termina', async () => {
+    const { bridge, extension } = await setup()
+    expect(await extension('/poll', { immediate: true })).toMatchObject({ recording: false })
+    // a extensão fica esperando comandos; o começo da gravação libera a resposta sem esperar o prazo
+    const waiting = extension('/poll')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    bridge.setRecording(true)
+    expect(await waiting).toMatchObject({ recording: true, commands: [] })
+    bridge.setRecording(false)
+    expect(await extension('/poll', { immediate: true })).toMatchObject({ recording: false })
+  })
 })

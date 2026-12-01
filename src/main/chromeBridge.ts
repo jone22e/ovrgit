@@ -73,6 +73,13 @@ export class ChromeBridge {
   private loadedVersion: string | null = null
   /** A versão que a extensão conectada diz ter (null: anterior à 1.0.7, que ainda não informava). Chamado a cada conexão e quando muda. */
   onVersion?: (version: string | null) => void
+  private recording = false
+  /** Gravação de tela em andamento: a extensão mantém o ponteiro do agente à vista. A extensão fica sabendo na hora. */
+  setRecording(on: boolean) {
+    if (this.recording === on) return
+    this.recording = on
+    this.poll?.()
+  }
   /** A versão da extensão que este app traz, já copiada para a pasta que o Chrome carrega: com ela a extensão sabe que deve se recarregar */
   bundledVersion?: string
   get extensionVersion(): string | null { return this.loadedVersion }
@@ -177,7 +184,7 @@ export class ChromeBridge {
             if (this.poll === flush) this.poll = undefined
             if (res.destroyed) return
             const commands = this.queue.splice(0, 1)
-            json(res, 200, { sessions: [...this.sessions.values()].filter((s) => s.requested), commands, ...(this.bundledVersion ? { version: this.bundledVersion } : {}) })
+            json(res, 200, { sessions: [...this.sessions.values()].filter((s) => s.requested), commands, recording: this.recording, ...(this.bundledVersion ? { version: this.bundledVersion } : {}) })
           }
           timer = setTimeout(flush, 15_000)
           this.poll = flush

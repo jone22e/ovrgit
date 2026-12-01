@@ -60,6 +60,7 @@ async function run() {
       // Uma chamada de API a cada ciclo também mantém o worker apto a receber conexões.
       await chrome.storage.session.set({ ovseerTabs: [...controller.owners.keys()] })
       await controller.sync(data.sessions)
+      await controller.setRecording(data.recording === true)
       badge()
       if (await reloadIfOutdated(data)) return
       for (const command of data.commands) {

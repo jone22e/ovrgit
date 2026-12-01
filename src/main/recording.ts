@@ -227,9 +227,21 @@ export const lastRecordingExport = () => lastExport
 function broadcast(channel: string, value: unknown) {
   for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed()) wc.send(channel, value)
 }
+/** Há uma gravação em andamento (mesmo pausada)? */
+export const recordingActive = (): boolean => !!active
+let activeListener: ((on: boolean) => void) | undefined
+let lastActive = false
+/** Avisa quando uma gravação começa ou termina (a extensão do Chrome mantém o ponteiro do agente à vista nela) */
+export function watchRecordingActive(listener: (on: boolean) => void) {
+  activeListener = listener
+}
 const changed = () => {
   broadcast('recording:changed', recordingState())
   updateTray()
+  if (lastActive !== !!active) {
+    lastActive = !!active
+    activeListener?.(lastActive)
+  }
 }
 
 /** Na barra de menus enquanto grava: mostra o tempo e para a gravação com um clique, de qualquer aplicativo */

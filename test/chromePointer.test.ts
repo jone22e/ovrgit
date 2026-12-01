@@ -86,4 +86,51 @@ describe('ponteiro visual da extensão', () => {
     expect(host().style.getPropertyValue('--ovseer-pointer-visibility')).toBe('hidden')
     expect(host().style.getPropertyValue('--ovseer-pointer-action')).toBe('')
   })
+
+  it('numa gravação de tela a seta fica à vista entre as ações e só a etiqueta some', async () => {
+    vi.useFakeTimers()
+    const { controller, host } = setup()
+    controller.owners.set(10, 'sessão')
+    await controller.overlay(10, 'Conversa', 'sessão')
+    await controller.setRecording(true)
+    await controller.movePointer(10, { x: 30, y: 40 }, 'Clicando')
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(host().style.getPropertyValue('--ovseer-pointer-visibility')).toBe('visible')
+    expect(host().style.getPropertyValue('--ovseer-activity-visibility')).toBe('hidden')
+    // uma ação nova mostra a etiqueta de novo
+    await controller.indicate(10, 'Digitando', { x: 50, y: 60 })
+    expect(host().style.getPropertyValue('--ovseer-activity-visibility')).toBe('')
+    // a página navegou no meio da gravação: a faixa é refeita e a seta continua onde estava
+    await controller.overlay(10, 'Conversa', 'sessão')
+    expect(host().style.getPropertyValue('--ovseer-pointer-visibility')).toBe('visible')
+    expect(host().style.getPropertyValue('--ovseer-pointer-x')).toBe('50px')
+    // a gravação terminou: a seta volta a sumir depois do prazo
+    await controller.setRecording(false)
+    await vi.advanceTimersByTimeAsync(1200)
+    expect(host().style.getPropertyValue('--ovseer-pointer-visibility')).toBe('hidden')
+  })
+
+  it('marca o ponto do clique e, gravando, espera a seta chegar antes de clicar', async () => {
+    vi.useFakeTimers()
+    const { controller, api, host } = setup()
+    controller.owners.set(10, 'sessão')
+    await controller.overlay(10, 'Conversa', 'sessão')
+    controller.point = async () => ({ x: 30, y: 40 })
+    let pulses = 0
+    host().addEventListener('__ovseer_click__', () => pulses++)
+    await controller.click(10, 'referência')
+    expect(pulses).toBe(1)
+    expect(host().style.getPropertyValue('--ovseer-click-x')).toBe('30px')
+    expect(host().style.getPropertyValue('--ovseer-click-y')).toBe('40px')
+    // gravando: o clique só é enviado depois de a seta chegar ao ponto
+    await controller.setRecording(true)
+    api.debugger.sendCommand.mockClear()
+    const clicking = controller.click(10, 'referência')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(api.debugger.sendCommand).not.toHaveBeenCalledWith({ tabId: 10 }, 'Input.dispatchMouseEvent', expect.objectContaining({ type: 'mousePressed' }))
+    await vi.advanceTimersByTimeAsync(100)
+    await clicking
+    expect(api.debugger.sendCommand).toHaveBeenCalledWith({ tabId: 10 }, 'Input.dispatchMouseEvent', expect.objectContaining({ type: 'mousePressed', x: 30, y: 40 }))
+    expect(pulses).toBe(2)
+  })
 })

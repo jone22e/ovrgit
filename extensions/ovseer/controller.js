@@ -6,12 +6,19 @@ const webUrl = (value) => {
 const pageUrl = (value) => value === 'about:blank' ? value : webUrl(value)
 
 /** Estado e permissões pertencem à extensão, nunca à página visitada. */
+/** Tempo que o ponteiro leva de um ponto ao outro: a transição de `.pointer` no CSS da faixa, com uma folga. */
+const POINTER_TRAVEL_MS = 380
+
 export class BrowserController {
   constructor(api, permission, onClick = null) {
     this.api = api
     this.permission = permission
     // Avisa o Ovseer de cada clique, com a posição na tela: é o que gera o zoom numa gravação de tela.
     this.onClick = onClick
+    // Gravação de tela em andamento no Ovseer: o ponteiro do agente fica à vista entre uma ação e outra.
+    this.recording = false
+    // Última posição do ponteiro em cada aba, para ele reaparecer no mesmo lugar depois de uma navegação.
+    this.points = new Map()
     this.sessions = new Map()
     this.owners = new Map()
     this.refs = new Map()
@@ -105,21 +112,45 @@ export class BrowserController {
 
   removed(tabId) {
     const session = this.sessions.get(this.owners.get(tabId))
-    this.owners.delete(tabId); this.refs.delete(tabId); this.logs.delete(tabId); this.fileChoosers.delete(tabId)
+    this.owners.delete(tabId); this.refs.delete(tabId); this.logs.delete(tabId); this.fileChoosers.delete(tabId); this.points.delete(tabId)
     if (session) {
       session.tabs.delete(tabId)
       if (session.current === tabId) session.current = [...session.tabs][0] ?? null
     }
   }
 
+  /** O Ovseer começou ou terminou uma gravação de tela: ao terminar, o ponteiro volta a sumir depois de cada ação. */
+  async setRecording(on) {
+    if (this.recording === on) return
+    this.recording = on
+    for (const tabId of this.owners.keys()) {
+      await this.api.scripting.executeScript({ target: { tabId }, func: (on) => {
+        const host = document.getElementById('__ovseer_control__')
+        if (!host) return
+        if (on) host.style.setProperty('--ovseer-recording', '1')
+        else { host.style.removeProperty('--ovseer-recording'); host.dispatchEvent(new CustomEvent('__ovseer_pointer__')) }
+      }, args: [on] }).catch(() => {})
+    }
+  }
+
   cdp(tabId, method, params = {}) { return this.api.debugger.sendCommand({ tabId }, method, params) }
 
   async overlay(tabId, label, session) {
-    await this.api.scripting.executeScript({ target: { tabId }, func: (label, session, logoUrl) => {
+    await this.api.scripting.executeScript({ target: { tabId }, func: (label, session, logoUrl, recording, point) => {
       document.getElementById('__ovseer_control__')?.remove()
       const host = document.createElement('div')
       host.id = '__ovseer_control__'
       host.style.cssText = 'all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483647;display:block'
+      if (recording) {
+        host.style.setProperty('--ovseer-recording', '1')
+        // A página mudou no meio da gravação: o ponteiro continua onde estava.
+        if (point) {
+          host.style.setProperty('--ovseer-pointer-x', `${point.x}px`)
+          host.style.setProperty('--ovseer-pointer-y', `${point.y}px`)
+          host.style.setProperty('--ovseer-pointer-visibility', 'visible')
+          host.style.setProperty('--ovseer-activity-visibility', 'hidden')
+        }
+      }
       const root = host.attachShadow({ mode: 'closed' })
       const style = document.createElement('style')
       style.textContent = `
@@ -133,7 +164,9 @@ export class BrowserController {
         .pointer{position:absolute;top:0;left:0;width:0;height:0;pointer-events:none;visibility:var(--ovseer-pointer-visibility,hidden);transform:translate(var(--ovseer-pointer-x,0px),var(--ovseer-pointer-y,0px));transition:transform 360ms cubic-bezier(.4,0,.2,1);will-change:transform}
         .halo{position:absolute;left:-12px;top:-12px;width:24px;height:24px;box-sizing:border-box;border:2px solid #b779f580;border-radius:50%;background:#a855f71f;box-shadow:0 0 12px #a855f733}
         .arrow{position:absolute;left:-2px;top:-2px;width:22px;height:24px;overflow:visible;filter:drop-shadow(0 1px 2px #0006)}
-        .activity{position:absolute;left:min(12px,calc(100vw - var(--ovseer-pointer-x,0px) - 188px));top:min(18px,calc(100vh - var(--ovseer-pointer-y,0px) - 32px));box-sizing:border-box;width:max-content;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:10px;background:#793bc0;color:#fff;padding:4px 8px;box-shadow:0 2px 8px #0003;font:600 11px/1.4 system-ui}
+        .click{position:absolute;left:var(--ovseer-click-x,0px);top:var(--ovseer-click-y,0px);width:0;height:0;pointer-events:none}
+        .ring{position:absolute;left:-16px;top:-16px;width:32px;height:32px;box-sizing:border-box;border:3px solid #b779f5;border-radius:50%;background:#a855f72e;opacity:0}
+        .activity{visibility:var(--ovseer-activity-visibility,inherit);position:absolute;left:min(12px,calc(100vw - var(--ovseer-pointer-x,0px) - 188px));top:min(18px,calc(100vh - var(--ovseer-pointer-y,0px) - 32px));box-sizing:border-box;width:max-content;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:10px;background:#793bc0;color:#fff;padding:4px 8px;box-shadow:0 2px 8px #0003;font:600 11px/1.4 system-ui}
         .activity::after{content:var(--ovseer-pointer-action,"Movendo mouse")}
         .typing{position:absolute;right:20px;bottom:20px;box-sizing:border-box;width:min(460px,calc(100vw - 40px));background:transparent;color:#b779f5;pointer-events:none;text-shadow:0 1px 2px #000,0 0 8px #000b;text-align:left}
         .typing[hidden]{display:none}
@@ -159,10 +192,20 @@ export class BrowserController {
       let pointerTimer
       host.addEventListener('__ovseer_pointer__', () => {
         clearTimeout(pointerTimer)
+        host.style.removeProperty('--ovseer-activity-visibility')
         pointerTimer = setTimeout(() => {
+          // Numa gravação de tela a seta continua à vista entre uma ação e outra; só a etiqueta some.
+          if (host.style.getPropertyValue('--ovseer-recording') === '1') { host.style.setProperty('--ovseer-activity-visibility', 'hidden'); return }
           host.style.setProperty('--ovseer-pointer-visibility', 'hidden')
           host.style.removeProperty('--ovseer-pointer-action')
         }, 1200)
+      })
+      // Um anel que se abre no ponto do clique: quem assiste vê onde o agente clicou.
+      const click = document.createElement('div'); click.className = 'click'; click.setAttribute('aria-hidden', 'true')
+      const ring = document.createElement('div'); ring.className = 'ring'
+      click.append(ring)
+      host.addEventListener('__ovseer_click__', () => {
+        ring.animate?.([{ transform: 'scale(.3)', opacity: 1 }, { transform: 'scale(1.9)', opacity: 0 }], { duration: 560, easing: 'cubic-bezier(.2,.7,.3,1)' })
       })
       const typing = document.createElement('div'); typing.className = 'typing'; typing.hidden = true; typing.setAttribute('aria-hidden', 'true')
       const typingTitle = document.createElement('div'); typingTitle.className = 'typing-title'
@@ -187,8 +230,8 @@ export class BrowserController {
         clearTimeout(typingTimer)
         typingTimer = setTimeout(() => { typing.hidden = true; typingText.textContent = ''; typingTarget = null }, 5000)
       })
-      bar.append(logo, text, stop); root.append(style, frame, bar, pointer, typing); document.documentElement.append(host)
-    }, args: [label, session, this.api.runtime.getURL('logo.png')] })
+      bar.append(logo, text, stop); root.append(style, frame, bar, click, pointer, typing); document.documentElement.append(host)
+    }, args: [label, session, this.api.runtime.getURL('logo.png'), this.recording, this.points.get(tabId) ?? null] })
   }
 
   event(source, method, params) {
@@ -274,6 +317,9 @@ export class BrowserController {
   async click(tabId, ref, button = 'left', doubleClick = false) {
     const point = await this.point(tabId, ref)
     await this.movePointer(tabId, point, doubleClick ? 'Clicando duas vezes' : 'Clicando')
+    // Numa gravação, o clique espera o ponteiro chegar: no vídeo a página reage depois de a seta parar ali.
+    if (this.recording) await new Promise((resolve) => setTimeout(resolve, POINTER_TRAVEL_MS))
+    await this.pulse(tabId, point)
     for (let count = 1; count <= (doubleClick ? 2 : 1); count++) {
       await this.cdp(tabId, 'Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button, clickCount: count })
       await this.cdp(tabId, 'Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button, clickCount: count })
@@ -296,12 +342,24 @@ export class BrowserController {
     return screen
   }
 
+  /** Mostra o efeito de clique no ponto da página. */
+  async pulse(tabId, point) {
+    await this.api.scripting.executeScript({ target: { tabId }, func: (point) => {
+      const host = document.getElementById('__ovseer_control__')
+      if (!host) return
+      host.style.setProperty('--ovseer-click-x', `${point.x}px`)
+      host.style.setProperty('--ovseer-click-y', `${point.y}px`)
+      host.dispatchEvent(new CustomEvent('__ovseer_click__'))
+    }, args: [point] }).catch(() => {}) // O efeito visual não deve impedir o clique.
+  }
+
   async movePointer(tabId, point, action = 'Movendo mouse') {
     await this.cdp(tabId, 'Input.dispatchMouseEvent', { type: 'mouseMoved', ...point })
     await this.indicate(tabId, action, point)
   }
 
   async indicate(tabId, action, point = null) {
+    if (point) this.points.set(tabId, point)
     await this.api.scripting.executeScript({ target: { tabId }, func: (action, point) => {
       const host = document.getElementById('__ovseer_control__')
       if (!host) return
