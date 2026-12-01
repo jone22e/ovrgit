@@ -4,8 +4,8 @@ import { parse } from '@vue/compiler-sfc'
 import { renderToString } from 'vue/server-renderer'
 import { describe, expect, it } from 'vitest'
 import {
-  buildDeploySteps, isLiveRelease, isSuccessfulRelease, parseDeployManifest, preserveDeployHistory, releaseStatusLabel,
-  type DeploySnapshot
+  buildDeploySteps, isLiveRelease, isSuccessfulRelease, parseDeployManifest, preserveDeployHistory, releaseFailure, releaseStatusLabel,
+  type DeployPlanResult, type DeploySnapshot
 } from '../src/shared/deploy'
 
 // Renderiza o template real do dropdown, sem abrir navegador nem consultar um console de deploy.
@@ -19,16 +19,29 @@ const empty = (console: DeploySnapshot['console']): DeploySnapshot => ({
 function menu() {
   const snap = ref<DeploySnapshot | null>(null)
   const current = computed(() => snap.value?.current ?? null)
+  const steps = computed(() => buildDeploySteps(manifest, current.value))
+  const stepsOpen = ref(false)
+  const planning = ref(false)
+  const busy = ref('')
+  const confirmCancel = ref(false)
+  const plan = ref<DeployPlanResult | null>(null)
+  const failure = computed(() => releaseFailure(current.value, steps.value))
   const bindings = {
-    snap, current, manifest, consoleState: computed(() => snap.value?.console ?? 'loading'),
-    steps: computed(() => buildDeploySteps(manifest, current.value)),
+    snap, current, manifest, consoleState: computed(() => snap.value?.console ?? 'loading'), steps, stepsOpen,
     operation: computed(() => snap.value?.operation ?? null),
-    open: true, manifestError: '', activeDeploy: null, executing: false, lockedWithoutOperation: false,
-    remoteResult: '', remoteSucceeded: false, dot: '', lockSupported: true, lockError: '', lockLoading: false, lock: null,
-    planning: false, historyOpen: false, isScript: false, busy: '', expanded: null, confirmCancel: false,
-    attemptRejected: false, failure: null, elapsed: '', isLiveRelease, isSuccessfulRelease, releaseStatusLabel,
-    time: () => '', stepTime: () => '', targetTitle: (id: string) => id,
-    toggle: () => {}, startConsole: () => {}, startPlanning: () => {}
+    runningStep: computed(() => steps.value.find((s) => s.status === 'running')),
+    open: true, menuLeft: 16, triggerState: { label: 'Deploy', tone: 'neutral' }, manifestError: '', activeDeploy: null,
+    lockedWithoutOperation: false, remoteResult: '', remoteSucceeded: false, lockSupported: true, lockError: '', lockLoading: false, lock: null,
+    planning, plan, busy, planDetailsOpen: false, targets: [], target: '', typesenseFirst: false,
+    totp: true, authenticated: false, authCode: '', codeOk: false, buildLine: () => 'backend e frontend',
+    historyOpen: false, isScript: false, expanded: null, confirmCancel, confirmResume: false,
+    attemptRejected: false, failure, failed: computed(() => current.value?.status === 'failed' && !snap.value?.operation),
+    failureTitle: computed(() => failure.value?.detail.split('\n')[0]),
+    elapsed: '04:48', snapshotAge: ' · dados de 2 min atrás', finishedAt: computed(() => current.value?.phases?.conclusion?.completed_at ? '15:33' : ''),
+    failedTests: computed(() => current.value?.phases?.tests?.result?.failed ?? null),
+    isLiveRelease, isSuccessfulRelease, releaseStatusLabel,
+    stepTime: () => '', targetTitle: (id: string) => id,
+    toggle: () => {}, closeMenu: () => {}, startConsole: () => {}, startPlanning: () => {}, stopPlanning: () => {}, runDeploy: () => {}, refresh: () => {}, cancelDeploy: () => {}
   }
   const html = async () => {
     const app = createSSRApp({ setup: () => bindings, render })
@@ -38,13 +51,17 @@ function menu() {
     app.config.warnHandler = (message) => { throw new Error(message) }
     return renderToString(app)
   }
-  return { snap, html }
+  return { snap, html, stepsOpen, planning, busy, plan, confirmCancel }
 }
 
 describe('etapas no dropdown de deploy', () => {
   it.each([null, 'starting', 'stopped', 'error'] as const)('mostra as etapas mesmo ao abrir com console %s', async (console) => {
-    const { snap, html } = menu()
+    const { snap, html, stepsOpen } = menu()
     snap.value = console ? empty(console) : null
+    const compact = await html()
+    expect(compact).toContain('Ver etapas')
+    expect(compact).not.toContain('<ol class="steps">')
+    stepsOpen.value = true
     const result = await html()
     const list = result.match(/<ol class="steps">([\s\S]*?)<\/ol>/)?.[1]
     expect(list).toBeDefined()
@@ -54,17 +71,68 @@ describe('etapas no dropdown de deploy', () => {
   })
 
   it('mantém as etapas durante a troca de fase, indisponibilidade e recuperação', async () => {
-    const { snap, html } = menu()
+    const { snap, html, stepsOpen } = menu()
+    stepsOpen.value = true
     snap.value = { ...empty('ready'), current: { tag: 'v1', status: 'running', phases: { plan: { status: 'running' } } } }
     expect(await html()).toMatch(/class="running"[\s\S]*?class="title ellipsis">Plano/)
     snap.value = preserveDeployHistory(snap.value, empty('starting'))
     const waiting = await html()
-    expect(waiting).toContain('Último estado recebido')
+    expect(waiting).toContain('Console sem resposta')
     expect(waiting).toContain('<ol class="steps">')
     snap.value = { ...empty('ready'), current: { tag: 'v1', status: 'running', phases: { plan: { status: 'completed' }, tests: { status: 'running' } } } }
     const updated = await html()
     expect(updated).toMatch(/class="completed"[\s\S]*?class="title ellipsis">Plano/)
     expect(updated).toMatch(/class="running"[\s\S]*?class="title ellipsis">Testes/)
-    expect(updated).not.toContain('Último estado recebido')
+    expect(updated).not.toContain('Console sem resposta')
+  })
+
+  it('mostra como cancelar a preparação e só oferece aprovação quando o plano está pronto', async () => {
+    const { snap, html, planning, busy, plan } = menu()
+    snap.value = empty('ready')
+    planning.value = true
+    busy.value = 'plan'
+    const preparing = await html()
+    expect(preparing).toContain('Preparando o plano')
+    expect(preparing).toContain('Cancelar</button>')
+    expect(preparing).not.toContain('Aprovar</button>')
+    busy.value = ''
+    plan.value = { plan_id: 'p1', plan: { tag: 'v1', commit: '12345678', previous_tag: '', order: 'Sistemas' } }
+    const approval = await html()
+    expect(approval).toContain('Typesense primeiro')
+    expect(approval).toContain('placeholder="Código 2FA"')
+    expect(approval).toMatch(/class="approve-btn" disabled[^>]*>Aprovar<\/button>/)
+    expect(approval).toContain('Descartar</button>')
+    expect(approval).not.toContain('Commit')
+  })
+
+  it('resume o deploy ativo, a falha e a última conclusão com o console indisponível', async () => {
+    const { snap, html, confirmCancel } = menu()
+    const operation = { operation_id: 'op', name: 'run', started_at: '', release_tag: 'v1', cancellable: true }
+    snap.value = { ...empty('ready'), operation, current: { tag: 'v1', status: 'running', phases: { publish_images: { status: 'running' } } } }
+    const running = await html()
+    expect(running).toContain('Imagens</h3>')
+    expect(running).toContain('Etapa 5 de 10')
+    expect(running).toContain('04:48')
+    expect(running).toContain('Interromper…')
+    expect(running).not.toContain('Confirmar interrupção')
+    confirmCancel.value = true
+    expect(await html()).toContain('Confirmar interrupção')
+
+    snap.value = { ...empty('ready'), current: { tag: 'v1', status: 'failed', phases: { publish_release_tag: { status: 'failed', error: 'main local diverge de origin/main' } } } }
+    const failed = await html()
+    expect(failed).toContain('main local diverge de origin/main')
+    expect(failed).toContain('Parou em Tag da release.')
+    expect(failed).toContain('Planejar novamente</button>')
+    expect(failed).toContain('Retomar</button>')
+
+    snap.value = preserveDeployHistory({ ...empty('ready'), current: { tag: 'v1', status: 'completed', phases: {
+      tests: { status: 'completed', result: { failed: 0 } }, conclusion: { status: 'completed', completed_at: '2026-12-01T18:33:00Z' }
+    } } }, empty('starting'))
+    const done = await html()
+    expect(done).toContain('Concluído em 15:33')
+    expect(done).toContain('0 falhas nos testes')
+    expect(done).toContain('Console sem resposta · dados de 2 min atrás')
+    expect(done).toContain('Tentar agora</button>')
+    expect(done).toMatch(/class="small primary new-action" disabled[^>]*>Novo deploy<\/button>/)
   })
 })

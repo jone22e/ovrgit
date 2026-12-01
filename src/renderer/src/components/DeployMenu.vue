@@ -7,13 +7,13 @@ import DeployActivity from './DeployActivity.vue'
 import Icon from './Icon.vue'
 
 /**
- * Botão "Deploy" ao lado da branch, só nos projetos com `.ovseer/deploy.json`. O menu mostra a release atual
- * como uma lista numerada de etapas (com as suítes de teste como sub-etapas), a trava compartilhada entre
- * computadores e as ações: novo deploy (plano → confirmação), cancelar, retomar, liberar trava abandonada.
+ * Botão "Deploy" ao lado da branch, só nos projetos com `.ovseer/deploy.json`. O menu resume o plano ou
+ * a release atual e permite consultar etapas, logs e trava compartilhada.
  * O estado vem do console local de deploy do repositório, que o app sobe como serviço quando preciso.
  */
 const open = ref(false)
 const root = ref<HTMLElement>()
+const menuLeft = ref(0)
 const manifest = ref<DeployManifest | null>(null)
 const manifestError = ref('')
 const snap = ref<DeploySnapshot | null>(null)
@@ -25,6 +25,8 @@ const expanded = ref<string | null>(null)
 const logText = ref('')
 const logLoading = ref(false)
 const planning = ref(false)
+const planDetailsOpen = ref(false)
+const stepsOpen = ref(false)
 const typesenseFirst = ref(false)
 const plan = ref<DeployPlanResult | null>(null)
 const planError = ref('')
@@ -64,6 +66,7 @@ function openDeploySettings() {
 }
 const historyOpen = ref(false)
 const now = ref(Date.now())
+const lastSnapshotAt = ref<number | null>(null)
 
 const repoRoot = computed(() => state.repo?.root ?? '')
 const activeDeploy = computed(() => state.deployOverview.find(({ root, snapshot }) => root === repoRoot.value && snapshot.operation))
@@ -75,43 +78,60 @@ const target = ref('')
 const targetTitle = (id?: string) => targets.value.find((t) => t.id === id)?.title ?? id ?? ''
 const lockSupported = computed(() => snap.value?.lockSupported !== false)
 const consoleState = computed(() => snap.value?.console ?? 'loading')
-const current = computed(() => snap.value?.current ?? null)
+const operation = computed(() => snap.value?.operation ?? null)
+const current = computed(() => {
+  const s = snap.value
+  if (!s) return null
+  if (!s.operation || s.current?.tag === s.operation.release_tag) return s.current
+  return s.releases.find((r) => r.tag === s.operation?.release_tag) ?? null
+})
 const steps = computed(() => (manifest.value ? buildDeploySteps(manifest.value, current.value) : []))
 const failure = computed(() => releaseFailure(current.value, steps.value))
 const attemptRejected = computed(() => current.value?.last_attempt?.status === 'failed' && current.value.last_attempt.phase === 'orquestracao_local')
 const runningStep = computed(() => steps.value.find((s) => s.status === 'running'))
-const operation = computed(() => snap.value?.operation ?? null)
 const executing = computed(() => !!operation.value)
 const live = computed(() => !!operation.value || isLiveRelease(current.value))
+const failed = computed(() => !operation.value && (attemptRejected.value || current.value?.status === 'failed'))
+const failureTitle = computed(() => failure.value?.detail.split(/\r?\n/, 1)[0] || 'Deploy falhou')
+const finishedAt = computed(() => {
+  const release = current.value
+  const iso = isScript.value ? release?.updated_at : release?.phases?.conclusion?.completed_at
+  const date = Date.parse(iso ?? '')
+  return Number.isFinite(date) ? new Date(date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''
+})
+const failedTests = computed(() => {
+  const count = current.value?.phases?.tests?.result?.failed
+  return typeof count === 'number' && Number.isInteger(count) && count >= 0 ? count : null
+})
+const snapshotAge = computed(() => {
+  if (lastSnapshotAt.value === null) return ''
+  const minutes = Math.floor(Math.max(0, now.value - lastSnapshotAt.value) / 60_000)
+  return minutes ? ` · dados de ${minutes} min atrás` : ' · dados de menos de 1 min atrás'
+})
 /** Uma trava sem operação neste console pode ser remota ou ter sido abandonada localmente. */
 const lockedWithoutOperation = computed(() => lock.value?.status === 'active' && !operation.value)
 const remoteResult = computed(() => remoteReleaseResult(lock.value, current.value))
 const remoteSucceeded = computed(() => !!remoteResult.value && ['completed', 'critical_passed'].includes(lock.value?.lock?.result?.status ?? ''))
-/**
- * Ponto do botão, pela etapa: azul pulsando quando algo está rodando (plano, deploy, console subindo);
- * vermelho pulsando quando espera um clique seu (plano pronto para aprovar, release falhada para retomar);
- * amarelo com trava de outro computador; verde quando a última release terminou bem.
- */
-const dot = computed(() => {
-  if (!snap.value) return ''
-  if (snap.value.console === 'starting' || busy.value === 'plan' || busy.value === 'run' || executing.value) return 'live'
-  if (snap.value.console !== 'ready') return 'off'
-  if (planning.value && plan.value) return 'wait'
-  if (lockedWithoutOperation.value) return 'locked'
-  if (remoteSucceeded.value) return 'ok'
-  if (current.value?.status === 'failed') return 'failed'
-  if (isSuccessfulRelease(current.value)) return 'ok'
-  if (isLiveRelease(current.value)) return 'unknown'
-  return ''
+const triggerState = computed(() => {
+  if (busy.value === 'plan') return { label: 'Planejando', tone: 'live' }
+  if (busy.value === 'run') return { label: 'Iniciando', tone: 'live' }
+  if (executing.value) return { label: runningStep.value ? `Deploy ${runningStep.value.index}/${steps.value.length}` : 'Deploy em execução', tone: 'live' }
+  if (consoleState.value === 'ready') {
+    if (planning.value && plan.value) return { label: 'Aprovar deploy', tone: 'approval' }
+    if (lockedWithoutOperation.value) return { label: 'Trava ativa', tone: 'notice' }
+    if (remoteResult.value) return { label: 'Resultado remoto', tone: 'neutral' }
+    if (failed.value || (planning.value && planError.value)) return { label: 'Deploy falhou', tone: 'failed' }
+    if (isLiveRelease(current.value)) return { label: 'Sem operação local', tone: 'notice' }
+  }
+  return { label: manifest.value?.name ?? 'Deploy', tone: 'neutral' }
 })
 const history = computed(() => (snap.value?.releases ?? []).slice(0, 8))
 const elapsed = computed(() => {
   const c = current.value
-  if (!c?.created_at) return ''
-  const end = executing.value ? now.value : Date.parse(c.updated_at ?? '') || now.value
-  return formatDuration(end - Date.parse(c.created_at))
+  const start = Date.parse(operation.value?.started_at || c?.created_at || '')
+  const end = executing.value ? now.value : Date.parse(c?.updated_at ?? '')
+  return Number.isFinite(start) && Number.isFinite(end) ? formatDuration(end - start) : ''
 })
-const time = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '')
 const date = (iso?: string) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '')
 const stepTime = (s: DeployStepView) => {
   if (!s.startedAt) return ''
@@ -131,6 +151,7 @@ async function loadManifest() {
   manifest.value = null
   manifestError.value = ''
   snap.value = null
+  lastSnapshotAt.value = null
   lock.value = null
   lockError.value = ''
   open.value = false
@@ -150,7 +171,10 @@ async function refresh() {
   const r = repoRoot.value
   try {
     const s = await api.deploySnapshot(r)
-    if (repoRoot.value === r) snap.value = preserveDeployHistory(snap.value, s)
+    if (repoRoot.value === r) {
+      snap.value = preserveDeployHistory(snap.value, s)
+      if (s.console === 'ready' && s.current) lastSnapshotAt.value = Date.now()
+    }
   } catch (e) {
     if (repoRoot.value === r) snap.value = preserveDeployHistory(snap.value, { ...emptySnap(), console: 'error', error: cleanErr(e) })
   } finally {
@@ -192,6 +216,8 @@ function onTick() {
 async function toggle() {
   open.value = !open.value
   if (!open.value) return
+  positionMenu()
+  stepsOpen.value = false
   confirmCancel.value = false
   confirmUnlock.value = false
   confirmResume.value = false
@@ -219,6 +245,7 @@ async function startConsole() {
 /** Abre a tela de novo deploy e já gera o plano; nada é enviado antes da aprovação */
 function startPlanning() {
   planning.value = true
+  planDetailsOpen.value = false
   plan.value = null
   planError.value = ''
   target.value = ''
@@ -258,7 +285,7 @@ watch(target, (t) => {
 const changeReasons = computed(() => (plan.value?.plan.plan?.reasons ?? []).slice(0, 6))
 
 async function runDeploy() {
-  if (!plan.value) return
+  if (!plan.value || !codeOk.value || busy.value === 'run') return
   busy.value = 'run'
   try {
     const tag = plan.value.plan.tag
@@ -355,184 +382,213 @@ async function copyStepError(s: DeployStepView) {
 const onDoc = (e: MouseEvent) => {
   if (open.value && root.value && !root.value.contains(e.target as Node)) open.value = false
 }
+function positionMenu() {
+  if (open.value && root.value) menuLeft.value = root.value.getBoundingClientRect().left
+}
+function closeMenu(event?: KeyboardEvent) {
+  if (!open.value) return
+  event?.stopPropagation()
+  open.value = false
+  root.value?.querySelector('button')?.focus()
+}
 onMounted(() => {
   document.addEventListener('mousedown', onDoc)
+  window.addEventListener('resize', positionMenu)
   timer = setInterval(onTick, 1000)
   void loadManifest()
 })
 onUnmounted(() => {
   document.removeEventListener('mousedown', onDoc)
+  window.removeEventListener('resize', positionMenu)
   if (timer) clearInterval(timer)
 })
 watch(repoRoot, () => void loadManifest())
 </script>
 
 <template>
-  <div v-if="manifest || manifestError" ref="root" class="deploy-menu">
-    <DeployActivity v-if="activeDeploy" :deploy="activeDeploy" dropdown :open="open" @click="toggle" />
+  <div v-if="manifest || manifestError" ref="root" class="deploy-menu" @keydown.esc="closeMenu">
+    <DeployActivity v-if="activeDeploy && !planning" :deploy="activeDeploy" dropdown :open="open" @click="toggle" />
     <button
       v-else
-      class="badge accent deploy"
-      :class="{ on: open, broken: !!manifestError }"
+      type="button"
+      class="deploy"
+      :class="[triggerState.tone, { on: open, failed: !!manifestError }]"
       :title="manifestError || `${manifest?.name}: deploy deste projeto pelo Ovseer`"
+      :aria-expanded="open"
       @click="toggle"
     >
-      <Icon name="cloudUp" :size="13" />
-      <span>{{ manifest?.name ?? 'Deploy' }}</span>
-      <span v-if="executing" class="deploy-word">Em execução</span>
-      <span v-else-if="lockedWithoutOperation" class="deploy-word unknown">Trava ativa</span>
-      <span v-else-if="remoteResult" class="deploy-word">Resultado remoto</span>
-      <span v-else-if="current?.status === 'failed'" class="deploy-word failed">Falhou aqui</span>
-      <span v-else-if="isLiveRelease(current)" class="deploy-word unknown">Sem operação local</span>
-      <span v-if="dot === 'ok'" class="done" :title="remoteSucceeded ? 'Resultado registrado em outro computador' : 'Última release concluída'"><Icon name="check" :size="12" /></span>
-      <span v-else-if="dot" class="dot" :class="dot" />
-      <Icon name="chevron" :size="11" class="chev" />
+      <span v-if="triggerState.tone === 'live'" class="spinner" aria-hidden="true" />
+      <Icon v-else-if="triggerState.tone === 'failed' || manifestError" name="alert" :size="12" />
+      <Icon v-else-if="triggerState.tone === 'notice'" name="lock" :size="12" />
+      <span>{{ triggerState.label }}</span>
     </button>
-    <div v-if="open" class="pop" @keydown.esc="open = false">
-      <div class="pop-actions">
-        <button type="button" class="ghost small" @click="open = false"><Icon name="x" :size="13" /> Fechar</button>
-      </div>
-      <p v-if="manifestError" class="msg err">{{ manifestError }}</p>
+    <section v-if="open" class="pop" aria-label="Deploy" :style="{ '--deploy-trigger-left': menuLeft + 'px' }">
+      <button type="button" class="ghost icon close" aria-label="Fechar deploy" title="Fechar" @click="closeMenu()"><Icon name="x" :size="14" /></button>
+
+      <p v-if="manifestError" class="msg err" role="alert">{{ manifestError }}</p>
       <template v-else>
-        <p v-if="!snap" class="msg faint"><span class="spinner" /> Consultando o console de deploy…</p>
+        <p v-if="!snap" class="msg"><span class="spinner" /> Consultando o console de deploy…</p>
         <div v-else-if="consoleState === 'stopped'" class="console-off">
-          <template v-if="snap?.service && !snap.service.registered">
-            <p class="muted">O console de deploy ainda não está nos seus Serviços. Cadastrar e ligar?</p>
-            <p class="proposal"><strong>{{ snap.service.name }}</strong><span class="mono">{{ snap.service.command }}</span><span class="faint ellipsis">{{ snap.service.cwd }}</span></p>
-            <button class="small primary" :disabled="busy === 'console'" @click="startConsole"><Icon name="plus" :size="13" /> Cadastrar e ligar</button>
+          <template v-if="snap.service && !snap.service.registered">
+            <p>O console de deploy ainda não está nos seus Serviços.</p>
+            <p class="proposal"><strong>{{ snap.service.name }}</strong><span class="mono">{{ snap.service.command }}</span><span class="ellipsis">{{ snap.service.cwd }}</span></p>
+            <button class="small primary" :disabled="busy === 'console'" @click="startConsole">Cadastrar e ligar</button>
           </template>
           <template v-else>
-            <p class="muted">O console de deploy deste projeto está parado.</p>
-            <button class="small primary" :disabled="busy === 'console'" @click="startConsole"><Icon name="play" :size="13" /> Ligar console</button>
+            <p>O console de deploy está parado.</p>
+            <button class="small primary" :disabled="busy === 'console'" @click="startConsole">Ligar console</button>
           </template>
         </div>
-        <p v-else-if="consoleState === 'starting'" class="msg faint"><span class="spinner" /> {{ current ? 'Aguardando resposta do console de deploy…' : 'Subindo o console… pode levar um minuto.' }}</p>
-        <p v-else-if="consoleState === 'error'" class="msg err">{{ snap?.error }}</p>
-          <p v-if="consoleState !== 'ready' && current" class="msg faint">Exibindo as últimas etapas recebidas. A atualização será retomada quando o console responder.</p>
-          <div v-if="consoleState === 'ready' && lockSupported && lockError" class="lockbar broken">
-            <Icon name="alert" :size="14" />
-            <span class="txt">Não consegui consultar a trava compartilhada: {{ lockError }}</span>
-          </div>
+        <p v-else-if="consoleState === 'starting' && !current" class="msg"><span class="spinner" /> Aguardando resposta do console de deploy…</p>
+        <p v-else-if="consoleState === 'error' && !current" class="msg err" role="alert">{{ snap.error }}</p>
+        <div v-if="consoleState === 'ready' && lockSupported && lockError" class="lockbar broken">
+          <Icon name="alert" :size="14" />
+          <span class="txt">Não consegui consultar a trava compartilhada: {{ lockError }}</span>
+        </div>
 
-          <div v-else-if="consoleState === 'ready' && lockSupported && lockedWithoutOperation && lock" class="lockbar" :class="{ stale: lock.stale }">
-            <Icon name="lock" :size="14" />
-            <span class="txt">{{ lockLine(lock, now) }}<small v-if="lock.shared" class="shared-lock">Reserva no Ovseer: {{ lock.shared.publisherName }} · {{ lock.shared.machine }} · {{ lock.shared.environment }}. {{ lock.shared.stale ? 'Sem sinal recente; o bloqueio permanece.' : 'Bloqueio ativo.' }}</small></span>
-            <template v-if="lock.stale">
-              <button v-if="!confirmUnlock" class="ghost small" title="Só depois de confirmar com o outro operador que o deploy foi abandonado" @click="confirmUnlock = true; authCode = ''">Liberar trava</button>
-              <template v-else>
-                <input v-if="totp" v-model="authCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="mono code" placeholder="código" spellcheck="false" />
-                <button v-if="totp" class="small danger" :disabled="busy === 'unlock' || !unlockCodeOk" @click="unlock">Confirmar liberação</button>
-                <button v-else class="small" @click="openDeploySettings">Ativar verificação</button>
+        <div v-else-if="consoleState === 'ready' && lockSupported && lockedWithoutOperation && lock" class="lockbar" :class="{ stale: lock.stale }">
+          <Icon name="lock" :size="14" />
+          <span class="txt">{{ lockLine(lock, now) }}<small v-if="lock.shared" class="shared-lock">Reserva no Ovseer: {{ lock.shared.publisherName }} · {{ lock.shared.machine }} · {{ lock.shared.environment }}. {{ lock.shared.stale ? 'Sem sinal recente; o bloqueio permanece.' : 'Bloqueio ativo.' }}</small></span>
+          <template v-if="lock.stale">
+            <button v-if="!confirmUnlock" class="ghost small" title="Só depois de confirmar com o outro operador que o deploy foi abandonado" @click="confirmUnlock = true; authCode = ''">Liberar trava</button>
+            <template v-else>
+              <input v-if="totp" v-model="authCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="mono code" placeholder="código" spellcheck="false" />
+              <button v-if="totp" class="small danger" :disabled="busy === 'unlock' || !unlockCodeOk" @click="unlock">Confirmar liberação</button>
+              <button v-else class="small" @click="openDeploySettings">Ativar verificação</button>
+            </template>
+          </template>
+        </div>
+
+        <p v-if="lockedWithoutOperation" class="msg">As etapas são do histórico local. A trava indica uma reserva, e a execução ainda precisa ser confirmada.</p>
+        <p v-else-if="remoteResult" class="msg">{{ remoteResult }}</p>
+
+        <template v-if="planning && consoleState === 'ready' && !operation">
+          <template v-if="targets.length">
+            <h3 class="heading">Novo deploy</h3>
+            <div class="targets" aria-label="Alvo do deploy">
+              <button v-for="t in targets" :key="t.id" class="small" :class="{ primary: target === t.id }" :aria-pressed="target === t.id" :disabled="busy === 'run'" @click="target = t.id">{{ t.title }}</button>
+            </div>
+          </template>
+          <template v-if="targets.length && !target">
+            <p class="meta">Escolha o alvo para gerar o plano.</p>
+            <button type="button" class="ghost small" @click="stopPlanning">Cancelar</button>
+          </template>
+
+          <template v-else-if="busy === 'plan'">
+            <div role="status">
+              <h3 class="heading">Preparando o plano</h3>
+              <p class="meta">{{ isScript ? 'Conferindo a branch e as alterações locais.' : 'Conferindo Git, AWS e a trava de deploy.' }} Nada é enviado.</p>
+            </div>
+            <div class="progress planning-progress" aria-hidden="true"><span /></div>
+            <button type="button" class="small" @click="stopPlanning">Cancelar</button>
+          </template>
+
+          <template v-else-if="plan">
+            <div class="tagline">
+              <h3 class="heading mono">{{ plan.plan.tag }}</h3>
+              <span v-if="plan.plan.target" class="status target">{{ targetTitle(plan.plan.target) }}</span>
+            </div>
+            <p class="meta">{{ isScript ? 'Aguardando aprovação' : buildLine(plan) }}</p>
+            <label v-if="!isScript" class="check" title="Loja virtual antes de Sistemas">
+              Typesense primeiro
+              <input v-model="typesenseFirst" type="checkbox" class="switch" role="switch" :disabled="busy === 'run'" />
+            </label>
+            <ul v-if="plan.plan.plan?.warnings?.length" class="warnings">
+              <li v-for="w in plan.plan.plan.warnings" :key="w">{{ w }}</li>
+            </ul>
+
+            <div v-if="totp === false" class="auth-off">
+              <p><Icon name="lock" :size="13" /> Ative a verificação em duas etapas para aprovar o deploy.</p>
+              <button class="small primary" @click="openDeploySettings">Abrir Configurações de Deploy</button>
+            </div>
+            <form v-else class="auth" @submit.prevent="runDeploy">
+              <input v-if="!authenticated" v-model="authCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="mono code" placeholder="Código 2FA" aria-label="Código do aplicativo autenticador" spellcheck="false" :disabled="busy === 'run'" />
+              <button type="submit" class="approve-btn" :disabled="busy === 'run' || !codeOk" :aria-label="`Aprovar e iniciar o deploy ${plan.plan.tag}`">{{ busy === 'run' ? 'Iniciando…' : 'Aprovar' }}</button>
+            </form>
+
+            <div class="actions">
+              <button type="button" class="ghost small" :disabled="busy === 'run'" @click="stopPlanning">Descartar</button>
+              <span class="spacer" />
+              <button type="button" class="ghost small disclosure" :aria-expanded="planDetailsOpen" @click="planDetailsOpen = !planDetailsOpen">Detalhes <Icon name="chevron" :size="11" /></button>
+            </div>
+            <div v-if="planDetailsOpen" class="plan-details">
+              <p class="meta">Commit <span class="mono">{{ plan.plan.commit.slice(0, 8) }}</span> · anterior <span class="mono">{{ plan.plan.previous_tag || '—' }}</span></p>
+              <p class="meta">{{ isScript ? 'Comando' : 'Ordem' }} · {{ plan.plan.order }}</p>
+              <ul v-if="changeReasons.length" class="reasons">
+                <li v-for="r in changeReasons" :key="r">{{ r }}</li>
+              </ul>
+            </div>
+          </template>
+
+          <template v-else>
+            <h3 class="heading err">Falha ao preparar o plano</h3>
+            <p class="meta err" role="alert">{{ planError || 'Não foi possível gerar o plano.' }}</p>
+            <div class="actions">
+              <button class="small primary" @click="makePlan">Planejar novamente</button>
+              <button class="ghost small" @click="stopPlanning">Voltar</button>
+            </div>
+          </template>
+        </template>
+        <template v-else>
+          <template v-if="current || operation">
+            <div class="summary">
+              <div class="tagline">
+                <Icon v-if="!operation && !failed && isSuccessfulRelease(current)" class="success-icon" name="check" :size="15" />
+                <h3 v-if="operation" class="heading">{{ runningStep?.title || 'Deploy em execução' }}</h3>
+                <h3 v-else-if="failed" class="heading err">{{ failureTitle }}</h3>
+                <h3 v-else-if="current?.status === 'completed'" class="heading">Concluído{{ finishedAt ? ` em ${finishedAt}` : '' }}</h3>
+                <h3 v-else-if="isLiveRelease(current)" class="heading">Release marcada como em andamento</h3>
+                <h3 v-else-if="current" class="heading">{{ releaseStatusLabel(current.status) }}</h3>
+                <span v-if="operation && elapsed" class="elapsed mono" title="Tempo decorrido">{{ elapsed }}</span>
+              </div>
+              <p v-if="operation" class="meta">{{ runningStep ? `Etapa ${runningStep.index} de ${steps.length}` : operation.name }}</p>
+              <p v-else-if="attemptRejected && current?.last_attempt" class="meta">Retomada de {{ date(current.last_attempt.finished_at) }} · {{ current.last_attempt.host }} ({{ current.last_attempt.user }})</p>
+              <p v-else-if="failed" class="meta">Parou em {{ failure?.title }}.</p>
+              <p v-else-if="current" class="meta">
+                <span class="mono">{{ current.tag }}</span><template v-if="current.target"> · {{ targetTitle(current.target) }}</template><template v-if="failedTests !== null"> · {{ failedTests }} {{ failedTests === 1 ? 'falha' : 'falhas' }} nos testes</template>
+                <template v-if="isLiveRelease(current) && consoleState === 'ready'"> · sem operação local</template>
+              </p>
+            </div>
+            <div v-if="operation || failed" class="progress" aria-hidden="true"><span v-for="s in steps" :key="s.id" :class="s.status" /></div>
+            <pre v-if="failed && failure && failure.detail !== failureTitle" class="failure-detail">{{ failure.detail }}</pre>
+            <div v-if="consoleState !== 'ready' && current" class="console-notice" :title="snap?.error">
+              <span>Console sem resposta{{ snapshotAge }}</span>
+              <button v-if="consoleState !== 'stopped'" type="button" class="ghost small retry" @click="refresh">Tentar agora</button>
+            </div>
+          </template>
+          <p v-else-if="consoleState === 'ready'" class="msg">Nenhuma release registrada neste computador.</p>
+
+          <div class="actions">
+            <template v-if="consoleState === 'ready' && operation">
+              <button v-if="steps.length" type="button" class="ghost small disclosure" :aria-expanded="stepsOpen" @click="stepsOpen = !stepsOpen">Ver etapas <Icon name="chevron" :size="11" /></button>
+              <span class="spacer" />
+              <button v-if="operation.cancellable && !confirmCancel" class="ghost small interrupt" :disabled="!!operation.cancel_requested_at" @click="confirmCancel = true">
+                {{ operation.cancel_requested_at ? 'Interrompendo…' : 'Interromper…' }}
+              </button>
+              <template v-else-if="operation.cancellable">
+                <button class="ghost small" @click="confirmCancel = false">Voltar</button>
+                <button class="small danger" :disabled="busy === 'cancel' || !!operation.cancel_requested_at" @click="cancelDeploy">Confirmar interrupção</button>
               </template>
             </template>
-          </div>
-
-          <p v-if="lockedWithoutOperation" class="msg faint">A trava não confirma que o processo continua executando. As etapas abaixo são do histórico deste computador.</p>
-          <p v-else-if="remoteResult" class="msg faint">{{ remoteResult }}</p>
-
-          <div v-if="planning && consoleState === 'ready'" class="newdeploy">
-            <h5><Icon name="cloudUp" :size="15" /> Novo deploy</h5>
-            <label v-if="!isScript" class="check"><input v-model="typesenseFirst" type="checkbox" :disabled="busy === 'plan' || busy === 'run'" /> Typesense primeiro (loja virtual antes de Sistemas)</label>
-            <div v-if="targets.length" class="targets">
-              <button v-for="t in targets" :key="t.id" class="small" :class="{ primary: target === t.id }" :disabled="busy === 'run'" @click="target = t.id">{{ t.title }}</button>
-            </div>
-
-            <p v-if="targets.length && !target" class="msg faint">Escolha o alvo para gerar o plano.</p>
-            <div v-else-if="busy === 'plan'" class="planning">
-              <span class="spinner" />
-              <div>
-                <strong>Preparando o plano…</strong>
-                <small v-if="isScript">Conferindo a branch e as alterações locais. Nada é enviado nesta etapa.</small>
-                <small v-else>Conferindo main e origin, acesso à AWS, a trava compartilhada e o que mudou desde a última release. Pode levar alguns minutos. Nada é enviado nesta etapa.</small>
-              </div>
-            </div>
-
-            <div v-else-if="plan" class="approve">
-              <div class="planbox">
-                <div class="tagline">
-                  <span class="tag mono">{{ plan.plan.tag }}</span>
-                  <span v-if="plan.plan.target" class="status target">{{ targetTitle(plan.plan.target) }}</span>
-                  <span class="status">aguardando aprovação</span>
-                </div>
-                <div class="meta faint">
-                  commit <span class="mono">{{ plan.plan.commit.slice(0, 8) }}</span>
-                  · anterior <span class="mono">{{ plan.plan.previous_tag || '—' }}</span>
-                  <template v-if="!isScript"> · build: {{ buildLine(plan) }}</template>
-                </div>
-                <div v-if="isScript" class="meta faint">Comando: <span class="mono">{{ plan.plan.order }}</span></div>
-                <div v-else class="meta faint">Ordem: {{ plan.plan.order }}</div>
-                <ul v-if="changeReasons.length" class="reasons">
-                  <li v-for="r in changeReasons" :key="r">{{ r }}</li>
-                </ul>
-                <ul v-if="plan.plan.plan?.warnings?.length" class="warnings">
-                  <li v-for="w in plan.plan.plan.warnings" :key="w">{{ w }}</li>
-                </ul>
-              </div>
-              <p class="note"><Icon name="shield" :size="13" /> Nada foi enviado ainda. O deploy só começa depois da sua aprovação.</p>
-              <div v-if="totp === false" class="auth-off">
-                <p><Icon name="lock" :size="13" /> O deploy exige a verificação em duas etapas com o autenticador do telefone, ainda não ativada neste computador.</p>
-                <button class="small primary" @click="openDeploySettings"><Icon name="shield" :size="13" /> Ativar em Configurações → Deploy</button>
-              </div>
-              <template v-else>
-                <label v-if="!authenticated" class="auth">
-                  <span>Código do aplicativo autenticador</span>
-                  <input v-model="authCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="mono code" placeholder="000 000" spellcheck="false" @keydown.enter.prevent="codeOk && runDeploy()" />
-                </label>
-                <button class="primary approve-btn" :disabled="busy === 'run' || !codeOk" @click="runDeploy">
-                  <Icon name="check" :size="15" /> {{ busy === 'run' ? 'Iniciando…' : `Aprovar e iniciar o deploy${plan.plan.target ? ` de ${targetTitle(plan.plan.target)}` : ''} (${plan.plan.tag})` }}
-                </button>
+            <template v-else-if="consoleState === 'ready' || (current && isSuccessfulRelease(current))">
+              <button v-if="!confirmResume" class="small primary new-action" :disabled="consoleState !== 'ready' || lockedWithoutOperation || !!lockError || lockLoading || busy !== ''" :title="consoleState !== 'ready' ? 'Aguarde o console responder' : lockedWithoutOperation && lock ? lockLine(lock, now) : 'Gera o plano para aprovação'" @click="startPlanning">{{ failed ? 'Planejar novamente' : 'Novo deploy' }}</button>
+              <template v-if="consoleState === 'ready' && !isScript && current?.status === 'failed' && !remoteSucceeded">
+                <button v-if="!confirmResume" class="ghost small" :disabled="lockedWithoutOperation || busy !== ''" :title="`Retoma ${current.tag} de onde parou`" @click="totp ? (confirmResume = true, authCode = '') : openDeploySettings()">Retomar</button>
+                <template v-else>
+                  <input v-if="!authenticated" v-model="authCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="mono code" placeholder="Código 2FA" aria-label="Código do aplicativo autenticador" spellcheck="false" @keydown.enter.prevent="codeOk && busy !== 'resume' && resumeDeploy()" />
+                  <button class="small primary" :disabled="busy === 'resume' || !codeOk" @click="resumeDeploy">Retomar</button>
+                  <button class="ghost small" @click="confirmResume = false">Voltar</button>
+                </template>
               </template>
-              <button class="ghost small" :disabled="busy === 'run'" @click="stopPlanning">Cancelar</button>
-            </div>
-
-            <div v-else class="planfail">
-              <p class="err">{{ planError || 'Não foi possível gerar o plano.' }}</p>
-              <div class="actions">
-                <button class="small" @click="makePlan">Tentar de novo</button>
-                <button class="ghost small" @click="stopPlanning">Voltar</button>
-              </div>
-            </div>
+            </template>
+            <template v-if="!operation && steps.length">
+              <span class="spacer" />
+              <button type="button" class="ghost small disclosure" :aria-expanded="stepsOpen" @click="stepsOpen = !stepsOpen">Ver etapas <Icon name="chevron" :size="11" /></button>
+            </template>
           </div>
-          <template v-else>
-          <div v-if="current" class="head">
-            <div class="tagline">
-              <span class="tag mono">{{ current.tag }}</span>
-              <span v-if="current.target" class="status target">{{ targetTitle(current.target) }}</span>
-              <span class="status" :class="operation ? 'running' : current.status">{{ consoleState !== 'ready' ? 'Último estado recebido' : operation ? 'Em execução aqui' : (remoteResult || lockedWithoutOperation) ? `Histórico local: ${releaseStatusLabel(current.status).toLowerCase()}` : releaseStatusLabel(current.status) }}</span>
-            </div>
-            <div class="meta faint">
-              commit <span class="mono">{{ (current.commit ?? '').slice(0, 8) }}</span>
-              · início {{ time(current.created_at) }}
-              · {{ executing ? 'decorrido' : 'duração' }} <span class="mono">{{ elapsed }}</span>
-              <template v-if="operation"> · operação: {{ operation.name }}</template>
-            </div>
-          </div>
-          <p v-else-if="consoleState === 'ready'" class="msg faint">Nenhuma release registrada neste computador.</p>
-
-          <div v-if="current" class="release-state" :class="{ failed: current.status === 'failed' && !operation, running: !!operation }">
-            <span v-if="operation" class="spinner state-spinner" />
-            <Icon v-else :name="isSuccessfulRelease(current) ? 'check' : 'alert'" :size="17" />
-            <div>
-              <strong v-if="consoleState !== 'ready'">Atualização indisponível</strong>
-              <strong v-else-if="operation">Deploy em execução</strong>
-              <strong v-else-if="attemptRejected">{{ failure?.title }} falhou</strong>
-              <strong v-else-if="current.status === 'failed'">Última falha local: {{ failure?.title }}</strong>
-              <strong v-else-if="isLiveRelease(current)">Release marcada como em andamento</strong>
-              <strong v-else-if="isSuccessfulRelease(current)">Deploy concluído</strong>
-              <strong v-else>{{ releaseStatusLabel(current.status) }}</strong>
-              <p v-if="consoleState !== 'ready'">O andamento atual será confirmado na próxima consulta.</p>
-              <p v-else-if="operation">{{ runningStep ? `Etapa atual: ${runningStep.title}.` : `Operação ${operation.name} ativa no console.` }}</p>
-              <p v-else-if="attemptRejected && current.last_attempt">Tentativa de {{ date(current.last_attempt.finished_at) }} · {{ current.last_attempt.host }} ({{ current.last_attempt.user }}).</p>
-              <p v-else-if="current.status === 'failed'">Nenhuma operação ativa neste computador.</p>
-              <p v-else-if="isLiveRelease(current)">Nenhuma operação ativa registrada neste computador.</p>
-              <p v-else>Nenhuma operação ativa neste computador.</p>
-              <pre v-if="current.status === 'failed' && !operation" class="failure-detail">{{ failure?.detail }}</pre>
-            </div>
-          </div>
-
-          <ol class="steps">
+          <ol v-if="stepsOpen" class="steps">
             <li v-for="s in steps" :key="s.id" :class="[s.status, { open: expanded === s.id }]">
-              <button class="row" @click="toggleStep(s)">
+              <button class="row" type="button" :aria-expanded="expanded === s.id" @click="toggleStep(s)">
                 <span class="mark">
                   <span v-if="s.status === 'running'" class="spinner" />
                   <Icon v-else-if="s.status === 'completed'" name="check" :size="13" />
@@ -568,35 +624,11 @@ watch(repoRoot, () => void loadManifest())
               </div>
             </li>
           </ol>
-
-          <div class="foot">
-            <template v-if="consoleState === 'ready' && operation">
-              <button v-if="operation.cancellable && !confirmCancel" class="ghost small" :disabled="!!operation.cancel_requested_at" @click="confirmCancel = true">
-                <Icon name="stop" :size="13" /> {{ operation.cancel_requested_at ? 'Cancelando…' : 'Cancelar' }}
-              </button>
-              <button v-else-if="operation.cancellable" class="small danger" :disabled="busy === 'cancel'" @click="cancelDeploy">Confirmar cancelamento</button>
-            </template>
-            <template v-else-if="consoleState === 'ready'">
-              <button class="small primary" :disabled="lockedWithoutOperation || !!lockError || lockLoading || busy !== ''" :title="lockedWithoutOperation && lock ? lockLine(lock, now) : 'Gera o plano e pede sua aprovação antes de iniciar'" @click="startPlanning">
-                <Icon name="cloudUp" :size="13" /> Novo deploy
-              </button>
-              <template v-if="!isScript && current?.status === 'failed' && !remoteSucceeded">
-                <button v-if="!confirmResume" class="ghost small" :disabled="lockedWithoutOperation || busy !== ''" :title="`Retoma ${current.tag} de onde parou`" @click="totp ? (confirmResume = true, authCode = '') : openDeploySettings()">
-                  <Icon name="forward" :size="13" /> Retomar
-                </button>
-                <template v-else>
-                  <input v-if="!authenticated" v-model="authCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="mono code" placeholder="código" spellcheck="false" @keydown.enter.prevent="codeOk && resumeDeploy()" />
-                  <button class="small primary" :disabled="busy === 'resume' || !codeOk" @click="resumeDeploy">Retomar {{ current.tag }}</button>
-                  <button class="ghost small" @click="confirmResume = false">Voltar</button>
-                </template>
-              </template>
-            </template>
-            <span class="spacer" />
-            <button class="ghost small icon" :class="{ on: historyOpen }" title="Releases anteriores" @click="historyOpen = !historyOpen"><Icon name="history" :size="13" /></button>
-            <button v-if="!isScript" class="ghost small icon" title="Abrir o console no navegador" @click="api.deployOpenConsole(repoRoot)"><Icon name="external" :size="13" /></button>
-            <button class="ghost small icon" title="Atualizar" @click="refresh(); refreshLock()"><Icon name="refresh" :size="13" /></button>
+          <div class="tools">
+            <button class="ghost small icon" :class="{ on: historyOpen }" :aria-expanded="historyOpen" title="Releases anteriores" aria-label="Releases anteriores" @click="historyOpen = !historyOpen"><Icon name="history" :size="13" /></button>
+            <button v-if="!isScript" class="ghost small icon" title="Abrir o console no navegador" aria-label="Abrir o console no navegador" @click="api.deployOpenConsole(repoRoot)"><Icon name="external" :size="13" /></button>
+            <button class="ghost small icon" title="Atualizar" aria-label="Atualizar" @click="refresh(); refreshLock()"><Icon name="refresh" :size="13" /></button>
           </div>
-          </template>
           <div v-if="historyOpen && !planning" class="history">
             <h6>Releases anteriores</h6>
             <div v-for="r in history" :key="r.tag" class="hrow">
@@ -607,73 +639,99 @@ watch(repoRoot, () => void loadManifest())
             </div>
             <p v-if="!history.length" class="faint msg">Nenhuma release neste computador.</p>
           </div>
+        </template>
       </template>
-    </div>
+    </section>
   </div>
 </template>
 
 <style scoped>
-.deploy-menu { position: relative; -webkit-app-region: no-drag; min-width: 0; }
-.shared-lock { display: block; margin-top: 6px; font-size: 10.5px; line-height: 1.5; }
-.deploy { border: 0; height: 24px; gap: 5px; cursor: pointer; }
-.deploy:hover, .deploy.on { filter: brightness(1.15); }
-.deploy.broken { color: var(--mod); }
-.deploy-word { font-size: 10.5px; color: var(--accent); }
-.deploy-word.failed { color: var(--del); }
-.deploy-word.unknown { color: var(--mod); }
-.chev { transform: rotate(90deg); opacity: 0.7; }
-.dot { position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
-.done { display: inline-flex; align-items: center; color: var(--add); flex: none; }
-.done svg { stroke-width: 3; }
-.dot.locked { background: var(--mod); }
-.dot.off { background: var(--faint); opacity: 0.5; }
-.dot.failed { background: var(--del); }
-.dot.unknown { background: var(--mod); }
-/* rodando (azul) e esperando você (vermelho): a bolinha pisca e solta um anel que se expande */
-.dot.live { background: var(--accent); animation: blink 1s ease-in-out infinite; }
-.dot.wait { background: var(--del); animation: blink 1s ease-in-out infinite; }
-.dot.live::after, .dot.wait::after { content: ''; position: absolute; inset: -1px; border-radius: 50%; border: 2px solid currentColor; color: var(--accent); animation: ring 1.4s ease-out infinite; }
-.dot.wait::after { color: var(--del); }
-@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
-@keyframes ring { 0% { transform: scale(1); opacity: 0.8; } 100% { transform: scale(2.6); opacity: 0; } }
-.pop {
-  position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; width: min(440px, calc(100vw - 24px)); padding: 8px;
-  background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
-  max-height: calc(100vh - 80px); overflow: auto; font-size: 12.5px;
+.deploy-menu {
+  position: relative;
+  -webkit-app-region: no-drag;
+  min-width: 0;
+  --deploy-ink: #1d1a24;
+  --deploy-approval: color-mix(in srgb, var(--mod) 60%, #ffb447);
+  --deploy-error: color-mix(in srgb, var(--del) 72%, var(--text));
+  --deploy-live: color-mix(in srgb, var(--accent) 65%, var(--text));
 }
-.pop-actions { position: sticky; top: -8px; z-index: 2; display: flex; justify-content: flex-end; margin: -8px -8px 4px; padding: 6px 8px; background: var(--panel); border-bottom: 1px solid var(--border); border-radius: 12px 12px 0 0; }
-.msg { margin: 8px; display: flex; gap: 8px; align-items: center; }
-.err { color: var(--del); white-space: pre-wrap; word-break: break-word; }
-.console-off { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 8px; }
+.deploy {
+  height: 24px;
+  padding: 0 8px;
+  gap: 5px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 650;
+  background: transparent;
+  color: var(--muted);
+}
+.deploy.on { background: var(--hover); }
+.deploy.live, .deploy.live:hover:not(:disabled) { color: var(--deploy-live); background: var(--accent-soft); border-color: transparent; }
+.deploy.live .spinner { width: 10px; height: 10px; border-width: 1.5px; }
+.deploy.approval { color: var(--deploy-ink); background: var(--deploy-approval); border-color: transparent; }
+.deploy.failed, .deploy.failed:hover:not(:disabled) { color: var(--deploy-error); background: var(--del-bg); border-color: transparent; }
+.deploy.notice { color: var(--text); }
+.deploy:hover:not(:disabled) { filter: brightness(1.08); }
+.pop {
+  --deploy-width: min(376px, calc(100vw - 24px));
+  --on-accent: var(--deploy-ink);
+  position: fixed;
+  top: calc(var(--titlebar) - 3px);
+  left: clamp(12px, var(--deploy-trigger-left), calc(100vw - var(--deploy-width) - 12px));
+  z-index: 40;
+  width: var(--deploy-width);
+  max-height: calc(100vh - var(--titlebar) - 12px);
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 12px 30px rgb(0 0 0 / 28%);
+  font-size: 12px;
+}
+.close { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; color: var(--muted); }
+.pop .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 65%, var(--accent-strong)); }
+.heading { margin: 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.pop > .heading, .pop > .tagline, .pop > .msg:first-of-type, .summary > .tagline, .pop > [role='status'] { padding-right: 23px; }
+.msg { margin: 0 0 8px; display: flex; gap: 8px; align-items: center; color: var(--muted); }
+.err { color: var(--deploy-error); white-space: pre-wrap; overflow-wrap: anywhere; }
+.console-off { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin: 0 24px 10px 0; }
 .console-off p { margin: 0; }
 .proposal { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); max-width: 100%; }
-.proposal .mono { font-size: 12px; }
-.proposal .faint { font-size: 11px; }
-.lockbar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 6px; border-radius: 8px; background: var(--accent-soft); color: var(--text); }
+.proposal .mono { overflow-wrap: anywhere; }
+.lockbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px; margin: 0 24px 8px 0; border-radius: 8px; background: var(--panel-2); }
 .lockbar > svg { color: var(--mod); flex: none; }
 .lockbar.stale { outline: 1px solid var(--mod); }
-.lockbar.broken > svg { color: var(--del); }
-.lockbar .txt { flex: 1; min-width: 0; }
-.head { padding: 6px 8px 8px; }
-.tagline { display: flex; align-items: center; gap: 10px; }
-.tag { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
-.status { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; background: var(--panel-2); color: var(--muted); white-space: nowrap; }
-.status.running, .status.validating { color: var(--accent); background: var(--accent-soft); }
-.status.failed { color: var(--del); }
-.status.completed, .status.critical_passed { color: var(--add); }
-.status.target { color: var(--text); background: var(--panel-2); border: 1px solid var(--border); }
-.targets { display: flex; gap: 6px; flex-wrap: wrap; }
-.meta { margin-top: 3px; font-size: 11.5px; }
-.release-state { display: flex; align-items: flex-start; gap: 9px; margin: 0 8px 8px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
-.release-state > svg, .state-spinner { margin-top: 2px; color: var(--muted); }
-.release-state > div { min-width: 0; flex: 1; }
-.release-state strong { display: block; font-size: 12.5px; }
-.release-state p { margin: 2px 0 0; color: var(--muted); font-size: 11.5px; }
-.release-state.failed { border-color: var(--del); background: color-mix(in srgb, var(--del) 8%, var(--panel)); }
-.release-state.failed > svg, .release-state.failed strong { color: var(--del); }
-.release-state.running > .state-spinner, .release-state.running strong { color: var(--accent); }
-.state-spinner { width: 15px; height: 15px; flex: none; }
-.failure-detail { margin: 8px 0 0; padding: 8px; max-height: 160px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.4 var(--mono); user-select: text; }
+.lockbar.broken > svg { color: var(--deploy-error); }
+.lockbar .txt { flex: 1 1 75%; min-width: 0; overflow-wrap: anywhere; }
+.shared-lock { display: block; margin-top: 4px; font-size: 11px; color: var(--muted); }
+.tagline { display: flex; align-items: center; gap: 6px; }
+.tagline .heading { min-width: 0; }
+.tagline .heading.err { user-select: text; }
+.status { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--panel-2); color: var(--muted); }
+.status.running, .status.validating { color: var(--deploy-live); background: var(--accent-soft); }
+.status.failed { color: var(--deploy-error); }
+.status.completed, .status.critical_passed { color: color-mix(in srgb, var(--add) 70%, var(--text)); }
+.status.target { color: var(--text); }
+.targets { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+.meta { margin: 3px 0 0; color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
+.meta.err { color: var(--deploy-error); }
+.success-icon { color: var(--add); }
+.elapsed { margin-left: auto; color: var(--text); font-size: 11px; }
+.progress { display: flex; height: 3px; margin: 10px 0; border-radius: 3px; overflow: hidden; background: var(--border); }
+.progress > span { flex: 1; }
+.progress > .completed { background: var(--add); }
+.progress > .running { background: var(--accent); }
+.progress > .failed { background: var(--del); }
+.progress > .skipped { background: var(--muted); }
+.planning-progress > span { flex: 0 0 42%; background: var(--accent); animation: plan-progress 1.6s ease-in-out infinite alternate; }
+@keyframes plan-progress { to { transform: translateX(138%); } }
+@media (prefers-reduced-motion: reduce) {
+  .planning-progress > span, .deploy.live .spinner { animation: none; }
+}
+.console-notice { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin: 10px 0 0; padding: 2px 4px 2px 8px; border-radius: 6px; background: var(--panel-2); color: var(--muted); font-size: 11px; }
+.console-notice .retry { flex: none; padding: 0 6px; color: var(--text); text-decoration: underline; }
+.failure-detail { margin: 8px 0 0; padding: 8px; max-height: 130px; overflow: auto; border-radius: 6px; background: var(--bg); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.4 var(--mono); user-select: text; }
 .steps { list-style: none; margin: 2px 0 0; padding: 2px 0 0; position: relative; }
 /* trilho vertical discreto, passando pelo centro dos marcadores (6px de padding + metade dos 22px) */
 .steps > li { position: relative; }
@@ -683,8 +741,8 @@ watch(repoRoot, () => void loadManifest())
 .row { position: relative; width: 100%; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 6px; border: 0; background: transparent; text-align: left; font-weight: 400; border-radius: 8px; }
 .row:hover { background: var(--hover); }
 .mark { position: relative; z-index: 1; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: none; border: 2px solid var(--border); background: var(--panel); color: var(--faint); }
-li.completed > .row .mark { border-color: var(--add); background: var(--add); color: #fff; }
-li.failed > .row .mark { border-color: var(--del); background: var(--del); color: #fff; }
+li.completed > .row .mark { border-color: var(--add); background: var(--add); color: var(--panel); }
+li.failed > .row .mark { border-color: var(--del); background: var(--del); color: var(--panel); }
 li.running > .row .mark { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 li.skipped > .row .mark { border-style: dashed; }
 li.pending > .row .mark { background: var(--panel-2); }
@@ -701,8 +759,8 @@ li.pending .title { font-weight: 500; }
 .subs li { position: relative; display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 8px 0 0; font-size: 12px; }
 .subs li::before { content: ''; position: absolute; left: -23px; top: 50%; width: 18px; height: 2px; background: var(--border); opacity: 0.8; }
 .subs .mark { width: 16px; height: 16px; border-width: 1.5px; }
-.subs li.completed .mark { border-color: var(--add); background: var(--add); color: #fff; }
-.subs li.failed .mark { border-color: var(--del); background: var(--del); color: #fff; }
+.subs li.completed .mark { border-color: var(--add); background: var(--add); color: var(--panel); }
+.subs li.failed .mark { border-color: var(--del); background: var(--del); color: var(--panel); }
 .subs li.running .mark { border-color: var(--accent); color: var(--accent); }
 .subs .mark .spinner { width: 8px; height: 8px; }
 .subs .num { min-width: 26px; font-size: 12px; }
@@ -713,38 +771,38 @@ li.pending .title { font-weight: 500; }
 .step-error .err { min-width: 0; user-select: text; }
 .step-error button { flex: none; }
 .log { margin: 4px 0 0; padding: 8px; max-height: 220px; overflow: auto; font-size: 11px; line-height: 1.4; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; white-space: pre-wrap; word-break: break-word; user-select: text; }
-.newdeploy { display: flex; flex-direction: column; gap: 10px; padding: 4px 4px 2px; }
-.newdeploy h5 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; }
-.planning { display: flex; align-items: flex-start; gap: 12px; padding: 14px 12px; border: 1px dashed var(--border); border-radius: 10px; }
-.planning .spinner { width: 18px; height: 18px; margin-top: 2px; color: var(--accent); }
-.planning div { display: flex; flex-direction: column; gap: 3px; }
-.planning small { color: var(--muted); font-size: 11.5px; line-height: 1.4; }
-.approve { display: flex; flex-direction: column; gap: 8px; }
-.planbox { padding: 10px 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent-soft); display: flex; flex-direction: column; gap: 3px; }
-.planbox .status { color: var(--accent); background: var(--panel); }
-.reasons { margin: 6px 0 0; padding-left: 18px; font-size: 11.5px; color: var(--text); }
-.note { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); }
-.approve-btn { height: 36px; font-size: 13px; justify-content: center; }
-.auth { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12.5px; }
-.auth-off { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--mod); border-radius: 8px; background: color-mix(in srgb, var(--mod) 10%, var(--panel)); }
-.auth-off p { margin: 0; display: flex; align-items: flex-start; gap: 6px; font-size: 12.5px; line-height: 1.4; }
-.auth-off p svg { flex: none; margin-top: 2px; color: var(--mod); }
-.auth-off button { align-self: flex-start; }
-.code { width: 96px; height: 28px; font-size: 14px; letter-spacing: 0.12em; text-align: center; }
-.approve .ghost { align-self: center; }
-.planfail { display: flex; flex-direction: column; gap: 8px; }
-.planfail p { margin: 0; }
-.check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
-.check input { margin: 0; }
-.warnings { margin: 0; padding-left: 18px; color: var(--mod); }
-.actions { display: flex; gap: 6px; }
-button.danger { background: var(--del); border-color: var(--del); color: var(--on-accent); }
-.foot { display: flex; align-items: center; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
-.foot .icon { width: 28px; padding: 0; }
-.foot .icon.on { color: var(--accent); background: var(--accent-soft); }
+.plan-details { padding: 6px 8px; border-radius: 6px; background: var(--panel-2); }
+.reasons, .warnings { margin: 6px 0; padding-left: 16px; font-size: 11.5px; overflow-wrap: anywhere; }
+.warnings { color: color-mix(in srgb, var(--mod) 55%, var(--text)); }
+.auth { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.auth .code { flex: 1; min-width: 0; height: 31px; text-align: left; }
+.code { width: 98px; height: 28px; font-size: 12px; letter-spacing: 0.09em; text-align: center; }
+.code::placeholder { color: var(--muted); }
+.approve-btn { height: 31px; padding-inline: 12px; color: var(--deploy-ink); background: var(--deploy-approval); border-color: var(--deploy-approval); font-weight: 650; }
+.approve-btn:hover:not(:disabled), .deploy.approval:hover:not(:disabled) { background: color-mix(in srgb, var(--deploy-approval) 88%, white); }
+.auth-off { margin-top: 8px; padding: 8px; border-radius: 6px; background: var(--panel-2); }
+.auth-off p { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
+.auth-off svg { color: var(--mod); }
+.check { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; margin-top: 8px; }
+.check .switch { appearance: none; position: relative; width: 28px; height: 16px; margin: 0; border: 1px solid var(--muted); border-radius: 10px; background: var(--panel-2); }
+.check .switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.check .switch:checked { background: var(--accent); border-color: var(--accent); }
+.check .switch:checked::after { transform: translateX(12px); background: var(--deploy-ink); }
+.check .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.check .switch:disabled { opacity: 0.55; cursor: default; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; }
+.actions .ghost { color: var(--muted); padding-inline: 5px; }
+.disclosure svg { transform: rotate(90deg); }
+.disclosure[aria-expanded='true'] svg { transform: rotate(-90deg); }
+.actions .interrupt { color: var(--deploy-error); }
+button.danger { color: var(--deploy-error); background: var(--del-bg); border-color: var(--deploy-error); }
+.tools { display: flex; justify-content: flex-end; gap: 2px; margin-top: 6px; }
+.tools .icon { width: 24px; height: 24px; color: var(--muted); }
+.tools .icon.on { color: var(--deploy-live); background: var(--accent-soft); }
 .spacer { flex: 1; }
 .history { margin-top: 6px; }
-h6 { margin: 8px 8px 4px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); }
+h6 { margin: 8px 8px 4px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .hrow { display: flex; align-items: center; gap: 10px; padding: 4px 8px; font-size: 12px; }
-.hrow .mono:first-child { flex: 1; }
+.hrow .mono:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pop .faint { color: var(--muted); }
 </style>

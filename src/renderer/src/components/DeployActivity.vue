@@ -2,7 +2,6 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { buildDeploySteps, formatDuration } from '@shared/deploy'
 import type { DeployOverviewEntry } from '@shared/deploy'
-import Icon from './Icon.vue'
 
 const props = defineProps<{ deploy: DeployOverviewEntry; dropdown?: boolean; open?: boolean }>()
 const emit = defineEmits<{ click: [] }>()
@@ -23,7 +22,8 @@ const activity = computed(() => {
   const started = Date.parse(operation.started_at || release?.created_at || '')
   const elapsed = Number.isFinite(started) ? formatDuration(now.value - started) : ''
   const project = root.split(/[/\\]/).filter(Boolean).pop() ?? root
-  return { root, project, steps, progress, elapsed }
+  const compactLabel = stage ? `${manifest.name} ${stage.index}/${steps.length}` : `${manifest.name} em execução`
+  return { root, project, steps, progress, elapsed, compactLabel }
 })
 </script>
 
@@ -32,24 +32,31 @@ const activity = computed(() => {
     v-if="activity"
     type="button"
     class="activity"
-    :class="{ on: open }"
+    :class="{ on: open, compact: dropdown }"
     :aria-expanded="dropdown ? !!open : undefined"
     :title="`Deploy ${activity.project} · ${activity.progress}${activity.elapsed ? ` · ${activity.elapsed}` : ''} — ${dropdown ? (open ? 'Fechar menu de deploy' : 'Abrir menu de deploy') : 'Abrir deploys'}`"
     @click="emit('click')"
   >
-    <span class="live-dot" aria-hidden="true" />
-    <strong class="project">Deploy {{ activity.project }}</strong>
-    <span class="stage">{{ activity.progress }}</span>
-    <span class="progress" aria-hidden="true"><span v-for="step in activity.steps" :key="step.id" :class="step.status" /></span>
-    <span v-if="activity.elapsed" class="elapsed mono">{{ activity.elapsed }}</span>
-    <Icon v-if="dropdown" name="chevron" :size="11" class="chev" />
+    <template v-if="dropdown">
+      <span class="spinner" aria-hidden="true" />
+      <strong>{{ activity.compactLabel }}</strong>
+    </template>
+    <template v-else>
+      <span class="live-dot" aria-hidden="true" />
+      <strong class="project">Deploy {{ activity.project }}</strong>
+      <span class="stage">{{ activity.progress }}</span>
+      <span class="progress" aria-hidden="true"><span v-for="step in activity.steps" :key="step.id" :class="step.status" /></span>
+      <span v-if="activity.elapsed" class="elapsed mono">{{ activity.elapsed }}</span>
+    </template>
   </button>
 </template>
 
 <style scoped>
 .activity { display: flex; align-items: center; gap: 9px; flex: none; min-width: 0; max-width: 100%; height: 28px; padding: 0 11px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); border-radius: 999px; background: var(--accent-soft); font-size: 10px; white-space: nowrap; -webkit-app-region: no-drag; }
 .activity:hover, .activity.on { background: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
-.chev { transform: rotate(90deg); opacity: 0.7; flex: none; }
+.activity.compact { height: 24px; padding: 0 8px; gap: 5px; border-color: transparent; border-radius: 6px; font-size: 11px; color: color-mix(in srgb, var(--accent) 65%, var(--text)); }
+.compact .spinner { width: 10px; height: 10px; border-width: 1.5px; }
+@media (prefers-reduced-motion: reduce) { .compact .spinner { animation: none; } }
 .live-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--accent); }
 .project { max-width: 140px; overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: 650; }
 .stage { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
