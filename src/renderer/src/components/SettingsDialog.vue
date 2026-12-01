@@ -12,10 +12,13 @@ import ModelPicker from './ModelPicker.vue'
 import OvseerPanel from './OvseerPanel.vue'
 import AwsPanel from './AwsPanel.vue'
 import DeployPanel from './DeployPanel.vue'
+import VoiceDownloadsPanel from './VoiceDownloadsPanel.vue'
 
 /** Configurações: menu lateral com seções, conteúdo largo. Aparência e terminal aplicam na hora; o resto no Salvar. */
 const emit = defineEmits<{ close: [] }>()
 const s = state.settings!
+/** Vozes locais existem no macOS e no Linux */
+const voicePlatform = window.ovseer.platform === 'darwin' || window.ovseer.platform === 'linux'
 
 type Section = 'general' | 'commits' | 'agents' | 'terminal' | 'tasks' | 'aws' | 'deploy'
 const SECTIONS: { id: Section; label: string; icon: 'settings' | 'sparkles' | 'bot' | 'terminal' | 'task' | 'cloud' | 'shield' }[] = [
@@ -436,6 +439,9 @@ async function save() {
                 </div>
                 <p class="faint">O guia explica a instalação, a conexão e como recarregar a extensão após uma atualização. Você pode interromper o controle a qualquer momento.</p>
               </div>
+            </div>
+            <div v-if="voicePlatform" class="block">
+              <VoiceDownloadsPanel />
             </div>
             <div class="block">
               <div class="row-head">
