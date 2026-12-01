@@ -33,7 +33,7 @@ function setup() {
     runtime: { getURL: (file: string) => file },
     scripting: { executeScript: async ({ func, args = [] }: { func: Function; args?: unknown[] }) => {
       runInNewContext(`(${func.toString()})(...args)`, {
-        document, args, setTimeout, clearTimeout,
+        document, args, setTimeout, clearTimeout, innerWidth: 1200, innerHeight: 800,
         CustomEvent: class { constructor(public type: string) {} }
       })
     } },
@@ -132,5 +132,23 @@ describe('ponteiro visual da extensão', () => {
     await clicking
     expect(api.debugger.sendCommand).toHaveBeenCalledWith({ tabId: 10 }, 'Input.dispatchMouseEvent', expect.objectContaining({ type: 'mousePressed', x: 30, y: 40 }))
     expect(pulses).toBe(2)
+  })
+
+  it('ao começar a gravar, a seta já aparece no centro da página antes de qualquer ação', async () => {
+    vi.useFakeTimers()
+    const { controller, host } = setup()
+    controller.owners.set(10, 'sessão')
+    await controller.overlay(10, 'Conversa', 'sessão')
+    expect(host().style.getPropertyValue('--ovseer-pointer-visibility')).toBe('')
+    await controller.setRecording(true)
+    expect(host().style.getPropertyValue('--ovseer-pointer-visibility')).toBe('visible')
+    expect(host().style.getPropertyValue('--ovseer-pointer-x')).toBe('600px')
+    expect(host().style.getPropertyValue('--ovseer-activity-visibility')).toBe('hidden')
+    // a página navegou antes de qualquer ação: a seta volta no centro, sem etiqueta
+    await controller.overlay(10, 'Conversa', 'sessão')
+    expect(host().style.getPropertyValue('--ovseer-pointer-visibility')).toBe('visible')
+    // uma ação depois move a seta normalmente
+    await controller.movePointer(10, { x: 30, y: 40 }, 'Clicando')
+    expect(host().style.getPropertyValue('--ovseer-pointer-x')).toBe('30px')
   })
 })

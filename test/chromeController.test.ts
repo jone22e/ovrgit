@@ -4,7 +4,7 @@ import { BrowserController } from '../extensions/ovseer/controller.js'
 
 function setup(input?: { type: string; autocomplete?: string; multiple?: boolean; disabled?: boolean; webkitdirectory?: boolean }) {
   const tabs = [{ id: 10, url: 'https://exemplo.test', title: 'Teste' }, { id: 20, url: 'https://outra.test', title: 'Outra' }, { id: 30, url: 'chrome://settings', title: 'Configurações' }]
-  const field = input ? { tagName: 'INPUT', autocomplete: '', ...input, focus() {}, select() {}, scrollIntoView() {}, getBoundingClientRect: () => ({ x: 20, y: 30, width: 20, height: 20 }) } : null
+  const field = input ? { nodeType: 1, tagName: 'INPUT', autocomplete: '', ...input, focus() {}, select() {}, scrollIntoView() {}, getBoundingClientRect: () => ({ x: 20, y: 30, width: 20, height: 20 }) } : null
   const api = {
     runtime: { getURL: (file: string) => `chrome-extension://ovseer/${file}` },
     tabs: { get: vi.fn(async (id: number) => tabs.find((t) => t.id === id)), query: vi.fn(async () => tabs), update: vi.fn(async () => {}), create: vi.fn(async () => ({ id: 20 })), remove: vi.fn(async () => {}) },
@@ -275,5 +275,20 @@ describe('controle das abas na extensão Ovseer', () => {
     api.tabs.getZoom.mockResolvedValue(1.25); innerHeight = 560
     await call('browser_click', { ref: 'e1-123' })
     await vi.waitFor(() => expect(clicks[1]).toEqual({ x: 137.5, y: 200 }))
+  })
+
+  it('aponta para um nó de texto da captura usando o elemento que o contém', async () => {
+    const { api, controller, infos, call } = setup()
+    // a referência resolve para um nó de texto (nodeType 3) dentro de um elemento com posição
+    const parent = { scrollIntoView: vi.fn(), getBoundingClientRect: () => ({ x: 100, y: 200, width: 40, height: 20 }) }
+    const textNode = { nodeType: 3, parentElement: parent }
+    const send = api.debugger.sendCommand.getMockImplementation()!
+    api.debugger.sendCommand.mockImplementation(async (target: object, method: string, params: { functionDeclaration?: string } = {}) =>
+      method === 'Runtime.callFunctionOn' ? { result: { value: runInNewContext(`(${params.functionDeclaration})`).apply(textNode, []) } } : send(target, method, params))
+    await controller.sync(infos); await controller.attachTab('a', 10)
+    await call('browser_snapshot')
+    await call('browser_hover', { ref: 'e1-123' })
+    expect(parent.scrollIntoView).toHaveBeenCalled()
+    expect(api.debugger.sendCommand).toHaveBeenCalledWith({ tabId: 10 }, 'Input.dispatchMouseEvent', expect.objectContaining({ type: 'mouseMoved', x: 120, y: 210 }))
   })
 })

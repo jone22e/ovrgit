@@ -201,6 +201,8 @@ describe('instruções de gravação para os agentes', () => {
     expect(note).toContain('coordenadas x e y')
     expect(note).toContain('"newWindow":true')
     expect(note).toContain('browser_click')
+    expect(note).toContain('browser_hover')
+    expect(note).toContain('Nunca desenhe um cursor próprio')
     expect(note).toContain('Modo Plano')
   })
 })

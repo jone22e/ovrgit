@@ -127,8 +127,16 @@ export class BrowserController {
       await this.api.scripting.executeScript({ target: { tabId }, func: (on) => {
         const host = document.getElementById('__ovseer_control__')
         if (!host) return
-        if (on) host.style.setProperty('--ovseer-recording', '1')
-        else { host.style.removeProperty('--ovseer-recording'); host.dispatchEvent(new CustomEvent('__ovseer_pointer__')) }
+        if (on) {
+          host.style.setProperty('--ovseer-recording', '1')
+          // A seta entra em cena já no início: no vídeo ela existe antes mesmo da primeira ação.
+          if (host.style.getPropertyValue('--ovseer-pointer-visibility') !== 'visible') {
+            host.style.setProperty('--ovseer-pointer-x', `${Math.round(innerWidth / 2)}px`)
+            host.style.setProperty('--ovseer-pointer-y', `${Math.round(innerHeight / 2)}px`)
+            host.style.setProperty('--ovseer-pointer-visibility', 'visible')
+            host.style.setProperty('--ovseer-activity-visibility', 'hidden')
+          }
+        } else { host.style.removeProperty('--ovseer-recording'); host.dispatchEvent(new CustomEvent('__ovseer_pointer__')) }
       }, args: [on] }).catch(() => {})
     }
   }
@@ -143,13 +151,12 @@ export class BrowserController {
       host.style.cssText = 'all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483647;display:block'
       if (recording) {
         host.style.setProperty('--ovseer-recording', '1')
-        // A página mudou no meio da gravação: o ponteiro continua onde estava.
-        if (point) {
-          host.style.setProperty('--ovseer-pointer-x', `${point.x}px`)
-          host.style.setProperty('--ovseer-pointer-y', `${point.y}px`)
-          host.style.setProperty('--ovseer-pointer-visibility', 'visible')
-          host.style.setProperty('--ovseer-activity-visibility', 'hidden')
-        }
+        // A página mudou no meio da gravação: o ponteiro continua onde estava (ou no centro, se ainda não agiu).
+        const at = point ?? { x: Math.round(innerWidth / 2), y: Math.round(innerHeight / 2) }
+        host.style.setProperty('--ovseer-pointer-x', `${at.x}px`)
+        host.style.setProperty('--ovseer-pointer-y', `${at.y}px`)
+        host.style.setProperty('--ovseer-pointer-visibility', 'visible')
+        host.style.setProperty('--ovseer-activity-visibility', 'hidden')
       }
       const root = host.attachShadow({ mode: 'closed' })
       const style = document.createElement('style')
@@ -307,7 +314,8 @@ export class BrowserController {
   }
 
   async point(tabId, ref) {
-    return this.element(tabId, ref, 'function() { this.scrollIntoView({block:"center",inline:"center"}); const r=this.getBoundingClientRect(); if(!r.width||!r.height) throw new Error("Elemento não visível."); return {x:r.x+r.width/2,y:r.y+r.height/2}; }')
+    // Uma referência pode ser um nó de texto (StaticText da captura): vale o elemento que o contém.
+    return this.element(tabId, ref, 'function() { const el=this.nodeType===1?this:this.parentElement; if(!el) throw new Error("Elemento não visível."); el.scrollIntoView({block:"center",inline:"center"}); const r=(this.nodeType===1?this:(this.getBoundingClientRect?this:el)).getBoundingClientRect(); if(!r.width||!r.height) throw new Error("Elemento não visível."); return {x:r.x+r.width/2,y:r.y+r.height/2}; }')
   }
 
   async focusField(tabId, ref, contentEditable = false) {
