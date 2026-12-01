@@ -1111,7 +1111,8 @@ export interface OvseerApi {
   /** Gravação de tela (só no macOS) */
   recordingAvailable(): Promise<boolean>
   recordingState(): Promise<RecordingState>
-  recordingSources(): Promise<RecordingSources>
+  /** `thumbnails`: com a miniatura do que está em cada tela e janela agora */
+  recordingSources(thumbnails?: boolean): Promise<RecordingSources>
   recordingList(): Promise<RecordingSession[]>
   recordingStart(options: RecordingStartOptions): Promise<RecordingState>
   recordingPause(): Promise<RecordingState>

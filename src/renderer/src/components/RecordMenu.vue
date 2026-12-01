@@ -6,8 +6,9 @@ import Icon from './Icon.vue'
 import RecordExportDialog from './RecordExportDialog.vue'
 
 /**
- * Gravar a tela, na barra do topo. Parado: um menu com o que gravar (uma tela ou a janela de outro aplicativo; as
- * janelas do Ovseer nunca entram na gravação), os áudios e as gravações recentes. Gravando: o tempo, que para a gravação com um clique (o mesmo controle fica na barra de menus do Mac,
+ * Gravar a tela, na barra do topo. Parado: um menu com o que gravar (uma tela ou a janela de outro aplicativo, cada
+ * uma com a miniatura do que mostra agora; as janelas do Ovseer nunca entram na gravação), o microfone, o áudio do
+ * sistema e as gravações recentes. Gravando: o tempo, que para a gravação com um clique (o mesmo controle fica na barra de menus do Mac,
  * para parar de qualquer aplicativo). Ao parar, abre a exportação da gravação recém-feita.
  * Um agente também pode gravar pela API local; o estado aqui acompanha do mesmo jeito.
  */
@@ -26,11 +27,12 @@ watch(live, (on) => {
 
 // ---------- o que gravar ----------
 const PREFS = 'ovseer.recording.prefs'
-function savedPrefs(): { microphone: boolean; systemAudio: boolean } {
+/** `microphoneId` vazio: o microfone padrão do sistema */
+function savedPrefs(): { microphone: boolean; microphoneId: string; systemAudio: boolean } {
   try {
     const p = JSON.parse(localStorage.getItem(PREFS) ?? '{}') as Record<string, unknown>
-    return { microphone: p.microphone === true, systemAudio: p.systemAudio === true }
-  } catch { return { microphone: false, systemAudio: false } }
+    return { microphone: p.microphone === true, microphoneId: typeof p.microphoneId === 'string' ? p.microphoneId : '', systemAudio: p.systemAudio === true }
+  } catch { return { microphone: false, microphoneId: '', systemAudio: false } }
 }
 const prefs = reactive(savedPrefs())
 watch(prefs, () => localStorage.setItem(PREFS, JSON.stringify(prefs)))
@@ -43,24 +45,34 @@ const sourceKey = ref('')
 const cleanErr = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 const permissionProblem = computed(() => problem.value.includes('Ajustes do Sistema'))
 
+function applySources(list: RecordingSources) {
+  sources.value = list
+  const keys = [...list.displays.map((d) => `display:${d.displayId}`), ...list.windows.map((w) => `window:${w.windowId}`)]
+  if (!keys.includes(sourceKey.value)) {
+    const main = list.displays.find((d) => d.isMain) ?? list.displays[0]
+    sourceKey.value = main ? `display:${main.displayId}` : keys[0] ?? ''
+  }
+  // um microfone escolhido antes e que não está mais ligado: volta ao padrão do sistema
+  if (prefs.microphoneId && !list.microphones.some((m) => m.id === prefs.microphoneId)) prefs.microphoneId = ''
+}
+let loadId = 0
 async function loadSources() {
+  const id = ++loadId
   loading.value = true
   problem.value = ''
   try {
-    const list = await api.recordingSources()
-    sources.value = list
-    const keys = [...list.displays.map((d) => `display:${d.displayId}`), ...list.windows.map((w) => `window:${w.windowId}`)]
-    if (!keys.includes(sourceKey.value)) {
-      const main = list.displays.find((d) => d.isMain) ?? list.displays[0]
-      sourceKey.value = main ? `display:${main.displayId}` : keys[0] ?? ''
-    }
+    // os nomes chegam na hora; as miniaturas levam alguns décimos de segundo a mais e entram em seguida
+    applySources(await api.recordingSources())
+    const withThumbnails = await api.recordingSources(true)
+    if (id === loadId && open.value) applySources(withThumbnails)
   } catch (e) {
-    sources.value = null
-    problem.value = cleanErr(e)
+    if (id !== loadId) return
+    if (!sources.value) problem.value = cleanErr(e)
   } finally {
-    loading.value = false
+    if (id === loadId) loading.value = false
   }
 }
+const defaultMicrophone = computed(() => sources.value?.microphones.find((m) => m.isDefault)?.name ?? '')
 
 const recent = ref<RecordingSession[]>([])
 const loadRecent = async () => { recent.value = (await api.recordingList().catch(() => [])).slice(0, 5) }
@@ -68,6 +80,7 @@ const loadRecent = async () => { recent.value = (await api.recordingList().catch
 function toggle() {
   open.value = !open.value
   if (!open.value) return
+  sources.value = null
   void loadSources()
   void loadRecent()
 }
@@ -82,7 +95,7 @@ async function start() {
   busy.value = true
   problem.value = ''
   try {
-    state.value = await api.recordingStart({ source, microphone: prefs.microphone, systemAudio: prefs.systemAudio })
+    state.value = await api.recordingStart({ source, microphone: prefs.microphone, microphoneId: prefs.microphoneId || null, systemAudio: prefs.systemAudio })
     open.value = false
   } catch (e) {
     problem.value = cleanErr(e)
@@ -188,18 +201,33 @@ onUnmounted(() => {
         </span>
       </div>
       <template v-if="sources">
-        <label class="field">
-          <span>O que gravar</span>
-          <select v-model="sourceKey" :disabled="busy">
-            <optgroup label="Tela inteira">
-              <option v-for="d in sources.displays" :key="d.displayId" :value="`display:${d.displayId}`">{{ d.name }}{{ d.isMain && sources.displays.length > 1 ? ' (principal)' : '' }}</option>
-            </optgroup>
-            <optgroup v-if="sources.windows.length" label="Uma janela">
-              <option v-for="w in sources.windows" :key="w.windowId" :value="`window:${w.windowId}`">{{ w.appName }} — {{ w.title }}</option>
-            </optgroup>
+        <div class="pick" role="radiogroup" aria-label="O que gravar">
+          <h6 class="sec first">Tela inteira</h6>
+          <div class="displays">
+            <button v-for="d in sources.displays" :key="d.displayId" type="button" role="radio" class="display" :class="{ on: sourceKey === `display:${d.displayId}` }" :aria-checked="sourceKey === `display:${d.displayId}`" :disabled="busy" :title="`${d.name} · ${d.detail}`" @click="sourceKey = `display:${d.displayId}`">
+              <span class="thumb"><img v-if="d.thumbnail" :src="d.thumbnail" alt="" draggable="false" /></span>
+              <span class="display-name ellipsis">{{ d.name }}</span>
+              <small class="faint">{{ d.detail }}</small>
+            </button>
+          </div>
+          <template v-if="sources.windows.length">
+            <h6 class="sec">Uma janela</h6>
+            <div class="windows">
+              <button v-for="w in sources.windows" :key="w.windowId" type="button" role="radio" class="window" :class="{ on: sourceKey === `window:${w.windowId}` }" :aria-checked="sourceKey === `window:${w.windowId}`" :disabled="busy" :title="`${w.appName} — ${w.title}`" @click="sourceKey = `window:${w.windowId}`">
+                <span class="thumb"><img v-if="w.thumbnail" :src="w.thumbnail" alt="" draggable="false" /></span>
+                <span class="window-text"><strong class="ellipsis">{{ w.title }}</strong><small class="faint ellipsis">{{ w.appName }}</small></span>
+              </button>
+            </div>
+          </template>
+        </div>
+        <div class="audio">
+          <label class="check"><input v-model="prefs.microphone" type="checkbox" :disabled="busy" /> Microfone</label>
+          <select v-if="prefs.microphone && sources.microphones.length" v-model="prefs.microphoneId" class="mic" aria-label="Qual microfone" :disabled="busy">
+            <option value="">Padrão do sistema{{ defaultMicrophone ? ` (${defaultMicrophone})` : '' }}</option>
+            <option v-for="m in sources.microphones" :key="m.id" :value="m.id">{{ m.name }}</option>
           </select>
-        </label>
-        <label class="check"><input v-model="prefs.microphone" type="checkbox" :disabled="busy" /> Microfone</label>
+          <small v-else-if="prefs.microphone" class="faint mic-none">nenhum microfone encontrado</small>
+        </div>
         <label class="check"><input v-model="prefs.systemAudio" type="checkbox" :disabled="busy" /> Áudio do sistema</label>
         <button type="button" class="primary start" :disabled="busy || !sourceKey || state.status === 'starting'" @click="start">
           <span v-if="busy || state.status === 'starting'" class="spinner" />
@@ -248,7 +276,7 @@ onUnmounted(() => {
 @keyframes rec-blink { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .led { animation: none !important; } }
 .menu {
-  position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; width: 320px; padding: 6px;
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; width: 360px; padding: 6px;
   background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
   display: flex; flex-direction: column; gap: 2px; animation: drop 0.12s ease-out;
 }
@@ -259,14 +287,35 @@ onUnmounted(() => {
 .problem p { margin: 0; font-size: 12px; line-height: 1.45; }
 .problem-actions { display: flex; gap: 6px; }
 .problem-actions button { height: 26px; padding: 0 9px; font-size: 12px; }
-.field { display: flex; flex-direction: column; gap: 4px; padding: 2px 10px 6px; }
-.field span, .sec { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); }
-.field select { width: 100%; min-width: 0; height: 30px; font-size: 12.5px; }
+.sec { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); }
+/* o que gravar: cada tela e cada janela com a miniatura do que mostra agora */
+.pick { display: flex; flex-direction: column; margin-bottom: 4px; }
+.displays { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px; padding: 2px 6px; }
+.display, .window { background: transparent; border: 1px solid transparent; border-radius: 8px; color: var(--text); text-align: left; min-width: 0; }
+.display { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 2px; height: auto; padding: 5px; border-color: var(--border); }
+.display:hover:not(:disabled), .window:hover:not(:disabled) { background: var(--hover); }
+.display.on, .window.on { border-color: var(--accent); background: var(--accent-soft); }
+.thumb { display: grid; place-items: center; overflow: hidden; border-radius: 5px; background: var(--panel-2); flex: none; }
+.thumb img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.display .thumb { height: 52px; margin-bottom: 3px; }
+.display-name { font-size: 12px; font-weight: 600; }
+.display small { font-size: 10.5px; line-height: 1.3; white-space: normal; }
+.windows { display: flex; flex-direction: column; gap: 1px; max-height: 196px; overflow: auto; padding: 0 6px; }
+.window { display: flex; align-items: center; justify-content: flex-start; gap: 9px; height: 38px; padding: 0 6px; flex: none; }
+.window .thumb { width: 48px; height: 30px; }
+.window-text { display: flex; flex-direction: column; min-width: 0; }
+.window-text strong { font-size: 12px; font-weight: 600; }
+.window-text small { font-size: 10.5px; }
+.audio { display: flex; align-items: center; gap: 6px; min-height: 28px; padding-right: 10px; }
+.audio .check { flex: none; }
+.mic { flex: 1; min-width: 0; height: 26px; padding-top: 0; padding-bottom: 0; font-size: 12px; }
+.mic-none { font-size: 11.5px; }
 .check { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px; font-size: 12.5px; cursor: pointer; }
 .start { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 32px; margin: 6px 10px 2px; font-size: 12.5px; font-weight: 600; }
 .start .led { background: currentColor; }
 .tip { margin: 2px 10px 6px; font-size: 11px; line-height: 1.4; }
-.sec { margin: 6px 10px 2px; padding-top: 8px; border-top: 1px solid var(--border); }
+.sec { margin: 6px 10px 4px; padding-top: 8px; border-top: 1px solid var(--border); }
+.sec.first { margin-top: 0; padding-top: 2px; border-top: 0; }
 .row { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 4px 0 10px; border-radius: 7px; min-width: 0; }
 .row:hover { background: var(--hover); }
 .name { font-size: 12.5px; font-weight: 600; flex: 1 1 auto; min-width: 40px; }

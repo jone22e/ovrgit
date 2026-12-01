@@ -23,7 +23,7 @@ const recordingState = { status: 'recording' as const, elapsedMs: 0, at: 0, labe
 const recordingSession = { id: 'gravacao-20261201-143200', createdAt: '2026-12-01T17:32:00.000Z', label: 'Tela', durationMs: 60_000, widthPx: 1920, heightPx: 1080, sizeBytes: 1000, microphone: false, systemAudio: false, narration: [], clicks: 3 }
 const recording = {
   state: vi.fn(() => ({ state: recordingState, lastExport: null })),
-  sources: vi.fn(async () => ({ displays: [{ displayId: 1, name: 'Tela', isMain: true, widthPx: 1920, heightPx: 1080 }], windows: [] })),
+  sources: vi.fn(async () => ({ displays: [{ displayId: 1, name: 'Tela', isMain: true, widthPx: 1920, heightPx: 1080, detail: '1920 × 1080 · principal', thumbnail: null }], windows: [], microphones: [{ id: 'mic-usb', name: 'USB', isDefault: false }] })),
   list: vi.fn(async () => [recordingSession]),
   start: vi.fn(async () => recordingState), pause: vi.fn(async () => recordingState), resume: vi.fn(async () => recordingState),
   stop: vi.fn(async () => recordingSession),
@@ -182,9 +182,9 @@ describe('API local de gravação de tela para os agentes', () => {
 
   it('inicia na fonte pedida (ou na tela principal) e recusa uma fonte malformada', async () => {
     expect((await call('/recording/start', 'POST', api.token, { source: { kind: 'window', windowId: 330 } })).status).toBe(200)
-    expect(recording.start).toHaveBeenLastCalledWith({ source: { kind: 'window', windowId: 330 }, microphone: false, systemAudio: false })
-    expect((await call('/recording/start', 'POST', api.token, { systemAudio: true })).status).toBe(200)
-    expect(recording.start).toHaveBeenLastCalledWith({ source: undefined, microphone: false, systemAudio: true })
+    expect(recording.start).toHaveBeenLastCalledWith({ source: { kind: 'window', windowId: 330 }, microphone: false, microphoneId: null, systemAudio: false })
+    expect((await call('/recording/start', 'POST', api.token, { systemAudio: true, microphoneId: 'mic-usb' })).status).toBe(200)
+    expect(recording.start).toHaveBeenLastCalledWith({ source: undefined, microphone: true, microphoneId: 'mic-usb', systemAudio: true })
     const calls = recording.start.mock.calls.length
     expect((await call('/recording/start', 'POST', api.token, { source: { kind: 'window' } })).status).toBe(400)
     expect(recording.start.mock.calls.length).toBe(calls)

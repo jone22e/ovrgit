@@ -341,13 +341,14 @@ function registerIpc() {
   // ---------- gravação de tela ----------
   ipcMain.handle('recording:available', () => recording.recordingAvailable())
   ipcMain.handle('recording:state', () => recording.recordingState())
-  ipcMain.handle('recording:sources', () => recording.recordingSources())
+  ipcMain.handle('recording:sources', (_e, thumbnails?: boolean) => recording.recordingSources(thumbnails === true))
   ipcMain.handle('recording:list', () => recording.listRecordings())
   ipcMain.handle('recording:start', (_e, options: unknown) => {
     const o = (options && typeof options === 'object' ? options : {}) as Record<string, unknown>
     return recording.startRecording({
       source: validRecordingSource(o.source) ? o.source : undefined,
-      microphone: o.microphone === true, systemAudio: o.systemAudio === true
+      microphone: o.microphone === true, microphoneId: typeof o.microphoneId === 'string' && o.microphoneId ? o.microphoneId.slice(0, 300) : null,
+      systemAudio: o.systemAudio === true
     }, 'user')
   })
   ipcMain.handle('recording:pause', () => recording.pauseRecording())
@@ -1097,7 +1098,7 @@ app.whenReady().then(() => {
           // para o agente, o tempo já calculado (a tela calcula sozinha a partir de `at`)
           return { state: { ...state, elapsedMs: Math.round(recordingElapsedMs(state, Date.now())) }, lastExport: recording.lastRecordingExport() }
         },
-        sources: recording.recordingSources,
+        sources: () => recording.recordingSources(),
         list: () => recording.listRecordings(),
         start: (options) => recording.startRecording(options, 'agent'),
         pause: recording.pauseRecording,

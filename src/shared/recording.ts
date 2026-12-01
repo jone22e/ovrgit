@@ -13,6 +13,10 @@ export interface RecordingDisplay {
   isMain: boolean
   widthPx: number
   heightPx: number
+  /** O que distingue um monitor do outro: tamanho em pontos e se é o principal ou onde fica ao lado dele */
+  detail: string
+  /** Miniatura (data URL JPEG) do que está na tela agora; null quando não foi pedida ou não deu para capturar */
+  thumbnail: string | null
 }
 
 export interface RecordingWindow {
@@ -21,17 +25,61 @@ export interface RecordingWindow {
   appName: string
   widthPx: number
   heightPx: number
+  thumbnail: string | null
+}
+
+export interface RecordingMicrophone {
+  id: string
+  name: string
+  isDefault: boolean
 }
 
 export interface RecordingSources {
   displays: RecordingDisplay[]
   windows: RecordingWindow[]
+  microphones: RecordingMicrophone[]
+}
+
+/** Onde um monitor fica na mesa, em pontos, com y crescendo para baixo (como organizado nos Ajustes do Sistema) */
+export interface ArrangedDisplay {
+  displayId: number
+  bounds: { x: number; y: number; width: number; height: number }
+}
+
+/**
+ * Onde um monitor fica em relação ao principal ("acima da principal"), ou null para o próprio principal e para um
+ * cuja posição não se conhece. Dois monitores do mesmo modelo têm o mesmo nome e tamanho: isto, e a miniatura,
+ * são o que os distingue. (Regra do ScreenRx, sourceMenu.ts.)
+ */
+export function displayPlacement(displayId: number, mainDisplayId: number | null, arrangement: readonly ArrangedDisplay[]): string | null {
+  const own = arrangement.find((entry) => entry.displayId === displayId)?.bounds
+  const main = arrangement.find((entry) => entry.displayId === mainDisplayId)?.bounds
+  if (!own || !main || displayId === mainDisplayId) return null
+  const dx = own.x + own.width / 2 - (main.x + main.width / 2)
+  const dy = own.y + own.height / 2 - (main.y + main.height / 2)
+  // o sentido em que os dois estão mais afastados, medido nos tamanhos deles
+  const sideways = Math.abs(dx) / ((own.width + main.width) / 2)
+  const upright = Math.abs(dy) / ((own.height + main.height) / 2)
+  if (sideways === 0 && upright === 0) return null
+  if (upright > sideways) return dy < 0 ? 'acima da principal' : 'abaixo da principal'
+  return dx < 0 ? 'à esquerda da principal' : 'à direita da principal'
+}
+
+/** "1512 × 982 · principal": o tamanho em pontos (a resolução escolhida nos Ajustes) e o lugar do monitor */
+export function displayDetail(display: { widthPx: number; heightPx: number; scaleFactor: number; isMain: boolean }, placement: string | null = null): string {
+  const scale = display.scaleFactor > 0 ? display.scaleFactor : 1
+  const parts = [`${Math.round(display.widthPx / scale)} × ${Math.round(display.heightPx / scale)}`]
+  if (display.isMain) parts.push('principal')
+  else if (placement) parts.push(placement)
+  return parts.join(' · ')
 }
 
 export interface RecordingStartOptions {
   /** Sem fonte: a tela principal */
   source?: RecordingSource
   microphone?: boolean
+  /** Qual microfone (id da lista de fontes); sem isso, o padrão do sistema */
+  microphoneId?: string | null
   systemAudio?: boolean
 }
 

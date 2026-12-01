@@ -41,6 +41,7 @@ public enum CaptureDefaults {
 
     public static let supportedFrameRates = 1...120
 
+    public static let thumbnailJpegQuality = 0.7
     public static let maxListedWindows = 60
     public static let minListedWindowSidePoints = 80.0
 }

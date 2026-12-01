@@ -32,7 +32,7 @@ const api: OvseerApi = {
   },
   recordingAvailable: () => ipcRenderer.invoke('recording:available'),
   recordingState: () => ipcRenderer.invoke('recording:state'),
-  recordingSources: () => ipcRenderer.invoke('recording:sources'),
+  recordingSources: (thumbnails) => ipcRenderer.invoke('recording:sources', thumbnails),
   recordingList: () => ipcRenderer.invoke('recording:list'),
   recordingStart: (options) => ipcRenderer.invoke('recording:start', options),
   recordingPause: () => ipcRenderer.invoke('recording:pause'),

@@ -1,9 +1,13 @@
 import AppKit
 import RecorderCore
+import ImageIO
 import ScreenCaptureKit
+import UniformTypeIdentifiers
 
 /// Enumerates the displays and windows that can be recorded.
 enum SourceCatalog {
+    private static let log = Log(scope: "capture")
+
     static func list(_ params: SourcesListParams) async throws -> SourcesListResult {
         guard Permissions.screenRecordingGranted else {
             throw HelperError(.permissionDenied, "Screen Recording permission has not been granted")
@@ -33,7 +37,8 @@ enum SourceCatalog {
                         isMain: display.displayID == CGMainDisplayID(),
                         widthPx: Int((Double(display.width) * scale).rounded()),
                         heightPx: Int((Double(display.height) * scale).rounded()),
-                        scaleFactor: scale
+                        scaleFactor: scale,
+                        thumbnailDataUrl: await thumbnail(filter: filter, maxWidth: params.thumbnailMaxWidth)
                     )
                     return (index, info)
                 }
@@ -58,7 +63,8 @@ enum SourceCatalog {
                         bundleId: window.owningApplication?.bundleIdentifier ?? "",
                         displayId: displayContaining(window, in: content.displays),
                         widthPx: Int((window.frame.width * scale).rounded()),
-                        heightPx: Int((window.frame.height * scale).rounded())
+                        heightPx: Int((window.frame.height * scale).rounded()),
+                        thumbnailDataUrl: await thumbnail(filter: filter, maxWidth: params.thumbnailMaxWidth)
                     )
                     return (index, info)
                 }
@@ -132,5 +138,42 @@ enum SourceCatalog {
             result[number.uint32Value] = ScreenDescription(name: screen.localizedName)
         }
         return result
+    }
+
+    // MARK: - Thumbnails
+
+    private static func thumbnail(filter: SCContentFilter, maxWidth: Int?) async -> String? {
+        guard let maxWidth, maxWidth > 0 else { return nil }
+        let rect = filter.contentRect
+        guard rect.width > 0, rect.height > 0 else { return nil }
+
+        let configuration = SCStreamConfiguration()
+        let width = min(Double(maxWidth), rect.width * Double(filter.pointPixelScale))
+        configuration.width = max(2, Int(width.rounded()))
+        configuration.height = max(2, Int((width * rect.height / rect.width).rounded()))
+        configuration.showsCursor = false
+
+        do {
+            let image = try await SCScreenshotManager.captureImage(
+                contentFilter: filter, configuration: configuration)
+            return jpegDataUrl(image)
+        } catch {
+            // A window can disappear between enumeration and capture; the
+            // source is still listed, just without a preview.
+            log.warn("thumbnail capture failed", ["error": error.localizedDescription])
+            return nil
+        }
+    }
+
+    private static func jpegDataUrl(_ image: CGImage) -> String? {
+        let data = NSMutableData()
+        guard
+            let destination = CGImageDestinationCreateWithData(
+                data, UTType.jpeg.identifier as CFString, 1, nil)
+        else { return nil }
+        let options = [kCGImageDestinationLossyCompressionQuality: CaptureDefaults.thumbnailJpegQuality]
+        CGImageDestinationAddImage(destination, image, options as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return "data:image/jpeg;base64," + (data as Data).base64EncodedString()
     }
 }

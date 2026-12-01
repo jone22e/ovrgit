@@ -63,9 +63,11 @@ public struct RequestBody<Params: Decodable>: Decodable {
 }
 
 public struct SourcesListParams: Decodable {
-    /// Processes whose windows are left out of the list.
+    /// Processes whose windows are left out of the list and of the thumbnails.
     public let excludePids: [Int32]
     public let includeWindows: Bool
+    /// `nil` skips thumbnail capture entirely.
+    public let thumbnailMaxWidth: Int?
 }
 
 public enum SourceSelector: Decodable, Equatable, Sendable {
@@ -189,9 +191,11 @@ public struct DisplayInfo: Encodable {
     public let widthPx: Int
     public let heightPx: Int
     public let scaleFactor: Double
+    public let thumbnailDataUrl: String?
 
     public init(
-        displayId: UInt32, name: String, isMain: Bool, widthPx: Int, heightPx: Int, scaleFactor: Double
+        displayId: UInt32, name: String, isMain: Bool, widthPx: Int, heightPx: Int,
+        scaleFactor: Double, thumbnailDataUrl: String?
     ) {
         self.displayId = displayId
         self.name = name
@@ -199,6 +203,7 @@ public struct DisplayInfo: Encodable {
         self.widthPx = widthPx
         self.heightPx = heightPx
         self.scaleFactor = scaleFactor
+        self.thumbnailDataUrl = thumbnailDataUrl
     }
 }
 
@@ -210,10 +215,11 @@ public struct WindowInfo: Encodable {
     public let displayId: UInt32?
     public let widthPx: Int
     public let heightPx: Int
+    public let thumbnailDataUrl: String?
 
     public init(
         windowId: UInt32, title: String, appName: String, bundleId: String, displayId: UInt32?,
-        widthPx: Int, heightPx: Int
+        widthPx: Int, heightPx: Int, thumbnailDataUrl: String?
     ) {
         self.windowId = windowId
         self.title = title
@@ -222,6 +228,7 @@ public struct WindowInfo: Encodable {
         self.displayId = displayId
         self.widthPx = widthPx
         self.heightPx = heightPx
+        self.thumbnailDataUrl = thumbnailDataUrl
     }
 }
 

@@ -241,7 +241,11 @@ export function startAgentApi(backend: AgentApiBackend): Promise<AgentApiInfo> {
         } catch { return json(res, 400, { error: 'Envie um objeto JSON válido.' }) }
         if (action === 'start') {
           if (data.source !== undefined && !validRecordingSource(data.source)) return json(res, 400, { error: 'source inválido. Use {"kind":"display","displayId":N} ou {"kind":"window","windowId":N}, com ids de GET /recording/sources.' })
-          return run(() => rec.start({ source: data.source as RecordingStartOptions['source'], microphone: data.microphone === true, systemAudio: data.systemAudio === true }))
+          if (data.microphoneId !== undefined && typeof data.microphoneId !== 'string') return json(res, 400, { error: 'microphoneId inválido. Use um id de microphones em GET /recording/sources.' })
+          return run(() => rec.start({
+            source: data.source as RecordingStartOptions['source'], microphone: data.microphone === true || !!data.microphoneId,
+            microphoneId: (data.microphoneId as string | undefined) || null, systemAudio: data.systemAudio === true
+          }))
         }
         if (action === 'narrate') {
           if (typeof data.text !== 'string' || !data.text.trim()) return json(res, 400, { error: 'Informe text com a fala.' })

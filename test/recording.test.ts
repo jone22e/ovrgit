@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  AUTO_ZOOM, autoZooms, clockLabel, estimatedFileBytes, exportFileName, exportPlan, parseExportOptions, recordingElapsedMs, sizeLabel,
+  AUTO_ZOOM, autoZooms, clockLabel, displayDetail, displayPlacement, estimatedFileBytes, exportFileName, exportPlan, parseExportOptions, recordingElapsedMs, sizeLabel,
   validRecordingSource, wavDurationMs, zoomClicks, type InteractionEvent, type RecordingState
 } from '../src/shared/recording'
 import { recordingAgentNote } from '../src/shared/recordingAgentNote'
@@ -129,6 +129,38 @@ describe('estado e utilidades da gravação', () => {
     view.setUint32(40, 0xffffffff, true)
     expect(wavDurationMs(wav)).toBe(1500)
     expect(wavDurationMs(new Uint8Array(10))).toBe(0)
+  })
+})
+
+// os mesmos casos do ScreenRx (sourceMenu.test.ts)
+describe('o que distingue um monitor do outro', () => {
+  const display = { widthPx: 3024, heightPx: 1964, scaleFactor: 2, isMain: true }
+  // dois ultrawides empilhados, com um notebook à direita do de baixo (o principal)
+  const arrangement = [
+    { displayId: 2, bounds: { x: 0, y: 0, width: 3440, height: 1440 } },
+    { displayId: 3, bounds: { x: 0, y: -1440, width: 3440, height: 1440 } },
+    { displayId: 1, bounds: { x: 3440, y: 271, width: 1800, height: 1169 } }
+  ]
+
+  it('dá o tamanho em pontos e diz qual é o principal', () => {
+    expect(displayDetail({ ...display, isMain: false })).toBe('1512 × 982')
+    expect(displayDetail({ ...display, isMain: false, widthPx: 3440, heightPx: 1440, scaleFactor: 1 })).toBe('3440 × 1440')
+    expect(displayDetail(display)).toBe('1512 × 982 · principal')
+    expect(displayDetail(display, 'acima da principal')).toBe('1512 × 982 · principal')
+  })
+
+  it('diz onde um monitor fica ao lado do principal', () => {
+    expect(displayPlacement(3, 2, arrangement)).toBe('acima da principal')
+    expect(displayPlacement(1, 2, arrangement)).toBe('à direita da principal')
+    expect(displayPlacement(2, 3, arrangement)).toBe('abaixo da principal')
+    expect(displayPlacement(2, 1, arrangement)).toBe('à esquerda da principal')
+    expect(displayDetail({ ...display, isMain: false }, displayPlacement(3, 2, arrangement))).toBe('1512 × 982 · acima da principal')
+  })
+
+  it('não diz nada do principal nem de um monitor que não sabe situar', () => {
+    expect(displayPlacement(2, 2, arrangement)).toBeNull()
+    expect(displayPlacement(9, 2, arrangement)).toBeNull()
+    expect(displayPlacement(3, null, arrangement)).toBeNull()
   })
 })
 

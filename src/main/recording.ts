@@ -1,11 +1,11 @@
-import { app, nativeImage, shell, Tray, webContents, type BrowserWindow } from 'electron'
+import { app, nativeImage, screen, shell, Tray, webContents, type BrowserWindow } from 'electron'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, promises as fsp } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import {
-  autoZooms, clockLabel, exportFileName, exportPlan, IDLE_RECORDING, parseExportOptions, recordingElapsedMs, wavDurationMs, zoomClicks,
+  autoZooms, clockLabel, displayDetail, displayPlacement, exportFileName, exportPlan, IDLE_RECORDING, parseExportOptions, recordingElapsedMs, wavDurationMs, zoomClicks,
   type InteractionEvent, type RecordingExportOptions, type RecordingNarration, type RecordingSession, type RecordingSource,
   type RecordingSources, type RecordingStartOptions, type RecordingState
 } from '../shared/recording'
@@ -73,7 +73,7 @@ const HELPER_MESSAGES: Record<string, string> = {
   'disk-full': 'O disco ficou cheio durante a gravação.',
   'stopped-by-system': 'A gravação foi interrompida pelo macOS.',
   'microphone-permission-denied': 'O macOS ainda não permite ao Ovseer usar o microfone.',
-  'device-unavailable': 'O microfone não está disponível.',
+  'device-unavailable': 'O microfone escolhido não está disponível.',
   'invalid-state': 'A gravação não está no estado esperado para essa operação.'
 }
 
@@ -295,9 +295,12 @@ async function readInteractions(dir: string): Promise<InteractionEvent[]> {
 // ---------- fontes e permissões ----------
 
 interface HelperSources {
-  displays: { displayId: number; name: string; isMain: boolean; widthPx: number; heightPx: number }[]
-  windows: { windowId: number; title: string; appName: string; widthPx: number; heightPx: number }[]
+  displays: { displayId: number; name: string; isMain: boolean; widthPx: number; heightPx: number; scaleFactor: number; thumbnailDataUrl?: string | null }[]
+  windows: { windowId: number; title: string; appName: string; widthPx: number; heightPx: number; thumbnailDataUrl?: string | null }[]
 }
+/** Largura pedida para a miniatura de cada tela e janela (desenhada com metade disso, para telas Retina) */
+const THUMBNAIL_WIDTH_PX = 240
+const thumbnail = (value: string | null | undefined): string | null => (value?.startsWith('data:image/jpeg;base64,') ? value : null)
 interface HelperPermissions {
   screenRecording: boolean
   microphone: 'granted' | 'denied' | 'undetermined'
@@ -332,14 +335,27 @@ async function ensureMicrophonePermission() {
   }
 }
 
-/** Telas e janelas que dá para gravar */
-export async function recordingSources(): Promise<RecordingSources> {
+/**
+ * Telas e janelas que dá para gravar, e os microfones. `thumbnails`: com a miniatura do que está em cada uma agora
+ * (para a tela de escolha; leva alguns décimos de segundo a mais e não interessa a quem só precisa dos ids).
+ */
+export async function recordingSources(thumbnails = false): Promise<RecordingSources> {
   await ensureScreenPermission()
   try {
-    const result = await request<HelperSources>('sources.list', { excludePids: ownPids(), includeWindows: true }, TIMEOUT_MS.sources)
+    const [result, devices] = await Promise.all([
+      request<HelperSources>('sources.list', { excludePids: ownPids(), includeWindows: true, ...(thumbnails ? { thumbnailMaxWidth: THUMBNAIL_WIDTH_PX } : {}) }, TIMEOUT_MS.sources),
+      request<{ microphones: { id: string; name: string; isDefault: boolean }[] }>('devices.list')
+    ])
+    // no macOS o id de tela do Electron é o do sistema, o mesmo das fontes
+    const arrangement = screen.getAllDisplays().map((display) => ({ displayId: display.id, bounds: display.bounds }))
+    const mainId = result.displays.find((d) => d.isMain)?.displayId ?? null
     return {
-      displays: result.displays.map((d) => ({ displayId: d.displayId, name: d.name, isMain: d.isMain, widthPx: d.widthPx, heightPx: d.heightPx })),
-      windows: result.windows.map((w) => ({ windowId: w.windowId, title: w.title, appName: w.appName, widthPx: w.widthPx, heightPx: w.heightPx }))
+      displays: result.displays.map((d) => ({
+        displayId: d.displayId, name: d.name, isMain: d.isMain, widthPx: d.widthPx, heightPx: d.heightPx,
+        detail: displayDetail(d, displayPlacement(d.displayId, mainId, arrangement)), thumbnail: thumbnail(d.thumbnailDataUrl)
+      })),
+      windows: result.windows.map((w) => ({ windowId: w.windowId, title: w.title, appName: w.appName, widthPx: w.widthPx, heightPx: w.heightPx, thumbnail: thumbnail(w.thumbnailDataUrl) })),
+      microphones: devices.microphones.map((m) => ({ id: m.id, name: m.name, isDefault: m.isDefault }))
     }
   } catch (e) { throw friendly(e) }
 }
@@ -392,7 +408,7 @@ export async function startRecording(options: RecordingStartOptions, by: 'user' 
       // sem editor para desenhar o ponteiro depois: ele já vai na imagem
       showCursor: true,
       telemetry: { cursorPath: path.join(dir, FILES.cursor), interactionsPath: path.join(dir, FILES.interactions), sampleRateHz: CURSOR_SAMPLE_HZ },
-      ...(options.microphone ? { microphone: { deviceId: null, outputPath: path.join(dir, FILES.microphone) } } : {}),
+      ...(options.microphone ? { microphone: { deviceId: options.microphoneId || null, outputPath: path.join(dir, FILES.microphone) } } : {}),
       ...(options.systemAudio ? { systemAudio: { outputPath: path.join(dir, FILES.systemAudio) } } : {})
     }, TIMEOUT_MS.start)
     active = { id, dir, label, by, createdAt, paused: false, elapsedMs: 0, at: Date.now(), narration: [] }
