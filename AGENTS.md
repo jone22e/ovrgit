@@ -40,3 +40,11 @@ Regras da lista:
   tingido") entram no mesmo item, não viram um item novo.
 - Commits `chore: versão X` marcam uma publicação: o que veio antes deles já saiu e não entra na lista.
 - Quando o usuário pedir para publicar, a lista é o resumo do que a versão leva.
+
+## Ajudantes nativos (macOS)
+
+`npm run build:native` compila os ajudantes leves (transcrição, uso do computador, gravação de tela, simulador) e
+roda sozinho no `npm run dev`. O ajudante de voz `ovseer-voice` (OmniVoice, para a narração em chinês com voz
+clonada) é à parte: `npm run build:voice`, só em Apple Silicon, leva minutos na primeira vez (baixa e compila o
+runtime MLX em `native/macos/Voice/Vendor/`). Sem ele o app funciona normalmente e o chinês usa a voz do macOS.
+Os instaladores (`dist:mac`, `release:mac`) precisam dos dois builds feitos antes.

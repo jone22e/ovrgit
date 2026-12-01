@@ -5,3 +5,4 @@ out/
 dist-native/
 .build/
 tmp/
+native/macos/Voice/Vendor/

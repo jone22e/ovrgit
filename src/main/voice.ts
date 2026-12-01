@@ -1,6 +1,6 @@
 import { app, webContents } from 'electron'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
@@ -30,16 +30,33 @@ interface SystemSpec {
   preferred: string
 }
 /**
- * A voz de cada idioma. Português é a voz das conversas por voz. Inglês usa o modelo aberto do Phonon; os de
- * português e espanhol exigem conta. O Phonon não fala chinês: ali a narração usa a voz de mandarim do macOS.
+ * OmniVoice (o modelo de dublagem do ScreenRx), pelo ajudante nativo `ovseer-voice`: fala qualquer idioma
+ * clonando uma gravação de referência. Aqui a referência é a própria Isadora, gerada uma vez pelo Phonon, para a
+ * narração em chinês sair com a mesma voz do português. Só em Apple Silicon; sem o ajudante, cai na voz do macOS.
  */
-const SPECS: Record<NarrationLanguage, PhononSpec | SystemSpec> = {
+interface OmniSpec {
+  engine: 'omnivoice'
+  /** Código do idioma para o modelo */
+  lang: string
+  /** Voz do macOS usada quando o ajudante não existe (Intel, ou compilado sem ele) */
+  fallback: SystemSpec
+}
+/**
+ * A voz de cada idioma. Português é a voz das conversas por voz. Inglês usa o modelo aberto do Phonon; os de
+ * português e espanhol exigem conta. O Phonon não fala chinês: ali entra o OmniVoice com a voz da Isadora.
+ */
+const SPECS: Record<NarrationLanguage, PhononSpec | SystemSpec | OmniSpec> = {
   pt: { engine: 'phonon', repo: 'phonon-40m-pt', voice: 'Isadora', lang: 'pt', gated: true, sizeMb: 75, license: 'CC BY-NC 4.0 (não permite uso comercial)', phrase: PHRASE },
   en: { engine: 'phonon', repo: 'phonon-31m-en', voice: 'Harper', lang: 'en', gated: false, sizeMb: 65, license: 'Apache 2.0', phrase: 'Hello! The local voice is ready.' },
   es: { engine: 'phonon', repo: 'phonon-40m-es', voice: 'Regina', lang: 'es', gated: true, sizeMb: 75, license: 'CC BY-NC 4.0 (não permite uso comercial)', phrase: '¡Hola! La voz local está lista.' },
-  zh: { engine: 'system', locale: 'zh_CN', preferred: 'Tingting' }
+  zh: { engine: 'omnivoice', lang: 'zh', fallback: { engine: 'system', locale: 'zh_CN', preferred: 'Tingting' } }
 }
 const PT = SPECS.pt as PhononSpec
+/** O que o OmniVoice baixa na primeira vez (mlx-community/OmniVoice-4bit); desempacotado, ocupa uns 1,9 GB em disco */
+const OMNIVOICE_SIZE_MB = 1143
+const OMNIVOICE_URL = 'https://huggingface.co/mlx-community/OmniVoice-4bit'
+/** A frase de referência que o OmniVoice ouve para clonar a Isadora; precisa de alguns segundos de fala */
+const REFERENCE_PHRASE = 'Olá! Esta é uma gravação de referência da voz, com uma frase um pouco mais longa para servir de exemplo.'
 /** Limite de uma fala: acima disso o texto é dividido por quem chama */
 export const MAX_TEXT = 800
 /** Dono das falas de narração de uma gravação de tela na fila de voz */
@@ -68,6 +85,101 @@ let canceled = false
 let installing = false
 const managedBinary = () => path.join(app.getPath('userData'), 'voice', process.platform === 'win32' ? 'ptts.exe' : 'ptts')
 const voiceBinary = async () => existsSync(managedBinary()) ? managedBinary() : findBinary('ptts')
+
+// ---------- OmniVoice (ajudante nativo) ----------
+
+/** O ajudante `ovseer-voice` existe só em Apple Silicon (empacotado em Resources/native; em desenvolvimento, em dist-native) */
+function omniBinary(): string | null {
+  if (process.platform !== 'darwin' || process.arch !== 'arm64') return null
+  const file = app.isPackaged
+    ? path.join(process.resourcesPath, 'native', 'ovseer-voice')
+    : path.join(app.getAppPath(), 'dist-native', 'darwin', 'ovseer-voice')
+  return existsSync(file) ? file : null
+}
+/** Onde o modelo do OmniVoice e a referência de voz ficam (fora do cache pessoal do Hugging Face) */
+const omniModelsDir = () => path.join(app.getPath('userData'), 'voice-models')
+/** O ajudante marca o modelo como pronto depois de baixar e desempacotar */
+const omniModelReady = () => existsSync(path.join(omniModelsDir(), 'mlx-audio', 'mlx-community_OmniVoice-4bit', '.ovseer-unpacked'))
+const referenceWav = () => path.join(omniModelsDir(), 'referencia-isadora.wav')
+const referenceTxt = () => path.join(omniModelsDir(), 'referencia-isadora.txt')
+const omniReady = () => !!omniBinary() && omniModelReady() && existsSync(referenceWav()) && existsSync(referenceTxt())
+
+/** Roda o ajudante, lendo as linhas JSON de progresso; resolve no "done" e rejeita no "error" */
+function runOmni(args: string[], onProgress?: (fraction: number, state: string) => void, cancelable = false): Promise<void> {
+  const bin = omniBinary()
+  if (!bin) return Promise.reject(new Error('O ajudante de voz não está disponível neste computador.'))
+  return new Promise((resolve, reject) => {
+    const proc = spawn(bin, args, { windowsHide: true, shell: false })
+    if (cancelable) child = proc
+    let buffer = '', stderr = '', done = false, failure = ''
+    let state = 'loading'
+    proc.stdout?.on('data', (data: Buffer) => {
+      buffer += data.toString('utf8')
+      const lines = buffer.split('\n')
+      buffer = lines.pop() ?? ''
+      for (const line of lines) {
+        let m: { type?: string; state?: string; fraction?: number; detail?: string; code?: string }
+        try { m = JSON.parse(line) } catch { continue }
+        if (m.type === 'status' && m.state) { state = m.state; onProgress?.(0, state) }
+        else if (m.type === 'progress' && typeof m.fraction === 'number') onProgress?.(m.fraction, state)
+        else if (m.type === 'done') done = true
+        else if (m.type === 'error') failure = `${m.code ?? 'erro'}: ${m.detail ?? ''}`
+      }
+    })
+    proc.stderr?.on('data', (data: Buffer) => { stderr = (stderr + data.toString('utf8')).slice(-2000) })
+    proc.on('error', reject)
+    proc.on('close', (code) => {
+      if (cancelable && child === proc) child = null
+      if (cancelable && canceled) return resolve()
+      if (done && code === 0) resolve()
+      else reject(new Error(failure || stderr.trim().split('\n').filter(Boolean).pop() || `O ajudante de voz terminou com código ${code}.`))
+    })
+  })
+}
+
+/** Fala `text` em `lang` com a voz clonada da referência, gravando o WAV em `wav` */
+async function omniSpeak(text: string, lang: string, wav: string) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'ovseer-omni-'))
+  try {
+    const jobs = path.join(dir, 'jobs.json')
+    writeFileSync(jobs, JSON.stringify([{ id: 'fala', text, output: wav, maxDurationS: null }]))
+    await runOmni(['synthesize', '--models', omniModelsDir(), '--reference', referenceWav(), '--reference-text', referenceTxt(), '--language', lang, '--jobs', jobs], undefined, true)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}
+
+/**
+ * Deixa o OmniVoice pronto: baixa o modelo (uma vez, ~1,1 GB) e gera a referência de voz com a Isadora (que
+ * precisa estar instalada: é a voz em português). Só é chamado depois de o usuário aceitar o download.
+ */
+async function installOmni(token?: string) {
+  if (!omniBinary()) throw new Error('O ajudante de voz não está disponível neste computador.')
+  if (!localModel(PT.repo) || !localVoice(PT.voice)) {
+    broadcast('voice:progress', 'Preparando a voz em português, que serve de referência…')
+    await installVoice(token, 'pt')
+  }
+  mkdirSync(omniModelsDir(), { recursive: true })
+  if (!existsSync(referenceWav()) || !existsSync(referenceTxt())) {
+    broadcast('voice:progress', 'Gravando a referência de voz…')
+    const bin = await voiceBinary()
+    const model = localModel(PT.repo), voice = localVoice(PT.voice)
+    if (!bin || !model || !voice) throw new Error('A voz em português não está instalada.')
+    const staged = `${referenceWav()}.tmp.wav`
+    await command(bin, ['--model', model, '--voice', voice, '--lang', 'pt', '--quant', 'q8', '--device', 'cpu', '--output', staged, REFERENCE_PHRASE], { ...process.env, HF_HUB_OFFLINE: '1', HF_TOKEN: '' })
+    writeFileSync(referenceTxt(), REFERENCE_PHRASE)
+    renameSync(staged, referenceWav())
+  }
+  if (!omniModelReady()) {
+    let last = -1
+    await runOmni(['prepare', '--models', omniModelsDir()], (fraction, state) => {
+      const pct = Math.round(fraction * 100)
+      if (pct === last) return
+      last = pct
+      broadcast('voice:progress', state === 'unpacking' ? `Preparando o modelo de voz… ${pct}%` : `Baixando o modelo de voz (cerca de ${OMNIVOICE_SIZE_MB} MB)… ${pct}%`)
+    })
+  }
+  if (!omniReady()) throw new Error('O modelo de voz terminou de baixar, mas não ficou pronto.')
+  broadcast('voice:progress', 'Voz pronta.')
+}
 
 function broadcast(channel: string, value: unknown) {
   for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed()) wc.send(channel, value)
@@ -167,6 +279,13 @@ function command(bin: string, args: string[], env: NodeJS.ProcessEnv = process.e
 /** Instala o Phonon, se faltar, e baixa o modelo e a voz de `language` (padrão: a voz das conversas, em português) */
 export async function installVoice(token?: string, language: NarrationLanguage = 'pt'): Promise<VoiceStatus> {
   const spec = SPECS[language]
+  if (spec.engine === 'omnivoice') {
+    if (!omniBinary()) throw new Error(`A voz em ${NARRATION_LANGUAGE_NAMES[language]} é do macOS neste computador: adicione-a nos Ajustes do Sistema.`)
+    if (installing) throw new Error('A instalação de voz já está em andamento.')
+    installing = true
+    try { await installOmni(token) } finally { installing = false }
+    return voiceStatus()
+  }
   if (spec.engine !== 'phonon') throw new Error(`A voz em ${NARRATION_LANGUAGE_NAMES[language]} é do macOS: adicione-a nos Ajustes do Sistema.`)
   if (!(await voiceStatus()).supported) throw new Error('Voz local indisponível neste sistema.')
   if (installing) throw new Error('A instalação de voz já está em andamento.')
@@ -251,8 +370,14 @@ async function drain() {
     let failure: Error | undefined
     try {
       const wav = job.narration?.file ?? path.join(dir, 'speech.wav')
-      const spec = SPECS[job.narration?.language ?? 'pt']
-      if (spec.engine === 'system') {
+      const requested = SPECS[job.narration?.language ?? 'pt']
+      // OmniVoice pronto: fala com a voz clonada; senão, a voz do macOS do idioma
+      const spec = requested.engine === 'omnivoice' ? (omniReady() ? requested : requested.fallback) : requested
+      if (spec.engine === 'omnivoice') {
+        if (canceled) continue
+        broadcast('voice:phase', { uid: job.uid, phase: 'generating' })
+        await omniSpeak(job.text, spec.lang, wav)
+      } else if (spec.engine === 'system') {
         const voice = await systemVoice(spec)
         if (!voice) throw new Error('A voz deste idioma não está instalada no macOS.')
         if (canceled) continue
@@ -338,8 +463,14 @@ async function systemVoice(spec: SystemSpec): Promise<string | null> {
 export async function narrationVoice(language: NarrationLanguage): Promise<NarrationVoice> {
   const spec = SPECS[language]
   const name = NARRATION_LANGUAGE_NAMES[language]
-  if (spec.engine === 'system') {
-    const voice = await systemVoice(spec)
+  if (spec.engine === 'omnivoice' && omniBinary()) {
+    const ready = omniReady()
+    // o download inclui, se faltar, a voz em português (a referência); o token vale para ela
+    const needsToken = !ready && !localModel(PT.repo) && !(await serverTokenAvailable())
+    return { language, name, voice: `${PT.voice} (clonada)`, ready, missing: ready ? null : 'download', needsToken, modelUrl: OMNIVOICE_URL, sizeMb: OMNIVOICE_SIZE_MB, license: 'OmniVoice (k2-fsa); confira a licença na página do modelo' }
+  }
+  if (spec.engine === 'omnivoice' || spec.engine === 'system') {
+    const voice = await systemVoice(spec.engine === 'omnivoice' ? spec.fallback : spec)
     return { language, name, voice, ready: !!voice, missing: voice ? null : 'system', needsToken: false, modelUrl: null, sizeMb: null, license: null }
   }
   const ready = !!(await voiceBinary()) && !!localModel(spec.repo) && !!localVoice(spec.voice)

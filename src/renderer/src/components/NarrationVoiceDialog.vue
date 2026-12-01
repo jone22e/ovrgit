@@ -45,13 +45,14 @@ onUnmounted(() => off?.())
     <p>Um agente pediu para narrar uma gravação de tela em {{ name }}, e a voz desse idioma ainda não está neste computador.</p>
     <p v-if="voice?.ready" class="ready" role="status">✓ Voz em {{ name }} pronta{{ voice.voice ? ` (${voice.voice})` : '' }}. Peça ao agente para continuar.</p>
     <template v-else-if="voice?.missing === 'download'">
-      <p>O Ovseer pode baixar o modelo de voz agora (cerca de {{ voice.sizeMb }} MB, do Hugging Face) e instalar o sintetizador Phonon, se ele ainda não estiver aqui. Depois disso a fala é gerada neste computador, sem enviar o texto para um serviço de voz.</p>
+      <p v-if="language === 'zh'">O Ovseer pode baixar o modelo de voz agora (cerca de {{ voice.sizeMb }} MB, do Hugging Face; ocupa uns 1,9 GB em disco e leva alguns minutos). A narração em {{ name }} usa a mesma voz do português, clonada; se a voz em português ainda não estiver aqui, ela é baixada junto. Depois disso a fala é gerada neste computador, sem enviar o texto para um serviço de voz.</p>
+      <p v-else>O Ovseer pode baixar o modelo de voz agora (cerca de {{ voice.sizeMb }} MB, do Hugging Face) e instalar o sintetizador Phonon, se ele ainda não estiver aqui. Depois disso a fala é gerada neste computador, sem enviar o texto para um serviço de voz.</p>
       <template v-if="voice.needsToken">
         <label for="narration-token">Token do Hugging Face</label>
         <input id="narration-token" v-model="token" type="password" autocomplete="off" placeholder="HF_TOKEN" :disabled="busy" />
-        <small class="faint">Este modelo só baixa para quem aceitou os termos na <a href="#" @click.prevent="voice.modelUrl && api.openExternal(voice.modelUrl)">página do modelo</a>. Se HF_TOKEN já estiver no ambiente, deixe vazio. O token digitado é usado só no download e não é salvo pelo Ovseer.</small>
+        <small class="faint">{{ language === 'zh' ? 'A voz em português, que serve de referência,' : 'Este modelo' }} só baixa para quem aceitou os termos na <a href="#" @click.prevent="api.openExternal(language === 'zh' ? 'https://huggingface.co/gradium/phonon-40m-pt' : voice.modelUrl ?? '')">página do modelo</a>. Se HF_TOKEN já estiver no ambiente, deixe vazio. O token digitado é usado só no download e não é salvo pelo Ovseer.</small>
       </template>
-      <small class="faint">Licença do modelo: {{ voice.license }}. Voz {{ voice.voice }}, do catálogo Apache 2.0.</small>
+      <small class="faint">{{ language === 'zh' ? `Modelo: ${voice.license}.` : `Licença do modelo: ${voice.license}. Voz ${voice.voice}, do catálogo Apache 2.0.` }}</small>
     </template>
     <template v-else-if="voice?.missing === 'system'">
       <p>A narração em {{ name }} usa uma voz do próprio macOS, que o Ovseer não consegue baixar. Para adicioná-la:</p>

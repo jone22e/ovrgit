@@ -11,10 +11,11 @@
     "preview": "electron-vite preview",
     "typecheck": "vue-tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
-    "dist:mac": "npm run build:native -- --universal && electron-vite build && electron-builder --mac -c.mac.identity=null -c.mac.notarize=false",
+    "dist:mac": "npm run build:native -- --universal && npm run build:voice && electron-vite build && electron-builder --mac -c.mac.identity=null -c.mac.notarize=false",
     "dist:win": "electron-vite build && electron-builder --win",
-    "release:mac": "npm run build:native -- --universal && electron-vite build && electron-builder --mac --publish always",
-    "release:win": "electron-vite build && electron-builder --win --publish always"
+    "release:mac": "npm run build:native -- --universal && npm run build:voice && electron-vite build && electron-builder --mac --publish always",
+    "release:win": "electron-vite build && electron-builder --win --publish always",
+    "build:voice": "node scripts/build-voice.mjs"
   },
   "author": "Jone",
   "license": "MIT",
@@ -105,7 +106,8 @@
         "Contents/Resources/native/ovseer-transcribe",
         "Contents/Resources/native/ovseer-computer",
         "Contents/Resources/native/ovseer-record",
-        "Contents/Resources/native/ovseer-simulator"
+        "Contents/Resources/native/ovseer-simulator",
+        "Contents/Resources/native/ovseer-voice"
       ],
       "extendInfo": {
         "NSMicrophoneUsageDescription": "O Ovseer usa o microfone para gravar a explicação em áudio das tarefas, para ditar mensagens aos agentes e para a narração das gravações de tela.",

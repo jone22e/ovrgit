@@ -185,6 +185,7 @@ describe('idioma da narração', () => {
     expect(systemVoiceFor(listing, 'zh_TW', 'Tingting')).toBe('Meijia')
     expect(systemVoiceFor(listing, 'ja_JP', 'Kyoko')).toBeNull()
     expect(systemVoiceFor('', 'zh_CN', 'Tingting')).toBeNull()
+    // a voz do macOS é só o reserva do chinês: sem o ajudante OmniVoice (Intel), é ela que fala
   })
 })
 
