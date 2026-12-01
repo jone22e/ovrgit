@@ -19,7 +19,19 @@ const simulators = {
   launch: vi.fn(async (_id: string, appId: string) => ({ launched: true, appId })),
   openUrl: vi.fn(async () => ({ opened: true }))
 }
+const recordingState = { status: 'recording' as const, elapsedMs: 0, at: 0, label: 'Tela', by: 'agent' as const, exporting: null }
+const recordingSession = { id: 'gravacao-20261201-143200', createdAt: '2026-12-01T17:32:00.000Z', label: 'Tela', durationMs: 60_000, widthPx: 1920, heightPx: 1080, sizeBytes: 1000, microphone: false, systemAudio: false, narration: [], clicks: 3 }
+const recording = {
+  state: vi.fn(() => ({ state: recordingState, lastExport: null })),
+  sources: vi.fn(async () => ({ displays: [{ displayId: 1, name: 'Tela', isMain: true, widthPx: 1920, heightPx: 1080 }], windows: [] })),
+  list: vi.fn(async () => [recordingSession]),
+  start: vi.fn(async () => recordingState), pause: vi.fn(async () => recordingState), resume: vi.fn(async () => recordingState),
+  stop: vi.fn(async () => recordingSession),
+  narrate: vi.fn(async (text: string) => ({ file: 'narracao-001.wav', startMs: 1200, durationMs: 2500, text })),
+  export: vi.fn(async (_id: string | undefined, _options: unknown, path: string | undefined) => ({ path: path ?? '/tmp/video.mp4', sizeBytes: 123 }))
+}
 const backend = {
+  recording,
   skills: {
     list: vi.fn(async () => []), read: vi.fn(async () => ({ id: 'skill' } as any)),
     create: vi.fn(async (input: unknown) => ({ id: 'skill', ...input as object } as any)),
@@ -156,5 +168,45 @@ describe('API local dos simuladores para os agentes', () => {
     expect((await call('/simulators/ios%3AID/install', 'POST', api.token, {})).status).toBe(400)
     expect((await call('/simulators/ios%3AID/launch', 'POST', api.token, { appId: 'pkg; echo teste' })).status).toBe(400)
     expect((await call('/simulators/ios%3AID/start')).status).toBe(405)
+  })
+})
+
+describe('API local de gravação de tela para os agentes', () => {
+  it('exige o token e mostra o estado com as gravações recentes', async () => {
+    expect((await call('/recording', 'GET', 'errado')).status).toBe(401)
+    const body = await (await call('/recording')).json()
+    expect(body.state.status).toBe('recording')
+    expect(body.recordings).toEqual([recordingSession])
+    expect((await (await call('/recording/sources')).json()).displays[0].displayId).toBe(1)
+  })
+
+  it('inicia na fonte pedida (ou na tela principal) e recusa uma fonte malformada', async () => {
+    expect((await call('/recording/start', 'POST', api.token, { source: { kind: 'window', windowId: 330 } })).status).toBe(200)
+    expect(recording.start).toHaveBeenLastCalledWith({ source: { kind: 'window', windowId: 330 }, microphone: false, systemAudio: false })
+    expect((await call('/recording/start', 'POST', api.token, { systemAudio: true })).status).toBe(200)
+    expect(recording.start).toHaveBeenLastCalledWith({ source: undefined, microphone: false, systemAudio: true })
+    const calls = recording.start.mock.calls.length
+    expect((await call('/recording/start', 'POST', api.token, { source: { kind: 'window' } })).status).toBe(400)
+    expect(recording.start.mock.calls.length).toBe(calls)
+  })
+
+  it('narra, pausa, retoma, para e exporta', async () => {
+    expect((await call('/recording/narrate', 'POST', api.token, { text: '  ' })).status).toBe(400)
+    expect(await (await call('/recording/narrate', 'POST', api.token, { text: 'Clique em Novo pedido.' })).json()).toMatchObject({ startMs: 1200, durationMs: 2500 })
+    expect((await call('/recording/pause', 'POST')).status).toBe(200)
+    expect((await call('/recording/resume', 'POST')).status).toBe(200)
+    expect((await (await call('/recording/stop', 'POST')).json()).id).toBe(recordingSession.id)
+    const exported = await call('/recording/export', 'POST', api.token, { path: '/tmp/demo.mp4', speed: 1.5, compression: 3, zoom: false })
+    expect(await exported.json()).toEqual({ path: '/tmp/demo.mp4', sizeBytes: 123 })
+    expect(recording.export).toHaveBeenLastCalledWith(undefined, expect.objectContaining({ speed: 1.5, compression: 3, zoom: false }), '/tmp/demo.mp4')
+  })
+
+  it('devolve o motivo quando a operação não cabe no estado atual', async () => {
+    recording.narrate.mockRejectedValueOnce(new Error('Não há gravação de tela em andamento: inicie a gravação antes de narrar.'))
+    const response = await call('/recording/narrate', 'POST', api.token, { text: 'Olá' })
+    expect(response.status).toBe(409)
+    expect((await response.json()).error).toContain('inicie a gravação')
+    expect((await call('/recording/stop', 'GET')).status).toBe(405)
+    expect((await call('/recording/apagar', 'POST')).status).toBe(404)
   })
 })

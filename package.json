@@ -104,10 +104,11 @@
       "binaries": [
         "Contents/Resources/native/ovseer-transcribe",
         "Contents/Resources/native/ovseer-computer",
+        "Contents/Resources/native/ovseer-record",
         "Contents/Resources/native/ovseer-simulator"
       ],
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "O Ovseer usa o microfone para gravar a explicação em áudio das tarefas e para ditar mensagens aos agentes.",
+        "NSMicrophoneUsageDescription": "O Ovseer usa o microfone para gravar a explicação em áudio das tarefas, para ditar mensagens aos agentes e para a narração das gravações de tela.",
         "NSSpeechRecognitionUsageDescription": "O Ovseer transcreve, neste Mac, o áudio que você dita para os agentes."
       },
       "hardenedRuntime": true,

@@ -1,4 +1,5 @@
 import type { SimulatorDebugProgress, SimulatorFrame } from '../shared/simulator'
+import type { RecordingFinished, RecordingState } from '../shared/recording'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type {
   AgentAction, AgentChatEvent, AgentSession, AgentSnapshot, AgentStatus, AuthEvent, AwsInstallProgress, AwsStatus, OvseerApi, QueueTask, ServiceState, Settings, TerminalSpec, UpdateState
@@ -28,6 +29,35 @@ const api: OvseerApi = {
     const h = (_e: unknown, error: { deviceId: string; message: string }) => cb(error)
     ipcRenderer.on('simulator:error', h)
     return () => ipcRenderer.off('simulator:error', h)
+  },
+  recordingAvailable: () => ipcRenderer.invoke('recording:available'),
+  recordingState: () => ipcRenderer.invoke('recording:state'),
+  recordingSources: () => ipcRenderer.invoke('recording:sources'),
+  recordingList: () => ipcRenderer.invoke('recording:list'),
+  recordingStart: (options) => ipcRenderer.invoke('recording:start', options),
+  recordingPause: () => ipcRenderer.invoke('recording:pause'),
+  recordingResume: () => ipcRenderer.invoke('recording:resume'),
+  recordingStop: () => ipcRenderer.invoke('recording:stop'),
+  recordingExport: (id, options) => ipcRenderer.invoke('recording:export', id, options),
+  recordingCancelExport: () => ipcRenderer.invoke('recording:cancelExport'),
+  recordingDelete: (id) => ipcRenderer.invoke('recording:delete', id),
+  recordingReveal: (id) => ipcRenderer.invoke('recording:reveal', id),
+  recordingRevealFile: (file) => ipcRenderer.invoke('recording:revealFile', file),
+  recordingOpenPermissionSettings: () => ipcRenderer.invoke('recording:openPermissionSettings'),
+  onRecordingChanged: (cb) => {
+    const h = (_e: unknown, state: RecordingState) => cb(state)
+    ipcRenderer.on('recording:changed', h)
+    return () => ipcRenderer.off('recording:changed', h)
+  },
+  onRecordingFinished: (cb) => {
+    const h = (_e: unknown, event: RecordingFinished) => cb(event)
+    ipcRenderer.on('recording:finished', h)
+    return () => ipcRenderer.off('recording:finished', h)
+  },
+  onRecordingError: (cb) => {
+    const h = (_e: unknown, message: string) => cb(message)
+    ipcRenderer.on('recording:error', h)
+    return () => ipcRenderer.off('recording:error', h)
   },
   voiceStatus: () => ipcRenderer.invoke('voice:status'),
   voiceInstall: (token) => ipcRenderer.invoke('voice:install', token),

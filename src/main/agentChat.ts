@@ -108,9 +108,11 @@ interface AgentWin {
 
 const wins = new Map<string, AgentWin>()
 const subagents = new SubagentHistory(() => path.join(app.getPath('userData'), 'subagent-history'))
-let setup: { icon: string; background: () => string; main: () => BrowserWindow | null; simulatorNote?: () => string } | null = null
+let setup: { icon: string; background: () => string; main: () => BrowserWindow | null; simulatorNote?: () => string; recordingNote?: () => string } | null = null
+/** O que o agente pode operar neste computador pela API local: simuladores e gravação de tela */
+const deviceNotes = (): string => [setup?.simulatorNote?.(), setup?.recordingNote?.()].filter(Boolean).join('\n\n')
 
-export function setupAgentWindows(s: { icon: string; background: () => string; main: () => BrowserWindow | null; simulatorNote?: () => string }) {
+export function setupAgentWindows(s: { icon: string; background: () => string; main: () => BrowserWindow | null; simulatorNote?: () => string; recordingNote?: () => string }) {
   setup = s
 }
 
@@ -2007,7 +2009,7 @@ export async function sendToAgent(uid: string, text: string, opts: AgentSendOpti
       clearTimeout(w.bgIdleTimer)
       w.info.handoff = null
       w.handoffToken = undefined
-      const simulators = setup?.simulatorNote?.() ?? ''
+      const simulators = deviceNotes()
       const changed = simulators !== w.lastSimulators
       w.lastSimulators = simulators
       const { prompt, inlineImages } = composeMessage('claude', [skillsNote('claude'), changed ? simulators : '', text].filter(Boolean).join('\n\n'), attachments)
@@ -2082,7 +2084,7 @@ export async function sendToAgent(uid: string, text: string, opts: AgentSendOpti
     const images = inlineImages.filter((i) => i.size <= 10_000_000).flatMap((i) => {
       try { return [readFileSync(i.path).toString('base64')] } catch { return [] }
     })
-    const instructions = [QUESTION_FORMAT, planFormat(w.info.mode), artifactsRule(artifactsDir(w.info.cwd)), workspaceNote(w.info), servicesNote(), schedulesNote(agentApiInfo(), w.info), setup?.simulatorNote?.(), claudeComputerAccessNote(false, true)].filter(Boolean).join('\n\n')
+    const instructions = [QUESTION_FORMAT, planFormat(w.info.mode), artifactsRule(artifactsDir(w.info.cwd)), workspaceNote(w.info), servicesNote(), schedulesNote(agentApiInfo(), w.info), deviceNotes(), claudeComputerAccessNote(false, true)].filter(Boolean).join('\n\n')
     let answer = ''
     const finish = (ev: Extract<AgentChatEvent, { type: 'done' }>) => {
       if (w.ollamaAbort !== controller) return
@@ -2146,7 +2148,7 @@ export async function sendToAgent(uid: string, text: string, opts: AgentSendOpti
   const servicesChanged = services !== (w.lastServices ?? '')
   w.lastServices = services
   const servicesBlock = services && provider !== 'claude' && (servicesChanged || !w.info.sessionId) ? `${services}\n\n` : ''
-  const simulators = setup?.simulatorNote?.() ?? ''
+  const simulators = deviceNotes()
   const simulatorsChanged = simulators !== (w.lastSimulators ?? '')
   w.lastSimulators = simulators
   const simulatorBlock = simulators && provider !== 'claude' && (simulatorsChanged || !w.info.sessionId) ? `${simulators}\n\n` : ''

@@ -6,6 +6,7 @@ import type { LibrarySkill, SharedSkill } from '../shared/skills'
 import { ScheduleError, type Scheduler } from './schedules'
 import { scheduleInstructions } from './scheduleInstructions'
 import { validSimulatorAction, type SimulatorAction, type SimulatorCatalog, type SimulatorDevice } from '../shared/simulator'
+import { validRecordingSource, type RecordingNarration, type RecordingSession, type RecordingSources, type RecordingStartOptions, type RecordingState } from '../shared/recording'
 
 /**
  * API local para os agentes mexerem nos serviços do Ovseer sem passar pela tela: listar, ligar (esperando a porta
@@ -41,6 +42,19 @@ export interface AgentApiBackend {
     install(id: string, path: string): Promise<{ installed: boolean; appId?: string }>
     launch(id: string, appId: string): Promise<{ launched: boolean; appId: string }>
     openUrl(id: string, url: string): Promise<{ opened: boolean }>
+  }
+  /** Gravação de tela conduzida pelo agente: iniciar, narrar, parar e exportar */
+  recording?: {
+    state(): { state: RecordingState; lastExport: { id: string; path?: string; sizeBytes?: number; error?: string } | null }
+    sources(): Promise<RecordingSources>
+    list(): Promise<RecordingSession[]>
+    start(options: RecordingStartOptions): Promise<RecordingState>
+    pause(): Promise<RecordingState>
+    resume(): Promise<RecordingState>
+    stop(): Promise<RecordingSession>
+    narrate(text: string): Promise<RecordingNarration>
+    /** Sem `id`, a gravação mais recente; sem `path`, a pasta de gravações */
+    export(id: string | undefined, options: unknown, path: string | undefined): Promise<{ path: string; sizeBytes: number }>
   }
 }
 
@@ -200,6 +214,43 @@ export function startAgentApi(backend: AgentApiBackend): Promise<AgentApiInfo> {
         }
         if (typeof data.url !== 'string' || !data.url.trim() || data.url.length > 4096) return json(res, 400, { error: 'Informe uma URL válida.' })
         return json(res, 200, await sim.openUrl(id, data.url))
+      }
+      if (parts[0] === 'recording') {
+        const rec = backend.recording
+        if (!rec) return json(res, 503, { error: 'Gravação de tela indisponível neste computador (só no macOS).' })
+        const action = parts[1] ?? ''
+        if (parts.length > 2) return json(res, 404, { error: 'Use /recording, /recording/sources ou /recording/{start,narrate,pause,resume,stop,export}.' })
+        // a operação pode não caber no estado atual (sem gravação, sem permissão, voz não instalada): o motivo volta no erro
+        const run = async (work: () => Promise<unknown>) => {
+          try { return json(res, 200, await work()) } catch (e) { return json(res, 409, { error: String((e as Error)?.message ?? e) }) }
+        }
+        if (!action || action === 'sources') {
+          if (req.method !== 'GET') return json(res, 405, { error: 'Use GET.' })
+          return action ? run(() => rec.sources()) : run(async () => ({ ...rec.state(), recordings: (await rec.list()).slice(0, 5) }))
+        }
+        if (!['start', 'narrate', 'pause', 'resume', 'stop', 'export'].includes(action)) return json(res, 404, { error: 'Operação de gravação desconhecida.' })
+        if (req.method !== 'POST') return json(res, 405, { error: 'Use POST para esta operação.' })
+        if (action === 'pause') return run(() => rec.pause())
+        if (action === 'resume') return run(() => rec.resume())
+        if (action === 'stop') return run(() => rec.stop())
+        let data: Record<string, unknown>
+        try {
+          const parsed: unknown = JSON.parse((await readBody(req)) || '{}')
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error()
+          data = parsed as Record<string, unknown>
+        } catch { return json(res, 400, { error: 'Envie um objeto JSON válido.' }) }
+        if (action === 'start') {
+          if (data.source !== undefined && !validRecordingSource(data.source)) return json(res, 400, { error: 'source inválido. Use {"kind":"display","displayId":N} ou {"kind":"window","windowId":N}, com ids de GET /recording/sources.' })
+          return run(() => rec.start({ source: data.source as RecordingStartOptions['source'], microphone: data.microphone === true, systemAudio: data.systemAudio === true }))
+        }
+        if (action === 'narrate') {
+          if (typeof data.text !== 'string' || !data.text.trim()) return json(res, 400, { error: 'Informe text com a fala.' })
+          const text = data.text
+          return run(() => rec.narrate(text))
+        }
+        if (data.id !== undefined && typeof data.id !== 'string') return json(res, 400, { error: 'id inválido.' })
+        if (data.path !== undefined && typeof data.path !== 'string') return json(res, 400, { error: 'path inválido.' })
+        return run(() => rec.export(data.id as string | undefined, data, data.path as string | undefined))
       }
       if (parts[0] !== 'services') return json(res, 404, { error: 'Rota desconhecida. Rotas: GET /services, POST /services (cadastrar), GET /services/{nome}, POST /services/{nome}/start?wait=30, POST /services/{nome}/stop, GET /services/{nome}/log?lines=40' })
       const list = backend.services()

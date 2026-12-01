@@ -60,6 +60,9 @@ import { randomUUID } from 'node:crypto'
 import * as servicesShare from './servicesShare'
 import * as voice from './voice'
 import { setScreenCaptureShortcut, startScreenCapture, stopScreenCapture } from './screenCapture'
+import * as recording from './recording'
+import { recordingAgentNote } from '../shared/recordingAgentNote'
+import { parseExportOptions, recordingElapsedMs, validRecordingSource } from '../shared/recording'
 import type { ServicesFile } from '../shared/servicesShare'
 
 let win: BrowserWindow | null = null
@@ -335,6 +338,36 @@ function registerIpc() {
   ipcMain.handle('voice:test', () => voice.testVoice())
   ipcMain.handle('voice:speak', (_e, uid: string, text: string) => voice.speak(String(uid).slice(0, 100), String(text).slice(0, 800)))
   ipcMain.handle('voice:cancel', (_e, uid: string) => voice.cancelVoice(String(uid).slice(0, 100)))
+  // ---------- gravação de tela ----------
+  ipcMain.handle('recording:available', () => recording.recordingAvailable())
+  ipcMain.handle('recording:state', () => recording.recordingState())
+  ipcMain.handle('recording:sources', () => recording.recordingSources())
+  ipcMain.handle('recording:list', () => recording.listRecordings())
+  ipcMain.handle('recording:start', (_e, options: unknown) => {
+    const o = (options && typeof options === 'object' ? options : {}) as Record<string, unknown>
+    return recording.startRecording({
+      source: validRecordingSource(o.source) ? o.source : undefined,
+      microphone: o.microphone === true, systemAudio: o.systemAudio === true
+    }, 'user')
+  })
+  ipcMain.handle('recording:pause', () => recording.pauseRecording())
+  ipcMain.handle('recording:resume', () => recording.resumeRecording())
+  ipcMain.handle('recording:stop', () => recording.stopRecording('user'))
+  // pergunta onde salvar e exporta; null quando o usuário desiste na escolha do arquivo
+  ipcMain.handle('recording:export', async (_e, id: string, options: unknown) => {
+    const session = (await recording.listRecordings(200)).find((s) => s.id === String(id))
+    if (!session) throw new Error('Gravação não encontrada.')
+    const parsed = parseExportOptions(options)
+    const choice = { title: 'Exportar gravação', defaultPath: recording.suggestedExportPath(session, parsed), filters: [{ name: 'Vídeo MP4', extensions: ['mp4'] }] }
+    const res = await (win && !win.isDestroyed() ? dialog.showSaveDialog(win, choice) : dialog.showSaveDialog(choice))
+    if (res.canceled || !res.filePath) return null
+    return recording.exportRecording(session.id, parsed, res.filePath.toLowerCase().endsWith('.mp4') ? res.filePath : `${res.filePath}.mp4`)
+  })
+  ipcMain.handle('recording:cancelExport', () => recording.cancelRecordingExport())
+  ipcMain.handle('recording:delete', (_e, id: string) => recording.deleteRecording(String(id)))
+  ipcMain.handle('recording:reveal', (_e, id: string) => recording.revealRecording(String(id)))
+  ipcMain.handle('recording:revealFile', (_e, file: string) => { if (typeof file === 'string' && path.isAbsolute(file)) shell.showItemInFolder(file) })
+  ipcMain.handle('recording:openPermissionSettings', () => shell.openExternal(recording.SCREEN_RECORDING_SETTINGS))
   ipcMain.handle('project:open', async () => {
     const res = await dialog.showOpenDialog(win!, {
       title: 'Abrir projeto Git',
@@ -1038,7 +1071,11 @@ app.whenReady().then(() => {
   agentChat.setupAgentWindows({ icon, background: initialBackground, main: () => win, simulatorNote: () => {
     const info = agentApi.agentApiInfo()
     return info ? simulatorAgentNote(info, connectedSimulators()) : ''
+  }, recordingNote: () => {
+    const info = agentApi.agentApiInfo()
+    return info && recording.recordingAvailable() ? recordingAgentNote(info, voice.MAX_TEXT) : ''
   } })
+  recording.setupRecording({ main: () => win })
   try {
     scheduler = new Scheduler(path.join(app.getPath('userData'), 'schedules.json'), scheduledAgentExecutor(), () => {
       for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed()) wc.send('schedules:changed')
@@ -1054,6 +1091,26 @@ app.whenReady().then(() => {
       scheduleAgent: (uid) => agentChat.agentInfo(uid),
       skills: { list: skills.listSkills, read: skills.readSkill, create: skills.createSkill, update: skills.updateSkill, enable: skills.enableSkill },
       simulators: simulatorAgentBackend,
+      recording: recording.recordingAvailable() ? {
+        state: () => {
+          const state = recording.recordingState()
+          // para o agente, o tempo já calculado (a tela calcula sozinha a partir de `at`)
+          return { state: { ...state, elapsedMs: Math.round(recordingElapsedMs(state, Date.now())) }, lastExport: recording.lastRecordingExport() }
+        },
+        sources: recording.recordingSources,
+        list: () => recording.listRecordings(),
+        start: (options) => recording.startRecording(options, 'agent'),
+        pause: recording.pauseRecording,
+        resume: recording.resumeRecording,
+        stop: () => recording.stopRecording('agent'),
+        narrate: recording.narrateRecording,
+        export: async (id, options, output) => {
+          const session = id ? (await recording.listRecordings(200)).find((s) => s.id === id) : (await recording.listRecordings(1))[0]
+          if (!session) throw new Error(id ? 'Gravação não encontrada.' : 'Ainda não há nenhuma gravação.')
+          const parsed = parseExportOptions(options)
+          return recording.exportRecording(session.id, parsed, output ?? recording.suggestedExportPath(session, parsed, recording.recordingsFolder()))
+        }
+      } : undefined,
       services: () => getSettings().services,
       states: services.serviceStates,
       start: services.startService,
@@ -1099,6 +1156,7 @@ function prepareQuit() {
   scheduler?.stop()
   agentChat.shutdownAgents()
   stopScreenCapture()
+  recording.shutdownRecording()
   shutdownSimulators()
   killAllTerminals()
   services.stopAllServices()

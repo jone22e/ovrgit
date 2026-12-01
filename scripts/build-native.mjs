@@ -1,5 +1,6 @@
-// Compila o ajudante nativo de transcrição (macOS) e copia o binário para dist-native/darwin/, onde o processo
-// principal o procura em desenvolvimento (no app empacotado ele vai em Resources/native).
+// Compila os ajudantes nativos (macOS: transcrição, uso do computador, gravação de tela e simulador) e copia os
+// binários para dist-native/darwin/, onde o processo principal os procura em desenvolvimento (no app empacotado
+// eles vão em Resources/native).
 //   node scripts/build-native.mjs              só a arquitetura desta máquina (rápido, para o dia a dia)
 //   node scripts/build-native.mjs --universal  arm64 + x64 num binário só (para os instaladores)
 import { spawnSync } from 'node:child_process'
@@ -23,7 +24,7 @@ if (process.platform !== 'darwin') {
 
 const out = join(root, 'dist-native', 'darwin')
 mkdirSync(out, { recursive: true })
-for (const [folder, name] of [['Transcribe', 'ovseer-transcribe'], ['ComputerUse', 'ovseer-computer']]) {
+for (const [folder, name] of [['Transcribe', 'ovseer-transcribe'], ['ComputerUse', 'ovseer-computer'], ['Recorder', 'ovseer-record']]) {
   const pkg = join(root, 'native', 'macos', folder)
   const staged = join(out, `${name}.new`)
   if (process.argv.includes('--universal')) {

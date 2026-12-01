@@ -10,7 +10,10 @@ import type { VoiceStatus } from '../shared/types'
 const MODEL = 'hf://gradium/phonon-40m-pt'
 const VOICE = 'Isadora'
 const PHRASE = 'Olá! A voz local está pronta para conversar.'
-const MAX_TEXT = 800
+/** Limite de uma fala: acima disso o texto é dividido por quem chama */
+export const MAX_TEXT = 800
+/** Dono das falas de narração de uma gravação de tela na fila de voz */
+const NARRATION_UID = '__narration__'
 const MAC_RELEASE = {
   arm64: { file: 'ptts-0.4.0-aarch64-apple-darwin.tar.gz', sha256: '7b26c8b9d98f5b5894de09af2aad35e64827e8475c07b003557cafc1ebba6a40' },
   x64: { file: 'ptts-0.4.0-x86_64-apple-darwin.tar.gz', sha256: '17e67ef6e708b885f9a15172ab76be22cb02cdb8bf6afc9d00efcc06ced670b7' }
@@ -19,7 +22,14 @@ const LINUX_RELEASE = {
   arm64: { file: 'ptts-0.4.0-aarch64-unknown-linux-gnu.tar.gz', sha256: 'd1ae0e30bcab25bf5efc0c308ec01946b43f797b1bd0b0462037fb1789a61ffc' },
   x64: { file: 'ptts-0.4.0-x86_64-unknown-linux-gnu.tar.gz', sha256: '4ad1912856e6d91975fbd51b2f3a4dc774badc00eebe85c51a3908d8b1f5cb0a' }
 } as const
-type Job = { uid: string; text: string }
+interface Narration {
+  /** Onde o WAV fica guardado (uma fala de conversa é apagada depois de tocar) */
+  file: string
+  /** Roda no instante em que a fala começa a tocar */
+  onPlay: () => Promise<void>
+  done: (error?: Error) => void
+}
+type Job = { uid: string; text: string; narration?: Narration }
 const jobs: Job[] = []
 let active: Job | null = null
 let child: ChildProcess | null = null
@@ -189,25 +199,29 @@ async function drain() {
     canceled = false
     const job = active
     const dir = mkdtempSync(path.join(os.tmpdir(), 'ovseer-voice-'))
+    let failure: Error | undefined
     try {
       const bin = await voiceBinary()
       const model = localModel()
       const voice = localVoice()
       if (!bin || !model || !voice) throw new Error('Instale a voz local antes de ativar a conversa.')
       if (canceled) continue
-      const wav = path.join(dir, 'speech.wav')
+      const wav = job.narration?.file ?? path.join(dir, 'speech.wav')
       broadcast('voice:phase', { uid: job.uid, phase: 'generating' })
       await runCancelable(bin, ['--model', model, '--voice', voice, '--lang', 'pt', '--quant', 'q8', '--device', 'cpu', '--output', wav, job.text],
         { ...process.env, HF_HUB_OFFLINE: '1', HF_TOKEN: '' })
       if (!canceled && existsSync(wav)) {
+        await job.narration?.onPlay()
         broadcast('voice:phase', { uid: job.uid, phase: 'playing' })
         await play(wav)
       }
     } catch (e) {
-      if (!canceled) broadcast('voice:error', { uid: job.uid, message: (e as Error).message })
+      failure = e as Error
+      if (!canceled && !job.narration) broadcast('voice:error', { uid: job.uid, message: failure.message })
     } finally {
       rmSync(dir, { recursive: true, force: true })
       active = null
+      job.narration?.done(canceled ? new Error('A narração foi interrompida.') : failure)
       broadcast('voice:phase', { uid: job.uid, phase: 'idle' })
       broadcast('voice:queue', { uid: job.uid, pending: jobs.filter((x) => x.uid === job.uid).length })
     }
@@ -224,8 +238,29 @@ export function speak(uid: string, text: string) {
   void drain()
 }
 
+/**
+ * Fala `text` em voz alta, na mesma fila e com a mesma voz da conversa por voz, e guarda o WAV em `file`. Resolve
+ * quando a fala termina de tocar; `onPlay` roda no instante em que ela começa (é ali que a gravação marca o tempo).
+ */
+export function narrate(text: string, file: string, onPlay: () => Promise<void>): Promise<void> {
+  if (process.platform !== 'darwin' && process.platform !== 'linux') return Promise.reject(new Error('Voz local desativada neste sistema.'))
+  const trimmed = text.trim()
+  if (!trimmed) return Promise.reject(new Error('Informe o texto da narração.'))
+  if (trimmed.length > MAX_TEXT) return Promise.reject(new Error(`Cada fala pode ter até ${MAX_TEXT} caracteres; divida o texto em falas menores.`))
+  if (jobs.length >= 100) return Promise.reject(new Error('A fila de voz está cheia.'))
+  return new Promise((resolve, reject) => {
+    jobs.push({ uid: NARRATION_UID, text: trimmed, narration: { file, onPlay, done: (e) => (e ? reject(e) : resolve()) } })
+    void drain()
+  })
+}
+
+export const cancelNarration = () => cancelVoice(NARRATION_UID)
+
 export function cancelVoice(uid: string) {
-  for (let i = jobs.length - 1; i >= 0; i--) if (jobs[i].uid === uid) jobs.splice(i, 1)
+  for (let i = jobs.length - 1; i >= 0; i--) {
+    if (jobs[i].uid !== uid) continue
+    jobs.splice(i, 1)[0].narration?.done(new Error('A narração foi interrompida.'))
+  }
   if (active?.uid === uid) {
     canceled = true
     child?.kill()

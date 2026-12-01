@@ -9,6 +9,7 @@ import BranchSwitcher from './BranchSwitcher.vue'
 import DeployMenu from './DeployMenu.vue'
 import DeployActivity from './DeployActivity.vue'
 import ProjectSwitcher from './ProjectSwitcher.vue'
+import RecordMenu from './RecordMenu.vue'
 import ServicesMenu from './ServicesMenu.vue'
 import UsageChip from './UsageChip.vue'
 import UserMenu from './UserMenu.vue'
@@ -52,6 +53,7 @@ const otherDeploys = computed(() => state.deployOverview.filter(({ root, snapsho
     </div>
     <UsageChip />
     <ServicesMenu />
+    <RecordMenu />
     <button type="button" class="ghost icon" :class="{ on: simulatorOpen }" :aria-pressed="simulatorOpen" title="Simuladores iOS e Android" @click="simulatorOpen = !simulatorOpen"><Icon name="smartphone" /></button>
 
     <template v-if="state.repo">

@@ -1,5 +1,6 @@
 import type { SimulatorCatalog, SimulatorDebugProject, SimulatorDebugProgress, SimulatorEnvironmentReport, SimulatorFrame, SimulatorInput, SimulatorPlatform } from './simulator'
 import type { ChecklistItem } from './checklist'
+import type { RecordingExportOptions, RecordingFinished, RecordingSession, RecordingSources, RecordingStartOptions, RecordingState } from './recording'
 import type { ArchState, DesignAction, DesignWindowState } from './architect'
 export type ChangeKind = 'added' | 'modified' | 'deleted' | 'renamed' | 'untracked' | 'conflict' | 'typechange'
 
@@ -1107,6 +1108,25 @@ export interface OvseerApi {
   simulatorInput(input: SimulatorInput): Promise<void>
   onSimulatorFrame(cb: (frame: SimulatorFrame) => void): () => void
   onSimulatorError(cb: (error: { deviceId: string; message: string }) => void): () => void
+  /** Gravação de tela (só no macOS) */
+  recordingAvailable(): Promise<boolean>
+  recordingState(): Promise<RecordingState>
+  recordingSources(): Promise<RecordingSources>
+  recordingList(): Promise<RecordingSession[]>
+  recordingStart(options: RecordingStartOptions): Promise<RecordingState>
+  recordingPause(): Promise<RecordingState>
+  recordingResume(): Promise<RecordingState>
+  recordingStop(): Promise<RecordingSession>
+  /** Pergunta onde salvar e exporta; null quando o usuário desiste na escolha do arquivo */
+  recordingExport(id: string, options: RecordingExportOptions): Promise<{ path: string; sizeBytes: number } | null>
+  recordingCancelExport(): Promise<void>
+  recordingDelete(id: string): Promise<void>
+  recordingReveal(id: string): Promise<void>
+  recordingRevealFile(file: string): Promise<void>
+  recordingOpenPermissionSettings(): Promise<void>
+  onRecordingChanged(cb: (state: RecordingState) => void): () => void
+  onRecordingFinished(cb: (event: RecordingFinished) => void): () => void
+  onRecordingError(cb: (message: string) => void): () => void
   voiceStatus(): Promise<VoiceStatus>
   voiceInstall(token?: string): Promise<VoiceStatus>
   voiceTest(): Promise<void>
