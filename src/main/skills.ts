@@ -28,14 +28,17 @@ export function enableSkill(id: string, enabled: boolean): Promise<void> {
   })
 }
 export function skillsNote(provider: string) {
+  if (provider !== 'codex' && provider !== 'claude') return ''
   const info = agentApiInfo()
-  if (!info || !['codex', 'claude'].includes(provider)) return ''
+  const instructions = `<ovseer_skills>\nNesta conversa do Ovseer, use a Biblioteca de Skills do Ovseer por padrão para pedidos de criação ou edição de skills, mesmo quando o usuário disser apenas “crie uma skill”. Use as pastas nativas de skills do Codex ou Claude somente se o usuário pedir explicitamente uma skill local.\n` +
+    `Use a API somente quando o usuário solicitar gerenciar skills. Criar ou editar publica o conteúdo para todos os usuários. Exclua senhas, tokens, dados pessoais e caminhos exclusivos deste computador. Só o autor pode editar. Se a operação na Biblioteca falhar, informe o erro e mantenha o destino solicitado.\n`
+  if (!info) return `${instructions}A API local da Biblioteca de Skills está indisponível agora.\n</ovseer_skills>`
   const base = `http://127.0.0.1:${info.port}/skills`
-  return `<ovseer_skills>\nO Ovseer tem uma biblioteca de skills compartilhada com todos os usuários.\n` +
-    `Use a API somente para gerenciar skills quando o usuário solicitar. Criar ou editar publica o conteúdo para todos; não inclua senhas, tokens, dados pessoais nem caminhos exclusivos deste computador. Só o autor pode editar.\n` +
+  return instructions +
     `Base: ${base}. Cabeçalho: Authorization: Bearer ${info.token}. JSON: Content-Type: application/json.\n` +
     `GET ${base}: catálogo. GET /{id}: conteúdo. POST ${base}: criar. PUT /{id}: editar com version atual.\n` +
     `Corpo: {"name":"nome-com-hifens","description":"Quando usar","instructions":"Instruções em Markdown","providers":["codex","claude"],"files":[{"path":"references/guia.md","content":"Conteúdo"}]}. Não envie SKILL.md em files; o app gera o arquivo. Até 20 arquivos de texto em scripts/, references/ ou assets/, 48 KB no total.\n` +
     `POST /{id}/enable com {"enabled":true|false}: ativar ou desativar só neste computador, quando solicitado.\n` +
+    `Confirme a criação ou edição somente após uma resposta de sucesso da API.\n` +
     `Skills ativadas: leia o SKILL.md indicado quando a tarefa corresponder à descrição.\n${installer().catalogNote(provider) || '(nenhuma)'}\n</ovseer_skills>`
 }

@@ -1,7 +1,9 @@
 import { EventEmitter } from 'node:events'
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { PassThrough } from 'node:stream'
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentSnapshot } from '../src/shared/types'
 import type { OpenAgent } from '../src/main/openAgents'
@@ -33,7 +35,7 @@ class Host extends EventEmitter {
 }
 
 vi.mock('electron', () => ({
-  app: { getPath: () => userData, setBadgeCount: vi.fn() },
+  app: { getPath: () => userData, getAppPath: () => userData, setBadgeCount: vi.fn() },
   BrowserWindow: Host,
   webContents: { getAllWebContents: () => [] },
   Notification: { isSupported: () => false },
@@ -43,7 +45,12 @@ vi.mock('electron', () => ({
     getDisplayMatching: () => ({ workArea: area })
   }
 }))
-vi.mock('../src/main/cli', () => ({ runCli: vi.fn(async () => ({ code: 0, stdout: 'main', stderr: '' })) }))
+vi.mock('../src/main/cli', () => ({
+  runCli: vi.fn(async () => ({ code: 0, stdout: 'main', stderr: '' })),
+  findBinary: vi.fn(async (name: string) => name),
+  needsShell: () => false
+}))
+vi.mock('node:child_process', { spy: true })
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -169,4 +176,29 @@ it('a conversa original retomada pelo agendamento permanece na restauração nor
     hidden: true, resumeId: 'session-origin' })
   agents.shutdownAgents()
   expect(saved()).toEqual([expect.objectContaining({ sessionId: 'session-origin' })])
+})
+
+it('o Codex recebe o destino padrão e a API de skills mesmo nos pedidos seguintes da mesma sessão', async () => {
+  const api = await import('../src/main/agentApi')
+  vi.spyOn(api, 'agentApiInfo').mockReturnValue({ port: 12345, token: 'token-do-teste' })
+  const chrome = await import('../src/main/chromeExtension')
+  vi.spyOn(chrome, 'chromeAgentSession').mockResolvedValue({
+    ready: Promise.resolve({ url: 'http://127.0.0.1:12346/mcp' }), update: vi.fn(), call: vi.fn(), close: vi.fn()
+  })
+  const agents = await import('../src/main/agentChat')
+  const opts = { provider: 'codex' as const, model: '', effort: 'high' as const, mode: 'full' as const, cwd: userData, hidden: true, resumeId: 'session-skills' }
+  const { uid } = await agents.openAgentWindow(opts)
+
+  for (const text of ['Confira o projeto', 'Crie uma skill']) {
+    const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() })
+    let prompt = ''
+    child.stdin.on('data', (chunk: Buffer) => { prompt += chunk.toString('utf8') })
+    vi.mocked(spawn).mockReturnValueOnce(child as unknown as ChildProcessWithoutNullStreams)
+    await agents.sendToAgent(uid, text, opts)
+    expect(prompt).toContain('use a Biblioteca de Skills do Ovseer por padrão')
+    expect(prompt).toContain('POST http://127.0.0.1:12345/skills: criar')
+    expect(prompt).toContain(`</ovseer_skills>\n\n${text}`)
+    child.stdout.write('{"type":"turn.completed"}\n')
+    child.emit('close', 0, null)
+  }
 })

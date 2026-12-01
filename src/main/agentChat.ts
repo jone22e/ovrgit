@@ -2142,7 +2142,7 @@ export async function sendToAgent(uid: string, text: string, opts: AgentSendOpti
   const artifacts = artifactsRule(artifactsDir(w.info.cwd))
   // serviços rodando no computador (menu Serviços): o agente fica sabendo das portas e não sobe duplicados.
   // Claude recebe a cada pedido (no prompt de sistema); Codex e Antigravity, no primeiro e quando a lista muda.
-  const services = [servicesNote(), schedulesNote(agentApiInfo(), w.info), skillsNote(provider)].filter(Boolean).join('\n\n')
+  const services = [servicesNote(), schedulesNote(agentApiInfo(), w.info)].filter(Boolean).join('\n\n')
   const servicesChanged = services !== (w.lastServices ?? '')
   w.lastServices = services
   const servicesBlock = services && provider !== 'claude' && (servicesChanged || !w.info.sessionId) ? `${services}\n\n` : ''
@@ -2156,6 +2156,9 @@ export async function sendToAgent(uid: string, text: string, opts: AgentSendOpti
   const workspaceChanged = workspace !== (w.lastWorkspace ?? '')
   w.lastWorkspace = workspace
   const workspaceBlock = workspace && provider !== 'claude' && (workspaceChanged || !w.info.sessionId) ? `${workspace}\n\n` : ''
+  // A orientação da Biblioteca acompanha cada pedido, inclusive em conversas já em andamento.
+  const skills = skillsNote(provider)
+  const skillsBlock = provider === 'codex' ? `${skills}\n\n` : ''
   // Codex e Antigravity: as instruções do usuário e o formato de perguntas entram no primeiro pedido da sessão
   // (a sessão guarda o histórico)
   const intro =
@@ -2176,13 +2179,13 @@ export async function sendToAgent(uid: string, text: string, opts: AgentSendOpti
   // descoberta do Modo Arquiteto: o mapa do projeto vai pronto no pedido, para o agente não gastar tempo explorando
   // (o mapa vai depois do pedido: é o pedido que dá nome à conversa e ao plano)
   const map = clean.mode === 'architect' ? `\n\n${projectMap(w.info.cwd)}` : ''
-  const { prompt, inlineImages } = composeMessage(provider, intro + modeNote + text + map, attachments)
+  const { prompt, inlineImages } = composeMessage(provider, intro + modeNote + skillsBlock + text + map, attachments)
   // descoberta do Modo Arquiteto: modelo rápido e esforço baixo só nesta chamada (o usuário espera a resposta em
   // segundos); o modelo da janela, e o "último usado", continuam sendo os do campo
   const run = clean.mode === 'architect' ? { ...clean, model: provider === 'claude' ? 'haiku' : clean.model, effort: 'low' as AgentEffort } : clean
   const args =
     provider === 'claude'
-      ? claudeArgs({ ...run, images: inlineImages.length, addDirs: w.info.extraDirs, chromeMcp, computerUseBin, instructions: [instructions, artifacts, workspace, services, simulators, claudeComputerAccessNote(!!computerUseBin, true)].filter(Boolean).join('\n\n') })
+      ? claudeArgs({ ...run, images: inlineImages.length, addDirs: w.info.extraDirs, chromeMcp, computerUseBin, instructions: [instructions, artifacts, workspace, services, simulators, claudeComputerAccessNote(!!computerUseBin, true), skills].filter(Boolean).join('\n\n') })
       : provider === 'codex'
         ? codexArgs({ ...run, images: inlineImages.map((i) => i.path), computerUseBin, chromeMcp })
         : agyArgs({ ...run, prompt })
@@ -2389,7 +2392,7 @@ function composeMessage(provider: CliProvider, text: string, attachments: AgentA
 export function steerAgent(uid: string, text: string, attachments: AgentAttachment[] = [], opensTurn = false): boolean {
   const w = wins.get(uid)
   if (!w?.child || w.turnDone || w.info.provider !== 'claude' || !w.child.stdin.writable) return false
-  const { prompt, inlineImages } = composeMessage('claude', text, attachments)
+  const { prompt, inlineImages } = composeMessage('claude', [skillsNote('claude'), text].join('\n\n'), attachments)
   if (opensTurn) w.claudeCompletion?.steer()
   w.child.stdin.write(claudeInputMessage(prompt, inlineImages))
   return true
