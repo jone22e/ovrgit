@@ -12,6 +12,8 @@ export interface SharedSkill extends SkillInput {
   authorName: string
   version: number
   updatedAt: string
+  /** Contas únicas com instalação registrada; ausente em servidores antigos. */
+  installCount?: number
 }
 export type SkillSummary = Omit<SharedSkill, 'instructions' | 'files'>
 export interface LibrarySkill extends SkillSummary { enabled: boolean; installedVersion?: number }

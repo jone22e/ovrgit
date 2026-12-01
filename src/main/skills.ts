@@ -13,8 +13,14 @@ function exclusive<T>(fn: () => Promise<T>): Promise<T> {
   queue = task.catch(() => {})
   return task
 }
+async function reportInstallations(ids: string[]) {
+  if (!ids.length) return
+  try { await ovseer.recordSkillInstallations(ids) }
+  catch { /* Servidores antigos/rede indisponível: tentar novamente ao abrir a biblioteca. */ }
+}
 export async function listSkills(): Promise<LibrarySkill[]> {
   const installed = installer().installed()
+  await reportInstallations(installed.map((s) => s.id))
   return (await ovseer.sharedSkills()).map((s) => ({ ...s, enabled: installed.some((i) => i.id === s.id), installedVersion: installed.find((i) => i.id === s.id)?.version }))
 }
 export const readSkill = (id: string) => ovseer.sharedSkill(id)
@@ -25,6 +31,7 @@ export function enableSkill(id: string, enabled: boolean): Promise<void> {
     const local = installer()
     const skill: SharedSkill = !enabled ? local.installed().find((s) => s.id === id) ?? await readSkill(id) : await readSkill(id)
     local.set(skill, enabled)
+    if (enabled) await reportInstallations([id])
   })
 }
 export function skillsNote(provider: string) {

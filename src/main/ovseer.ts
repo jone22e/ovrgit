@@ -228,6 +228,7 @@ export async function createTask(input: OvseerNewTask): Promise<{ id: string; co
 export async function sharedSkills(): Promise<SkillSummary[]> {
   return (await api<{ skills: SkillSummary[] }>('GET', '/api/ovrgit/skills')).skills
 }
+export const recordSkillInstallations = (skillIds: string[]): Promise<{ ok: boolean }> => api('POST', '/api/ovrgit/skills/installations', { skillIds })
 export const sharedSkill = (id: string): Promise<SharedSkill> => api('GET', `/api/ovrgit/skills/${encodeURIComponent(id)}`)
 export const createSharedSkill = (input: SkillInput): Promise<SharedSkill> => api('POST', '/api/ovrgit/skills', input)
 export const updateSharedSkill = (id: string, input: SkillInput, version: number): Promise<SharedSkill> => api('PUT', `/api/ovrgit/skills/${encodeURIComponent(id)}`, { ...input, version })

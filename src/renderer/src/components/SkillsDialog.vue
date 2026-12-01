@@ -17,6 +17,8 @@ const providerLabel = { codex: 'Codex', claude: 'Claude' }
 const filtered = computed(() => rows.value.filter((s) => `${s.name} ${s.description} ${s.authorName}`.toLowerCase().includes(search.value.toLowerCase())))
 const installed = computed(() => rows.value.find((s) => s.id === selected.value?.id))
 const own = computed(() => selected.value?.authorId === state.ovseer?.user?.id)
+const installHint = 'Contas únicas com instalação registrada, mesmo após desativar. Instalações antigas entram ao abrir a biblioteca no app atualizado.'
+const installLabel = (count?: number) => count == null ? 'Contagem indisponível' : count === 1 ? '1 usuário instalou' : `${count.toLocaleString('pt-BR')} usuários instalaram`
 const message = (e: unknown) => String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 let request = 0
 async function load() {
@@ -93,6 +95,7 @@ onMounted(() => { if (state.ovseer?.connected) void load() })
                 <small>{{ s.authorName }} · v{{ s.version }}</small>
                 <span class="providers" role="group" aria-label="IAs compatíveis"><span v-for="p in s.providers" :key="p" class="provider" :title="`Compatível com ${providerLabel[p]}`"><AgentLogo :source="p" :size="12" aria-hidden="true" />{{ providerLabel[p] }}</span></span>
               </span>
+              <small class="install-count" :title="installHint">{{ installLabel(s.installCount) }}</small>
             </button>
             <p v-if="!loading && !filtered.length" class="muted">Nenhuma skill encontrada.</p>
           </div>
@@ -120,6 +123,7 @@ onMounted(() => { if (state.ovseer?.connected) void load() })
               <div class="detail-copy"><div class="detail-title"><h4>{{ selected.name }}</h4><button v-if="own" class="ghost small" :disabled="busy" @click="edit"><Icon name="pencil" :size="13" />Editar</button></div><p class="detail-summary">{{ selected.description }}</p></div>
             </div>
             <small class="muted">{{ selected.authorName }} · versão {{ selected.version }}</small>
+            <small class="install-count" :title="installHint">{{ installLabel(installed?.installCount ?? selected.installCount) }}</small>
             <div class="providers" role="group" aria-label="IAs compatíveis"><small class="muted">Funciona com</small><span v-for="p in selected.providers" :key="p" class="provider" :title="`Compatível com ${providerLabel[p]}`"><AgentLogo :source="p" :size="14" aria-hidden="true" />{{ providerLabel[p] }}</span></div>
             <pre class="preview">{{ selected.instructions }}</pre>
             <details v-for="file in selected.files" :key="file.path"><summary>{{ file.path }}</summary><pre class="preview">{{ file.content }}</pre></details>
@@ -158,6 +162,7 @@ aside { border-right: 1px solid var(--border); padding-right: 16px; }
 .skill-summary { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; line-height: 1.45; color: var(--muted); font-weight: 400; }
 .skill-meta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .skill-meta small { font-size: 10.5px; color: var(--muted); font-weight: 400; }
+.install-count { color: var(--muted); font-size: 11px; font-weight: 400; }
 .providers { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; }
 .provider { display: inline-flex; align-items: center; gap: 4px; padding: 3px 5px; border: 1px solid var(--border); border-radius: 5px; color: var(--muted); font-size: 10.5px; font-weight: 400; line-height: 1; white-space: nowrap; }
 .skill.on { border-color: var(--accent); background: var(--accent-soft); }
