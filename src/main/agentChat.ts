@@ -888,6 +888,14 @@ export function agentWindowInfos(): AgentWindowInfo[] {
   return [...wins.values()].filter((w) => !w.win.isDestroyed()).map((w) => w.info)
 }
 
+/** Inclui agentes ocultos e trabalho que já começou no processo principal. */
+export function hasWorkingAgents(): boolean {
+  return [...wins.values()].some((w) => !w.win.isDestroyed() && (
+    w.status === 'live' || w.pendingSend || (w.info.running && !w.turnDone) ||
+    w.bgTasks?.length || w.designChild || w.designAbort
+  ))
+}
+
 const snapshotListeners = new Set<() => void>()
 export const onAgentSnapshot = (fn: () => void) => void snapshotListeners.add(fn)
 

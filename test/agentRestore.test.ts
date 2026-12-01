@@ -178,6 +178,18 @@ it('a conversa original retomada pelo agendamento permanece na restauração nor
   expect(saved()).toEqual([expect.objectContaining({ sessionId: 'session-origin' })])
 })
 
+it('detecta trabalho em uma conversa oculta até ela parar de rodar', async () => {
+  const agents = await import('../src/main/agentChat')
+  const { uid } = await agents.openAgentWindow({ provider: 'codex', model: '', effort: 'high', mode: 'full', cwd: userData, hidden: true })
+  expect(agents.hasWorkingAgents()).toBe(false)
+  agents.reportStatus(uid, 'live')
+  expect(agents.hasWorkingAgents()).toBe(true)
+  agents.reportStatus(uid, 'waiting')
+  expect(agents.hasWorkingAgents()).toBe(false)
+  agents.reportStatus(uid, 'done')
+  expect(agents.hasWorkingAgents()).toBe(false)
+})
+
 it('o Codex recebe o destino padrão e a API de skills mesmo nos pedidos seguintes da mesma sessão', async () => {
   const api = await import('../src/main/agentApi')
   vi.spyOn(api, 'agentApiInfo').mockReturnValue({ port: 12345, token: 'token-do-teste' })

@@ -203,7 +203,6 @@ function createWindow() {
     // ⌘W na principal encerra o app e todas as conversas, inclusive as ocultas e as embutidas.
     if (quitState !== 'no') return
     event.preventDefault()
-    prepareQuit()
     setImmediate(() => app.quit())
   })
   win.on('closed', () => {
@@ -1142,6 +1141,34 @@ app.whenReady().then(() => {
 
 /** Encerramento: 'no' rodando; 'waiting' esperando os terminais e serviços saírem; 'ready' pode sair de vez */
 let quitState: 'no' | 'cleaning' | 'waiting' | 'ready' = 'no'
+let quitConfirmationOpen = false
+
+async function confirmQuit(updating: boolean): Promise<boolean> {
+  const options: Electron.MessageBoxOptions = {
+    type: 'warning',
+    title: 'Agentes trabalhando',
+    message: updating ? 'Tem certeza de que quer reiniciar o Ovseer para atualizar?' : 'Tem certeza de que quer fechar o Ovseer?',
+    detail: 'Se continuar, os agentes em execução serão interrompidos.',
+    buttons: [updating ? 'Reiniciar e atualizar' : 'Fechar o Ovseer', 'Cancelar'],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true
+  }
+  const parent = BrowserWindow.getFocusedWindow() ?? win
+  quitConfirmationOpen = true
+  try {
+    const { response } = await (parent && !parent.isDestroyed()
+      ? dialog.showMessageBox(parent, options)
+      : dialog.showMessageBox(options))
+    return response === 0
+  } catch (e) {
+    console.error('Não foi possível confirmar a saída do Ovseer:', e)
+    return false
+  } finally {
+    quitConfirmationOpen = false
+  }
+}
+
 /** Para tudo o que roda em segundo plano, uma vez só: ao sair, e antes de reiniciar para atualizar */
 function prepareQuit() {
   if (quitState !== 'no') return
@@ -1171,6 +1198,8 @@ function prepareQuit() {
  * janelas nunca esvaziava e o reinício ficava esperando o usuário fechar uma por uma.
  */
 async function installUpdate() {
+  if (quitState !== 'no' || quitConfirmationOpen || updater.updateState().status !== 'ready') return
+  if (agentChat.hasWorkingAgents() && !(await confirmQuit(true))) return
   if (updater.updateState().status !== 'ready') return
   prepareQuit()
   if (livePtys()) {
@@ -1181,6 +1210,19 @@ async function installUpdate() {
   updater.installUpdate()
 }
 app.on('before-quit', (e) => {
+  if (quitConfirmationOpen) {
+    e.preventDefault()
+    return
+  }
+  if (quitState === 'no' && agentChat.hasWorkingAgents()) {
+    e.preventDefault()
+    void confirmQuit(false).then((confirmed) => {
+      if (!confirmed) return
+      prepareQuit()
+      app.quit()
+    })
+    return
+  }
   voice.shutdownVoice()
   prepareQuit()
   if (quitState === 'ready' || !livePtys()) return
