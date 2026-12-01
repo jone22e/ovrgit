@@ -81,6 +81,48 @@ export interface RecordingStartOptions {
   /** Qual microfone (id da lista de fontes); sem isso, o padrão do sistema */
   microphoneId?: string | null
   systemAudio?: boolean
+  /** Idioma em que o agente vai narrar; quando informado, a voz dele precisa estar pronta antes de a gravação começar */
+  language?: NarrationLanguage
+}
+
+// ---------- idioma da narração ----------
+
+export const NARRATION_LANGUAGES = ['pt', 'en', 'es', 'zh'] as const
+export type NarrationLanguage = (typeof NARRATION_LANGUAGES)[number]
+export const NARRATION_LANGUAGE_NAMES: Record<NarrationLanguage, string> = { pt: 'português', en: 'inglês', es: 'espanhol', zh: 'chinês' }
+export const isNarrationLanguage = (value: unknown): value is NarrationLanguage => (NARRATION_LANGUAGES as readonly unknown[]).includes(value)
+
+/** A voz de um idioma neste computador: se já dá para narrar com ela e, se não, o que falta */
+export interface NarrationVoice {
+  language: NarrationLanguage
+  /** Nome do idioma, em português */
+  name: string
+  /** Nome da voz usada (null: voz do macOS ainda não instalada) */
+  voice: string | null
+  ready: boolean
+  /**
+   * O que falta: 'download' é um modelo que o Ovseer baixa, só com o aceite do usuário; 'system' é uma voz do
+   * próprio macOS, que o usuário adiciona nos Ajustes do Sistema.
+   */
+  missing: null | 'download' | 'system'
+  /** O download exige conta do Hugging Face com os termos do modelo aceitos */
+  needsToken: boolean
+  /** Página do modelo a baixar */
+  modelUrl: string | null
+  sizeMb: number | null
+  license: string | null
+}
+
+/**
+ * A voz do macOS para um idioma, na saída de `say -v ?` (linhas "Nome  zh_CN  # frase"): a preferida quando
+ * está instalada, senão a primeira daquele idioma; null quando não há nenhuma.
+ */
+export function systemVoiceFor(listing: string, locale: string, preferred: string): string | null {
+  const names = listing.split('\n').flatMap((line) => {
+    const match = /^(.+?)\s+([a-z]{2}_[A-Z]{2})\s+#/.exec(line)
+    return match && match[2] === locale ? [match[1].trim()] : []
+  })
+  return names.includes(preferred) ? preferred : names[0] ?? null
 }
 
 export function validRecordingSource(value: unknown): value is RecordingSource {

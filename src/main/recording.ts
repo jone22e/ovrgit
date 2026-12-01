@@ -5,8 +5,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import {
-  autoZooms, clockLabel, displayDetail, displayPlacement, exportFileName, exportPlan, IDLE_RECORDING, parseExportOptions, recordingElapsedMs, wavDurationMs, zoomClicks,
-  type InteractionEvent, type RecordingExportOptions, type RecordingNarration, type RecordingSession, type RecordingSource,
+  autoZooms, clockLabel, displayDetail, displayPlacement, exportFileName, NARRATION_LANGUAGE_NAMES, exportPlan, IDLE_RECORDING, parseExportOptions, recordingElapsedMs, wavDurationMs, zoomClicks,
+  type InteractionEvent, type NarrationLanguage, type RecordingExportOptions, type RecordingNarration, type RecordingSession, type RecordingSource,
   type RecordingSources, type RecordingStartOptions, type RecordingState
 } from '../shared/recording'
 import * as voice from './voice'
@@ -193,6 +193,8 @@ interface Active {
   elapsedMs: number
   at: number
   narration: RecordingNarration[]
+  /** Idioma em que o agente narra esta gravação */
+  language: NarrationLanguage
 }
 
 let active: Active | null = null
@@ -383,12 +385,28 @@ function newSessionId(): string {
   return id
 }
 
+/**
+ * Confere se dá para narrar no idioma. Quando falta a voz, nada é baixado por conta própria: o Ovseer mostra o
+ * pedido na tela para o usuário decidir, e quem chamou recebe o motivo.
+ */
+async function ensureNarrationVoice(language: NarrationLanguage) {
+  const status = await voice.narrationVoice(language)
+  if (status.ready) return
+  broadcast('recording:voiceNeeded', language)
+  const name = NARRATION_LANGUAGE_NAMES[language]
+  throw new Error(status.missing === 'system'
+    ? `A voz em ${name} do macOS não está instalada neste computador. O Ovseer mostrou ao usuário como adicioná-la nos Ajustes do Sistema: aguarde ele concluir e tente de novo.`
+    : `A voz em ${name} ainda não está instalada neste computador. O Ovseer abriu na tela o pedido para o usuário baixá-la (cerca de ${status.sizeMb} MB): aguarde ele concluir e tente de novo. Não inicie a gravação antes disso.`)
+}
+
 export async function startRecording(options: RecordingStartOptions, by: 'user' | 'agent'): Promise<RecordingState> {
   if (active || transition) throw new Error('Já existe uma gravação de tela em andamento.')
   transition = 'starting'
   changed()
   let dir: string | null = null
   try {
+    // quem informa o idioma vai narrar: a voz tem de estar pronta antes de a gravação começar
+    if (options.language) await ensureNarrationVoice(options.language)
     const sources = await recordingSources()
     if (options.microphone) await ensureMicrophonePermission()
     let source: RecordingSource
@@ -423,7 +441,7 @@ export async function startRecording(options: RecordingStartOptions, by: 'user' 
       ...(options.microphone ? { microphone: { deviceId: options.microphoneId || null, outputPath: path.join(dir, FILES.microphone) } } : {}),
       ...(options.systemAudio ? { systemAudio: { outputPath: path.join(dir, FILES.systemAudio) } } : {})
     }, TIMEOUT_MS.start)
-    active = { id, dir, label, by, createdAt, paused: false, elapsedMs: 0, at: Date.now(), narration: [] }
+    active = { id, dir, label, by, createdAt, paused: false, elapsedMs: 0, at: Date.now(), narration: [], language: options.language ?? 'pt' }
   } catch (e) {
     if (dir) await fsp.rm(dir, { recursive: true, force: true }).catch(() => undefined)
     throw friendly(e)
@@ -538,7 +556,7 @@ function onHelperGone() {
 // ---------- narração ----------
 
 /**
- * O agente fala `text` durante a gravação, com a voz local da conversa por voz. A fala toca em voz alta e o WAV
+ * O agente fala `text` durante a gravação, no idioma escolhido ao iniciar (português: a voz da conversa por voz). A fala toca em voz alta e o WAV
  * fica na sessão, marcado no tempo em que começou: na exportação ele entra direto no áudio do vídeo. Resolve
  * quando a fala termina, para o agente só seguir depois dela.
  */
@@ -546,16 +564,14 @@ export async function narrateRecording(text: string): Promise<RecordingNarration
   const current = active
   if (!current || transition) throw new Error('Não há gravação de tela em andamento: inicie a gravação antes de narrar.')
   if (current.paused) throw new Error('A gravação está pausada: retome antes de narrar.')
-  if (!(await voice.voiceStatus()).ready) {
-    throw new Error('A voz local ainda não está instalada neste computador. Peça ao usuário para iniciar uma conversa por voz com um agente no Ovseer: o instalador da voz abre ali.')
-  }
+  await ensureNarrationVoice(current.language)
   const file = `narracao-${String(current.narration.length + 1).padStart(3, '0')}-${Date.now()}.wav`
   const target = path.join(current.dir, file)
   let startMs = -1
   try {
     await voice.narrate(text, target, async () => {
       startMs = (await request<{ recordingTimeMs: number }>('recording.time')).recordingTimeMs
-    })
+    }, current.language)
     if (startMs < 0) throw new Error('A fala não chegou a tocar.')
     const clip: RecordingNarration = { file, startMs: Math.round(startMs), durationMs: Math.round(wavDurationMs(await fsp.readFile(target))), text: text.trim() }
     // a gravação pode ter parado enquanto a fala tocava: o trecho ainda vale se começou dentro dela

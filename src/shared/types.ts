@@ -1,6 +1,6 @@
 import type { SimulatorCatalog, SimulatorDebugProject, SimulatorDebugProgress, SimulatorEnvironmentReport, SimulatorFrame, SimulatorInput, SimulatorPlatform } from './simulator'
 import type { ChecklistItem } from './checklist'
-import type { RecordingExportOptions, RecordingFinished, RecordingSession, RecordingSources, RecordingStartOptions, RecordingState } from './recording'
+import type { NarrationLanguage, NarrationVoice, RecordingExportOptions, RecordingFinished, RecordingSession, RecordingSources, RecordingStartOptions, RecordingState } from './recording'
 import type { ArchState, DesignAction, DesignWindowState } from './architect'
 export type ChangeKind = 'added' | 'modified' | 'deleted' | 'renamed' | 'untracked' | 'conflict' | 'typechange'
 
@@ -1129,6 +1129,12 @@ export interface OvseerApi {
   recordingReveal(id: string): Promise<void>
   recordingRevealFile(file: string): Promise<void>
   recordingOpenPermissionSettings(): Promise<void>
+  /** A voz de cada idioma de narração neste computador */
+  recordingVoices(): Promise<NarrationVoice[]>
+  /** Baixa a voz de um idioma; só depois de o usuário aceitar. `token`: conta do Hugging Face, quando o modelo exige */
+  recordingInstallVoice(language: NarrationLanguage, token?: string): Promise<NarrationVoice>
+  /** Um agente pediu para narrar num idioma cuja voz ainda não está neste computador */
+  onRecordingVoiceNeeded(cb: (language: NarrationLanguage) => void): () => void
   onRecordingChanged(cb: (state: RecordingState) => void): () => void
   onRecordingFinished(cb: (event: RecordingFinished) => void): () => void
   onRecordingError(cb: (message: string) => void): () => void

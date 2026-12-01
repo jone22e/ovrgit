@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  AUTO_ZOOM, autoZooms, clockLabel, displayDetail, displayPlacement, estimatedFileBytes, exportFileName, exportPlan, parseExportOptions, recordingElapsedMs, sizeLabel,
+  AUTO_ZOOM, autoZooms, clockLabel, displayDetail, displayPlacement, estimatedFileBytes, isNarrationLanguage, systemVoiceFor, exportFileName, exportPlan, parseExportOptions, recordingElapsedMs, sizeLabel,
   validRecordingSource, wavDurationMs, zoomClicks, type InteractionEvent, type RecordingState
 } from '../src/shared/recording'
 import { recordingAgentNote } from '../src/shared/recordingAgentNote'
@@ -164,6 +164,30 @@ describe('o que distingue um monitor do outro', () => {
   })
 })
 
+describe('idioma da narração', () => {
+  // trecho real da saída de `say -v ?`
+  const listing = [
+    'Eddy (Chinês (China continental)) zh_CN    # 你好！我叫Eddy。',
+    'Flo (Chinês (China continental)) zh_CN    # 你好！我叫Flo。',
+    'Luciana             pt_BR    # Olá, meu nome é Luciana.',
+    'Meijia              zh_TW    # 你好，我叫美佳。',
+    'Tingting            zh_CN    # 你好！我叫婷婷。'
+  ].join('\n')
+
+  it('aceita só os idiomas com voz', () => {
+    for (const code of ['pt', 'en', 'es', 'zh']) expect(isNarrationLanguage(code)).toBe(true)
+    for (const code of ['fr', 'PT', '', null, 3]) expect(isNarrationLanguage(code)).toBe(false)
+  })
+
+  it('acha a voz do macOS para o idioma: a preferida, ou outra do mesmo idioma, ou nenhuma', () => {
+    expect(systemVoiceFor(listing, 'zh_CN', 'Tingting')).toBe('Tingting')
+    expect(systemVoiceFor(listing.replace(/^Tingting.*$/m, ''), 'zh_CN', 'Tingting')).toBe('Eddy (Chinês (China continental))')
+    expect(systemVoiceFor(listing, 'zh_TW', 'Tingting')).toBe('Meijia')
+    expect(systemVoiceFor(listing, 'ja_JP', 'Kyoko')).toBeNull()
+    expect(systemVoiceFor('', 'zh_CN', 'Tingting')).toBeNull()
+  })
+})
+
 describe('instruções de gravação para os agentes', () => {
   it('explica como iniciar, narrar, parar e exportar pela API local', () => {
     const note = recordingAgentNote({ port: 1234, token: 'token-de-teste' }, 800)
@@ -171,6 +195,8 @@ describe('instruções de gravação para os agentes', () => {
     expect(note).toContain('http://127.0.0.1:1234/recording')
     for (const operation of ['/sources', '/start', '/narrate', '/pause', '/resume', '/stop', '/export']) expect(note).toContain(operation)
     expect(note).toContain('800 caracteres')
+    expect(note).toContain('"pt" português, "en" inglês, "es" espanhol, "zh" chinês')
+    expect(note).toContain('você não baixa nada por conta própria')
     expect(note).toContain('0.5, 1, 1.25, 1.5, 2, 3')
     expect(note).toContain('coordenadas x e y')
     expect(note).toContain('"newWindow":true')

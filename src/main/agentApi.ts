@@ -6,7 +6,7 @@ import type { LibrarySkill, SharedSkill } from '../shared/skills'
 import { ScheduleError, type Scheduler } from './schedules'
 import { scheduleInstructions } from './scheduleInstructions'
 import { validSimulatorAction, type SimulatorAction, type SimulatorCatalog, type SimulatorDevice } from '../shared/simulator'
-import { validRecordingSource, type RecordingNarration, type RecordingSession, type RecordingSources, type RecordingStartOptions, type RecordingState } from '../shared/recording'
+import { isNarrationLanguage, NARRATION_LANGUAGES, validRecordingSource, type NarrationVoice, type RecordingNarration, type RecordingSession, type RecordingSources, type RecordingStartOptions, type RecordingState } from '../shared/recording'
 
 /**
  * API local para os agentes mexerem nos serviços do Ovseer sem passar pela tela: listar, ligar (esperando a porta
@@ -47,6 +47,8 @@ export interface AgentApiBackend {
   recording?: {
     state(): { state: RecordingState; lastExport: { id: string; path?: string; sizeBytes?: number; error?: string } | null }
     sources(): Promise<RecordingSources>
+    /** A voz de cada idioma de narração: pronta ou o que falta */
+    voices(): Promise<NarrationVoice[]>
     list(): Promise<RecordingSession[]>
     start(options: RecordingStartOptions): Promise<RecordingState>
     pause(): Promise<RecordingState>
@@ -226,7 +228,10 @@ export function startAgentApi(backend: AgentApiBackend): Promise<AgentApiInfo> {
         }
         if (!action || action === 'sources') {
           if (req.method !== 'GET') return json(res, 405, { error: 'Use GET.' })
-          return action ? run(() => rec.sources()) : run(async () => ({ ...rec.state(), recordings: (await rec.list()).slice(0, 5) }))
+          return action ? run(() => rec.sources()) : run(async () => ({
+            ...rec.state(), recordings: (await rec.list()).slice(0, 5),
+            narration: (await rec.voices()).map((v) => ({ language: v.language, name: v.name, ready: v.ready }))
+          }))
         }
         if (!['start', 'narrate', 'pause', 'resume', 'stop', 'export'].includes(action)) return json(res, 404, { error: 'Operação de gravação desconhecida.' })
         if (req.method !== 'POST') return json(res, 405, { error: 'Use POST para esta operação.' })
@@ -242,9 +247,12 @@ export function startAgentApi(backend: AgentApiBackend): Promise<AgentApiInfo> {
         if (action === 'start') {
           if (data.source !== undefined && !validRecordingSource(data.source)) return json(res, 400, { error: 'source inválido. Use {"kind":"display","displayId":N} ou {"kind":"window","windowId":N}, com ids de GET /recording/sources.' })
           if (data.microphoneId !== undefined && typeof data.microphoneId !== 'string') return json(res, 400, { error: 'microphoneId inválido. Use um id de microphones em GET /recording/sources.' })
+          const language = data.language
+          if (language !== undefined && !isNarrationLanguage(language)) return json(res, 400, { error: `language inválido. Idiomas de narração: ${NARRATION_LANGUAGES.join(', ')}.` })
           return run(() => rec.start({
             source: data.source as RecordingStartOptions['source'], microphone: data.microphone === true || !!data.microphoneId,
-            microphoneId: (data.microphoneId as string | undefined) || null, systemAudio: data.systemAudio === true
+            microphoneId: (data.microphoneId as string | undefined) || null, systemAudio: data.systemAudio === true,
+            ...(language ? { language } : {})
           }))
         }
         if (action === 'narrate') {

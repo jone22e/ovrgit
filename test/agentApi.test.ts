@@ -25,6 +25,7 @@ const recording = {
   state: vi.fn(() => ({ state: recordingState, lastExport: null })),
   sources: vi.fn(async () => ({ displays: [{ displayId: 1, name: 'Tela', isMain: true, widthPx: 1920, heightPx: 1080, detail: '1920 × 1080 · principal', thumbnail: null }], windows: [], microphones: [{ id: 'mic-usb', name: 'USB', isDefault: false }] })),
   list: vi.fn(async () => [recordingSession]),
+  voices: vi.fn(async () => [{ language: 'pt', name: 'português', voice: 'Isadora', ready: true, missing: null, needsToken: true, modelUrl: 'https://huggingface.co/gradium/phonon-40m-pt', sizeMb: 75, license: 'CC BY-NC 4.0' }, { language: 'es', name: 'espanhol', voice: 'Regina', ready: false, missing: 'download', needsToken: true, modelUrl: 'https://huggingface.co/gradium/phonon-40m-es', sizeMb: 75, license: 'CC BY-NC 4.0' }]),
   start: vi.fn(async () => recordingState), pause: vi.fn(async () => recordingState), resume: vi.fn(async () => recordingState),
   stop: vi.fn(async () => recordingSession),
   narrate: vi.fn(async (text: string) => ({ file: 'narracao-001.wav', startMs: 1200, durationMs: 2500, text })),
@@ -177,6 +178,8 @@ describe('API local de gravação de tela para os agentes', () => {
     const body = await (await call('/recording')).json()
     expect(body.state.status).toBe('recording')
     expect(body.recordings).toEqual([recordingSession])
+    // só o que o agente precisa: quais idiomas de narração já estão prontos
+    expect(body.narration).toEqual([{ language: 'pt', name: 'português', ready: true }, { language: 'es', name: 'espanhol', ready: false }])
     expect((await (await call('/recording/sources')).json()).displays[0].displayId).toBe(1)
   })
 
@@ -185,7 +188,11 @@ describe('API local de gravação de tela para os agentes', () => {
     expect(recording.start).toHaveBeenLastCalledWith({ source: { kind: 'window', windowId: 330 }, microphone: false, microphoneId: null, systemAudio: false })
     expect((await call('/recording/start', 'POST', api.token, { systemAudio: true, microphoneId: 'mic-usb' })).status).toBe(200)
     expect(recording.start).toHaveBeenLastCalledWith({ source: undefined, microphone: true, microphoneId: 'mic-usb', systemAudio: true })
+    // o idioma da narração segue para a gravação; um desconhecido é recusado antes de começar
+    expect((await call('/recording/start', 'POST', api.token, { language: 'zh' })).status).toBe(200)
+    expect(recording.start).toHaveBeenLastCalledWith({ source: undefined, microphone: false, microphoneId: null, systemAudio: false, language: 'zh' })
     const calls = recording.start.mock.calls.length
+    expect((await call('/recording/start', 'POST', api.token, { language: 'fr' })).status).toBe(400)
     expect((await call('/recording/start', 'POST', api.token, { source: { kind: 'window' } })).status).toBe(400)
     expect(recording.start.mock.calls.length).toBe(calls)
   })
@@ -199,6 +206,13 @@ describe('API local de gravação de tela para os agentes', () => {
     const exported = await call('/recording/export', 'POST', api.token, { path: '/tmp/demo.mp4', speed: 1.5, compression: 3, zoom: false })
     expect(await exported.json()).toEqual({ path: '/tmp/demo.mp4', sizeBytes: 123 })
     expect(recording.export).toHaveBeenLastCalledWith(undefined, expect.objectContaining({ speed: 1.5, compression: 3, zoom: false }), '/tmp/demo.mp4')
+  })
+
+  it('quando falta a voz do idioma, a gravação não começa e o motivo volta para o agente', async () => {
+    recording.start.mockRejectedValueOnce(new Error('A voz em espanhol ainda não está instalada neste computador.'))
+    const response = await call('/recording/start', 'POST', api.token, { language: 'es' })
+    expect(response.status).toBe(409)
+    expect((await response.json()).error).toContain('espanhol')
   })
 
   it('devolve o motivo quando a operação não cabe no estado atual', async () => {

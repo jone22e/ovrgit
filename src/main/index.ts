@@ -62,7 +62,7 @@ import * as voice from './voice'
 import { setScreenCaptureShortcut, startScreenCapture, stopScreenCapture } from './screenCapture'
 import * as recording from './recording'
 import { recordingAgentNote } from '../shared/recordingAgentNote'
-import { parseExportOptions, recordingElapsedMs, validRecordingSource } from '../shared/recording'
+import { isNarrationLanguage, parseExportOptions, recordingElapsedMs, validRecordingSource } from '../shared/recording'
 import type { ServicesFile } from '../shared/servicesShare'
 
 let win: BrowserWindow | null = null
@@ -368,6 +368,12 @@ function registerIpc() {
   ipcMain.handle('recording:reveal', (_e, id: string) => recording.revealRecording(String(id)))
   ipcMain.handle('recording:revealFile', (_e, file: string) => { if (typeof file === 'string' && path.isAbsolute(file)) shell.showItemInFolder(file) })
   ipcMain.handle('recording:openPermissionSettings', () => shell.openExternal(recording.SCREEN_RECORDING_SETTINGS))
+  ipcMain.handle('recording:voices', () => voice.narrationVoices())
+  // só a tela chama isto, depois de o usuário aceitar o download da voz
+  ipcMain.handle('recording:installVoice', (_e, language: unknown, token?: string) => {
+    if (!isNarrationLanguage(language)) throw new Error('Idioma de narração desconhecido.')
+    return voice.installNarrationVoice(language, typeof token === 'string' ? token.slice(0, 500) : undefined)
+  })
   ipcMain.handle('project:open', async () => {
     const res = await dialog.showOpenDialog(win!, {
       title: 'Abrir projeto Git',
@@ -1099,6 +1105,7 @@ app.whenReady().then(() => {
           // para o agente, o tempo já calculado (a tela calcula sozinha a partir de `at`)
           return { state: { ...state, elapsedMs: Math.round(recordingElapsedMs(state, Date.now())) }, lastExport: recording.lastRecordingExport() }
         },
+        voices: voice.narrationVoices,
         sources: () => recording.recordingSources(),
         list: () => recording.listRecordings(),
         start: (options) => recording.startRecording(options, 'agent'),

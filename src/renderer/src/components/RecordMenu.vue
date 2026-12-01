@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
-import { clockLabel, IDLE_RECORDING, recordingElapsedMs, type RecordingSession, type RecordingSource, type RecordingSources, type RecordingState } from '@shared/recording'
+import { clockLabel, IDLE_RECORDING, recordingElapsedMs, type NarrationLanguage, type RecordingSession, type RecordingSource, type RecordingSources, type RecordingState } from '@shared/recording'
 import { api, toast } from '../store'
 import Icon from './Icon.vue'
+import NarrationVoiceDialog from './NarrationVoiceDialog.vue'
 import RecordExportDialog from './RecordExportDialog.vue'
 
 /**
@@ -129,6 +130,8 @@ async function togglePause() {
 
 // ---------- gravações recentes e exportação ----------
 const exportTarget = ref<RecordingSession | null>(null)
+/** Idioma cuja voz um agente pediu e que ainda falta instalar: o pedido de download é feito ao usuário */
+const voiceNeeded = ref<NarrationLanguage | null>(null)
 function exportOf(session: RecordingSession) {
   open.value = false
   exportTarget.value = session
@@ -168,6 +171,7 @@ onMounted(async () => {
     if (by === 'user') exportTarget.value = session
   }))
   offs.push(api.onRecordingError((message) => toast(message)))
+  offs.push(api.onRecordingVoiceNeeded((language) => (voiceNeeded.value = language)))
 })
 onUnmounted(() => {
   document.removeEventListener('mousedown', onDoc)
@@ -251,6 +255,7 @@ onUnmounted(() => {
     <!-- fora da barra do topo: ela arrasta a janela, e um diálogo ali dentro não receberia os cliques -->
     <Teleport to="body">
       <RecordExportDialog v-if="exportTarget" :session="exportTarget" :state="state" @close="exportTarget = null" />
+      <NarrationVoiceDialog v-if="voiceNeeded" :key="voiceNeeded" :language="voiceNeeded" @close="voiceNeeded = null" />
     </Teleport>
   </div>
 </template>

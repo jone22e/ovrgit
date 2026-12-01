@@ -6,10 +6,39 @@ import os from 'node:os'
 import path from 'node:path'
 import { findBinary, forgetBinary } from './cli'
 import type { VoiceStatus } from '../shared/types'
+import { NARRATION_LANGUAGE_NAMES, NARRATION_LANGUAGES, systemVoiceFor, type NarrationLanguage, type NarrationVoice } from '../shared/recording'
 
-const MODEL = 'hf://gradium/phonon-40m-pt'
-const VOICE = 'Isadora'
 const PHRASE = 'Olá! A voz local está pronta para conversar.'
+/** Voz gerada pelo Phonon: o modelo e a voz são baixados uma vez do Hugging Face, só com o aceite do usuário */
+interface PhononSpec {
+  engine: 'phonon'
+  repo: string
+  voice: string
+  lang: string
+  /** O modelo só baixa para uma conta que aceitou os termos dele */
+  gated: boolean
+  sizeMb: number
+  license: string
+  /** Frase que o primeiro download sintetiza */
+  phrase: string
+}
+/** Voz do próprio macOS (`say`): nada a baixar pelo Ovseer; quando falta, o usuário a adiciona nos Ajustes */
+interface SystemSpec {
+  engine: 'system'
+  locale: string
+  preferred: string
+}
+/**
+ * A voz de cada idioma. Português é a voz das conversas por voz. Inglês usa o modelo aberto do Phonon; os de
+ * português e espanhol exigem conta. O Phonon não fala chinês: ali a narração usa a voz de mandarim do macOS.
+ */
+const SPECS: Record<NarrationLanguage, PhononSpec | SystemSpec> = {
+  pt: { engine: 'phonon', repo: 'phonon-40m-pt', voice: 'Isadora', lang: 'pt', gated: true, sizeMb: 75, license: 'CC BY-NC 4.0 (não permite uso comercial)', phrase: PHRASE },
+  en: { engine: 'phonon', repo: 'phonon-31m-en', voice: 'Harper', lang: 'en', gated: false, sizeMb: 65, license: 'Apache 2.0', phrase: 'Hello! The local voice is ready.' },
+  es: { engine: 'phonon', repo: 'phonon-40m-es', voice: 'Regina', lang: 'es', gated: true, sizeMb: 75, license: 'CC BY-NC 4.0 (não permite uso comercial)', phrase: '¡Hola! La voz local está lista.' },
+  zh: { engine: 'system', locale: 'zh_CN', preferred: 'Tingting' }
+}
+const PT = SPECS.pt as PhononSpec
 /** Limite de uma fala: acima disso o texto é dividido por quem chama */
 export const MAX_TEXT = 800
 /** Dono das falas de narração de uma gravação de tela na fila de voz */
@@ -25,6 +54,7 @@ const LINUX_RELEASE = {
 interface Narration {
   /** Onde o WAV fica guardado (uma fala de conversa é apagada depois de tocar) */
   file: string
+  language: NarrationLanguage
   /** Roda no instante em que a fala começa a tocar */
   onPlay: () => Promise<void>
   done: (error?: Error) => void
@@ -52,17 +82,17 @@ function snapshots(repo: string): string[] {
   try { return readdirSync(dir).map((name) => path.join(dir, name)) } catch { return [] }
 }
 
-function localModel(): string | null {
-  return snapshots('phonon-40m-pt').find((p) =>
+function localModel(repo = PT.repo): string | null {
+  return snapshots(repo).find((p) =>
     ['config.json', 'tokenizer.json', 'model.q8.gguf'].every((name) => existsSync(path.join(p, name)))) ?? null
 }
 
-function localVoice(): string | null {
+function localVoice(name = PT.voice): string | null {
   for (const dir of snapshots('phonon-voices')) {
     try {
       const lines = readFileSync(path.join(dir, 'voices.jsonl'), 'utf8').split('\n')
       const row = lines.map((line) => { try { return JSON.parse(line) as { name?: string; filename?: string } } catch { return null } })
-        .find((entry) => entry?.name === VOICE)
+        .find((entry) => entry?.name === name)
       if (row?.filename) {
         const file = path.resolve(dir, row.filename)
         if (file.startsWith(dir + path.sep) && existsSync(file)) return file
@@ -121,7 +151,10 @@ function command(bin: string, args: string[], env: NodeJS.ProcessEnv = process.e
   })
 }
 
-export async function installVoice(token?: string): Promise<VoiceStatus> {
+/** Instala o Phonon, se faltar, e baixa o modelo e a voz de `language` (padrão: a voz das conversas, em português) */
+export async function installVoice(token?: string, language: NarrationLanguage = 'pt'): Promise<VoiceStatus> {
+  const spec = SPECS[language]
+  if (spec.engine !== 'phonon') throw new Error(`A voz em ${NARRATION_LANGUAGE_NAMES[language]} é do macOS: adicione-a nos Ajustes do Sistema.`)
   if (!(await voiceStatus()).supported) throw new Error('Voz local indisponível neste sistema.')
   if (installing) throw new Error('A instalação de voz já está em andamento.')
   installing = true
@@ -147,12 +180,12 @@ export async function installVoice(token?: string): Promise<VoiceStatus> {
       bin = await voiceBinary()
       if (!bin) throw new Error('O Phonon foi instalado, mas o executável ptts não foi encontrado.')
     }
-    if (!localModel() || !localVoice()) {
-      broadcast('voice:progress', 'Baixando o modelo e a voz Isadora…')
+    if (!localModel(spec.repo) || !localVoice(spec.voice)) {
+      broadcast('voice:progress', `Baixando o modelo e a voz ${spec.voice}…`)
       const dir = mkdtempSync(path.join(os.tmpdir(), 'ovseer-voice-'))
       try {
         try {
-          await command(bin, ['--model', MODEL, '--voice', VOICE, '--lang', 'pt', '--quant', 'q8', '--device', 'cpu', '--output', path.join(dir, 'test.wav'), PHRASE],
+          await command(bin, ['--model', `hf://gradium/${spec.repo}`, '--voice', spec.voice, '--lang', spec.lang, '--quant', 'q8', '--device', 'cpu', '--output', path.join(dir, 'test.wav'), spec.phrase],
             { ...process.env, ...(token?.trim() ? { HF_TOKEN: token.trim() } : {}) }, 30 * 60_000)
         } catch (e) {
           const message = (e as Error).message
@@ -161,7 +194,7 @@ export async function installVoice(token?: string): Promise<VoiceStatus> {
       } finally { rmSync(dir, { recursive: true, force: true }) }
     }
     const status = await voiceStatus()
-    if (!status.ready) throw new Error('O Phonon terminou, mas o modelo ou a voz Isadora não apareceram no cache local.')
+    if (!localModel(spec.repo) || !localVoice(spec.voice)) throw new Error(`O Phonon terminou, mas o modelo ou a voz ${spec.voice} não apareceram no cache local.`)
     broadcast('voice:progress', 'Voz local pronta.')
     return status
   } finally {
@@ -201,15 +234,27 @@ async function drain() {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'ovseer-voice-'))
     let failure: Error | undefined
     try {
-      const bin = await voiceBinary()
-      const model = localModel()
-      const voice = localVoice()
-      if (!bin || !model || !voice) throw new Error('Instale a voz local antes de ativar a conversa.')
-      if (canceled) continue
       const wav = job.narration?.file ?? path.join(dir, 'speech.wav')
-      broadcast('voice:phase', { uid: job.uid, phase: 'generating' })
-      await runCancelable(bin, ['--model', model, '--voice', voice, '--lang', 'pt', '--quant', 'q8', '--device', 'cpu', '--output', wav, job.text],
-        { ...process.env, HF_HUB_OFFLINE: '1', HF_TOKEN: '' })
+      const spec = SPECS[job.narration?.language ?? 'pt']
+      if (spec.engine === 'system') {
+        const voice = await systemVoice(spec)
+        if (!voice) throw new Error('A voz deste idioma não está instalada no macOS.')
+        if (canceled) continue
+        broadcast('voice:phase', { uid: job.uid, phase: 'generating' })
+        // o texto vai por arquivo: como argumento, um que começasse com hífen seria lido como opção
+        const textFile = path.join(dir, 'fala.txt')
+        writeFileSync(textFile, job.text)
+        await runCancelable('/usr/bin/say', ['-v', voice, '-o', wav, '--file-format=WAVE', '--data-format=LEI16@24000', '-f', textFile], process.env)
+      } else {
+        const bin = await voiceBinary()
+        const model = localModel(spec.repo)
+        const voice = localVoice(spec.voice)
+        if (!bin || !model || !voice) throw new Error('Instale a voz local antes de ativar a conversa.')
+        if (canceled) continue
+        broadcast('voice:phase', { uid: job.uid, phase: 'generating' })
+        await runCancelable(bin, ['--model', model, '--voice', voice, '--lang', spec.lang, '--quant', 'q8', '--device', 'cpu', '--output', wav, job.text],
+          { ...process.env, HF_HUB_OFFLINE: '1', HF_TOKEN: '' })
+      }
       if (!canceled && existsSync(wav)) {
         await job.narration?.onPlay()
         broadcast('voice:phase', { uid: job.uid, phase: 'playing' })
@@ -242,19 +287,58 @@ export function speak(uid: string, text: string) {
  * Fala `text` em voz alta, na mesma fila e com a mesma voz da conversa por voz, e guarda o WAV em `file`. Resolve
  * quando a fala termina de tocar; `onPlay` roda no instante em que ela começa (é ali que a gravação marca o tempo).
  */
-export function narrate(text: string, file: string, onPlay: () => Promise<void>): Promise<void> {
+export function narrate(text: string, file: string, onPlay: () => Promise<void>, language: NarrationLanguage = 'pt'): Promise<void> {
   if (process.platform !== 'darwin' && process.platform !== 'linux') return Promise.reject(new Error('Voz local desativada neste sistema.'))
   const trimmed = text.trim()
   if (!trimmed) return Promise.reject(new Error('Informe o texto da narração.'))
   if (trimmed.length > MAX_TEXT) return Promise.reject(new Error(`Cada fala pode ter até ${MAX_TEXT} caracteres; divida o texto em falas menores.`))
   if (jobs.length >= 100) return Promise.reject(new Error('A fila de voz está cheia.'))
   return new Promise((resolve, reject) => {
-    jobs.push({ uid: NARRATION_UID, text: trimmed, narration: { file, onPlay, done: (e) => (e ? reject(e) : resolve()) } })
+    jobs.push({ uid: NARRATION_UID, text: trimmed, narration: { file, language, onPlay, done: (e) => (e ? reject(e) : resolve()) } })
     void drain()
   })
 }
 
 export const cancelNarration = () => cancelVoice(NARRATION_UID)
+
+let systemVoices: { at: number; listing: string } | null = null
+/** A voz do macOS para o idioma, pela lista do `say` (guardada por meio minuto: muda só quando o usuário instala uma) */
+async function systemVoice(spec: SystemSpec): Promise<string | null> {
+  if (process.platform !== 'darwin') return null
+  if (!systemVoices || Date.now() - systemVoices.at > 30_000) {
+    const listing = await new Promise<string>((resolve) => {
+      const proc = spawn('/usr/bin/say', ['-v', '?'], { shell: false })
+      let out = ''
+      proc.stdout?.on('data', (data: Buffer) => { out += data.toString('utf8') })
+      proc.on('error', () => resolve(''))
+      proc.on('close', () => resolve(out))
+    })
+    systemVoices = { at: Date.now(), listing }
+  }
+  return systemVoiceFor(systemVoices.listing, spec.locale, spec.preferred)
+}
+
+/** A voz de um idioma neste computador: pronta ou o que falta para narrar nele */
+export async function narrationVoice(language: NarrationLanguage): Promise<NarrationVoice> {
+  const spec = SPECS[language]
+  const name = NARRATION_LANGUAGE_NAMES[language]
+  if (spec.engine === 'system') {
+    const voice = await systemVoice(spec)
+    return { language, name, voice, ready: !!voice, missing: voice ? null : 'system', needsToken: false, modelUrl: null, sizeMb: null, license: null }
+  }
+  const ready = !!(await voiceBinary()) && !!localModel(spec.repo) && !!localVoice(spec.voice)
+  return {
+    language, name, voice: spec.voice, ready, missing: ready ? null : 'download', needsToken: spec.gated,
+    modelUrl: `https://huggingface.co/gradium/${spec.repo}`, sizeMb: spec.sizeMb, license: spec.license
+  }
+}
+export const narrationVoices = (): Promise<NarrationVoice[]> => Promise.all(NARRATION_LANGUAGES.map(narrationVoice))
+
+/** Baixa a voz de um idioma. Só é chamado pela tela, depois de o usuário aceitar o download. */
+export async function installNarrationVoice(language: NarrationLanguage, token?: string): Promise<NarrationVoice> {
+  await installVoice(token, language)
+  return narrationVoice(language)
+}
 
 export function cancelVoice(uid: string) {
   for (let i = jobs.length - 1; i >= 0; i--) {

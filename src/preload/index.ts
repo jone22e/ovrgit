@@ -1,5 +1,5 @@
 import type { SimulatorDebugProgress, SimulatorFrame } from '../shared/simulator'
-import type { RecordingFinished, RecordingState } from '../shared/recording'
+import type { NarrationLanguage, RecordingFinished, RecordingState } from '../shared/recording'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type {
   AgentAction, AgentChatEvent, AgentSession, AgentSnapshot, AgentStatus, AuthEvent, AwsInstallProgress, AwsStatus, OvseerApi, QueueTask, ServiceState, Settings, TerminalSpec, UpdateState
@@ -44,6 +44,13 @@ const api: OvseerApi = {
   recordingReveal: (id) => ipcRenderer.invoke('recording:reveal', id),
   recordingRevealFile: (file) => ipcRenderer.invoke('recording:revealFile', file),
   recordingOpenPermissionSettings: () => ipcRenderer.invoke('recording:openPermissionSettings'),
+  recordingVoices: () => ipcRenderer.invoke('recording:voices'),
+  recordingInstallVoice: (language, token) => ipcRenderer.invoke('recording:installVoice', language, token),
+  onRecordingVoiceNeeded: (cb) => {
+    const h = (_e: unknown, language: NarrationLanguage) => cb(language)
+    ipcRenderer.on('recording:voiceNeeded', h)
+    return () => ipcRenderer.off('recording:voiceNeeded', h)
+  },
   onRecordingChanged: (cb) => {
     const h = (_e: unknown, state: RecordingState) => cb(state)
     ipcRenderer.on('recording:changed', h)
