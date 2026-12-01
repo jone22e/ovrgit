@@ -124,3 +124,56 @@ it('retoma sozinho quando o app fica disponível depois da extensão, sem abrir 
     expect(await message({ type: 'state' })).toMatchObject({ connected: false, paused: true })
   } finally { await message({ type: 'disconnect' }) }
 })
+
+
+it('recarrega sozinha quando o app traz uma versão mais nova, uma vez por versão e nunca no meio de um comando', async () => {
+  const local: Record<string, unknown> = {}
+  let appVersion: string | undefined = '1.0.8'
+  let polls = 0, command = false
+  const boot = async () => {
+    vi.resetModules()
+    const listener = () => ({ addListener: vi.fn() })
+    const chrome = {
+      runtime: { id: 'a'.repeat(32), reload: vi.fn(), getManifest: () => ({ version: '1.0.7' }), getURL: (f: string) => `chrome-extension://${'a'.repeat(32)}/${f}`, onMessage: listener(), onStartup: listener(), onInstalled: listener() },
+      storage: {
+        local: { get: async (k: string) => ({ [k]: local[k] }), set: async (v: object) => { Object.assign(local, v) }, remove: async (k: string) => { delete local[k] } },
+        session: { get: async () => ({}), set: async () => {}, remove: async () => {} }
+      },
+      action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} },
+      tabs: { query: async () => [], onRemoved: listener(), onUpdated: listener() },
+      debugger: { onEvent: listener(), onDetach: listener() },
+      alarms: { create: async () => {}, onAlarm: listener() }
+    }
+    vi.stubGlobal('chrome', chrome)
+    vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+      if (input.endsWith('/connection.json')) return new Response(JSON.stringify({ connection: `http://127.0.0.1:12345/extension/${'a'.repeat(32)}` }))
+      if (input.endsWith('/result')) return new Response('{}')
+      polls++
+      const commands = command ? [{ id: 'c1', session: 's1', epoch: 'e', name: 'browser_tabs', args: { action: 'list' }, deadline: Date.now() + 30_000 }] : []
+      if (JSON.parse(String(init?.body)).immediate) return new Response(JSON.stringify({ sessions: [], commands, ...(appVersion ? { version: appVersion } : {}) }))
+      return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('Interrompido.')), { once: true }))
+    }))
+    const before = polls
+    await import('../extensions/ovseer/background.js')
+    // a primeira resposta já foi tratada quando o segundo ciclo começa (ou quando a extensão pediu para recarregar)
+    await vi.waitFor(() => expect(polls > before + 1 || chrome.runtime.reload.mock.calls.length > 0).toBe(true))
+    return chrome
+  }
+  // versão mais nova em disco: recarrega e anota para não repetir
+  expect((await boot()).runtime.reload).toHaveBeenCalledTimes(1)
+  expect(local.reloadedFor).toBe('1.0.8')
+  // voltou ainda na 1.0.7 (o Chrome a carregou de outra pasta): não fica recarregando sem parar
+  expect((await boot()).runtime.reload).not.toHaveBeenCalled()
+  // um comando do agente chegou no mesmo ciclo: a extensão não se recarrega no meio dele
+  delete local.reloadedFor
+  command = true
+  expect((await boot()).runtime.reload).not.toHaveBeenCalled()
+  expect(local.reloadedFor).toBeUndefined()
+  command = false
+  // app da mesma versão, mais antigo, ou anterior a este recurso: nada a fazer
+  for (const version of ['1.0.7', '1.0.6', undefined]) {
+    appVersion = version
+    delete local.reloadedFor
+    expect((await boot()).runtime.reload).not.toHaveBeenCalled()
+  }
+})

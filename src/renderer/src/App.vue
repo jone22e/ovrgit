@@ -181,21 +181,30 @@ let offMenu: (() => void) | undefined
 let deployTimer: ReturnType<typeof setInterval> | undefined
 let deployTick = 0
 
-// Extensão do Chrome mais antiga que a deste app: o guia abre com o aviso, uma vez por abertura do Ovseer.
+// Extensão do Chrome mais antiga que a deste app: o guia abre com o aviso, uma vez por abertura do Ovseer. A partir da
+// 1.0.7 a extensão se recarrega sozinha em instantes, então o aviso espera e só aparece para a que continuar antiga.
+const EXTENSION_GRACE_MS = 8000
 let extensionWarned = false
+let extensionTimer: ReturnType<typeof setTimeout> | undefined
 let offExtension: (() => void) | undefined
-async function warnOutdatedExtension() {
+function scheduleExtensionCheck() {
   if (extensionWarned) return
-  const setup = await window.ovseer.chromeExtensionSetup().catch(() => null)
-  if (!setup?.outdated || extensionWarned) return
-  extensionWarned = true
-  state.showChromeExtensionGuide = true
+  clearTimeout(extensionTimer)
+  extensionTimer = setTimeout(async () => {
+    const setup = await window.ovseer.chromeExtensionSetup().catch(() => null)
+    if (!setup?.outdated || extensionWarned) return
+    extensionWarned = true
+    state.showChromeExtensionGuide = true
+  }, EXTENSION_GRACE_MS)
 }
-onUnmounted(() => offExtension?.())
+onUnmounted(() => {
+  offExtension?.()
+  clearTimeout(extensionTimer)
+})
 onMounted(() => {
-  // a extensão pode conectar antes ou depois de esta janela carregar: confere agora e escuta o aviso
-  offExtension = window.ovseer.onChromeExtensionOutdated(() => void warnOutdatedExtension())
-  void warnOutdatedExtension()
+  // a extensão pode conectar antes ou depois de esta janela carregar: confere agora e escuta cada nova conexão
+  offExtension = window.ovseer.onChromeExtensionOutdated(scheduleExtensionCheck)
+  void window.ovseer.chromeExtensionSetup().then((setup) => { if (setup.outdated) scheduleExtensionCheck() }).catch(() => undefined)
   init()
   void refreshDeployOverview()
   deployTimer = setInterval(() => {

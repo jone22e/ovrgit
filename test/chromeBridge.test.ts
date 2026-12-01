@@ -159,7 +159,7 @@ describe('extensão própria do Ovseer — ponte local', () => {
     expect(clicks).toEqual([{ x: 130, y: 190 }])
   })
 
-  it('guarda a versão informada pela extensão e avisa quando ela muda', async () => {
+  it('guarda a versão informada pela extensão, avisa a cada conexão e diz a ela qual versão o app traz', async () => {
     const { bridge, extension } = await setup()
     const versions: (string | null)[] = []
     bridge.onVersion = (version) => versions.push(version)
@@ -169,6 +169,9 @@ describe('extensão própria do Ovseer — ponte local', () => {
     await extension('/poll', { immediate: true, version: '1.0.7' })
     await extension('/poll', { immediate: true, version: '1.0.7' })
     await extension('/poll', { immediate: true, version: '<script>' })
-    expect(versions).toEqual([null, '1.0.7', null])
+    expect(versions).toEqual([null, '1.0.7', '1.0.7', null])
+    expect(await extension('/poll', { immediate: true })).not.toHaveProperty('version')
+    bridge.bundledVersion = '1.0.8'
+    expect(await extension('/poll', { immediate: true, version: '1.0.7' })).toMatchObject({ version: '1.0.8' })
   })
 })

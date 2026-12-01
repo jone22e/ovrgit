@@ -14,6 +14,8 @@ export async function chromeExtensionSetup(): Promise<ChromeExtensionSetup> {
   const instance = await getBridge()
   const bundle = syncChromeExtensionBundle(sourceFolder(), app.getPath('userData'))
   writeChromeExtensionConnection(bundle.folder, (await instance.ready).connection)
+  // só depois de os arquivos estarem na pasta: a extensão se recarrega ao saber que há uma versão mais nova ali
+  instance.bundledVersion = bundle.version
   const connected = instance.connected
   return {
     ...bundle, connected, loadedVersion: connected ? instance.extensionVersion : null,

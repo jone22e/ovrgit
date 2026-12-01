@@ -71,8 +71,10 @@ export class ChromeBridge {
   private lastSeen = 0
   private versionSeen = false
   private loadedVersion: string | null = null
-  /** A versão que a extensão conectada diz ter (null: anterior à 1.0.7, que ainda não informava). Chamado quando muda. */
+  /** A versão que a extensão conectada diz ter (null: anterior à 1.0.7, que ainda não informava). Chamado a cada conexão e quando muda. */
   onVersion?: (version: string | null) => void
+  /** A versão da extensão que este app traz, já copiada para a pasta que o Chrome carrega: com ela a extensão sabe que deve se recarregar */
+  bundledVersion?: string
   get extensionVersion(): string | null { return this.loadedVersion }
   /** Cada clique que a extensão faz numa página, em pontos de tela (origem no canto superior esquerdo da tela principal) */
   onClick?: (point: { x: number; y: number }) => void
@@ -164,7 +166,7 @@ export class ChromeBridge {
         if (url === `${this.extensionRoute}/poll`) {
           if (this.poll) return json(res, 409, { error: 'Outro perfil do Chrome já está conectado.' })
           const version = typeof data.version === 'string' && /^\d+(\.\d+){0,3}$/.test(data.version) ? data.version : null
-          if (!this.versionSeen || version !== this.loadedVersion) {
+          if (!this.versionSeen || version !== this.loadedVersion || data.immediate === true) {
             this.versionSeen = true
             this.loadedVersion = version
             this.onVersion?.(version)
@@ -175,7 +177,7 @@ export class ChromeBridge {
             if (this.poll === flush) this.poll = undefined
             if (res.destroyed) return
             const commands = this.queue.splice(0, 1)
-            json(res, 200, { sessions: [...this.sessions.values()].filter((s) => s.requested), commands })
+            json(res, 200, { sessions: [...this.sessions.values()].filter((s) => s.requested), commands, ...(this.bundledVersion ? { version: this.bundledVersion } : {}) })
           }
           timer = setTimeout(flush, 15_000)
           this.poll = flush

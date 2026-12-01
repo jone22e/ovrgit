@@ -4,6 +4,26 @@ let connection = '', connected = false, error = '', loop, abort, generation = 0
 let retryTimer, retryDelay = 1000, changingConnection = false
 const controller = new BrowserController(chrome, (session, approved) => post('/permission', { session, approved }), (point) => post('/click', point).catch(() => {}))
 
+const older = (a, b) => {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number)
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0)
+  return false
+}
+/**
+ * O Ovseer atualiza os arquivos desta pasta, mas o Chrome só os carrega quando a extensão recarrega. Com uma versão
+ * mais nova em disco e nenhum agente usando abas, a extensão se recarrega sozinha, uma única vez por versão: se
+ * depois disso ela continuar antiga (o Chrome a carregou de outra pasta), quem avisa o usuário é o aplicativo.
+ */
+async function reloadIfOutdated(data) {
+  const target = data.version
+  if (typeof target !== 'string' || !/^\d+(\.\d+){0,3}$/.test(target) || !older(chrome.runtime.getManifest().version, target)) return false
+  if (data.commands.length || controller.owners.size) return false
+  if ((await chrome.storage.local.get('reloadedFor')).reloadedFor === target) return false
+  await chrome.storage.local.set({ reloadedFor: target })
+  chrome.runtime.reload()
+  return true
+}
+
 function cancelRetry() { clearTimeout(retryTimer); retryTimer = undefined }
 function scheduleRetry() {
   cancelRetry()
@@ -41,6 +61,7 @@ async function run() {
       await chrome.storage.session.set({ ovseerTabs: [...controller.owners.keys()] })
       await controller.sync(data.sessions)
       badge()
+      if (await reloadIfOutdated(data)) return
       for (const command of data.commands) {
         if (current !== generation) return
         try { await post('/result', { id: command.id, result: await controller.execute(command) }) }
