@@ -36,7 +36,8 @@ onUnmounted(() => clearInterval(timer))
 <template>
   <Modal title="Extensão do Chrome incluída no Ovseer" :width="620" @close="close">
     <p>A extensão já vem com esta versão do aplicativo. Não precisa baixar nada separado; falta carregá-la uma vez no Chrome.</p>
-    <p class="update-hint"><strong>Já instalou?</strong> Os arquivos da pasta abaixo foram atualizados pelo Ovseer. Em <code>chrome://extensions</code>, encontre <strong>Ovseer</strong> e clique em <strong>Recarregar</strong> (seta circular).</p>
+    <p v-if="setup?.outdated" class="update-hint outdated" role="alert"><strong>A extensão no Chrome está desatualizada.</strong> O Chrome está com {{ setup.loadedVersion ? `a versão ${setup.loadedVersion}` : 'uma versão anterior' }} e este Ovseer traz a {{ setup.version }}. Os arquivos já foram atualizados: em <code>chrome://extensions</code>, encontre <strong>Ovseer</strong> e clique em <strong>Recarregar</strong> (seta circular). Este aviso some sozinho quando a versão nova conectar.</p>
+    <p v-else class="update-hint"><strong>Já instalou?</strong> Os arquivos da pasta abaixo foram atualizados pelo Ovseer. Em <code>chrome://extensions</code>, encontre <strong>Ovseer</strong> e clique em <strong>Recarregar</strong> (seta circular).</p>
     <ol>
       <li>
         <strong>Copie o caminho da extensão.</strong>
@@ -58,7 +59,7 @@ onUnmounted(() => clearInterval(timer))
       <li>
         <strong>A conexão é automática.</strong>
         <p>Mantenha o Ovseer aberto neste computador. A extensão encontra o aplicativo sozinha, sem código nem configuração. No menu de extensões (peça de quebra-cabeça), fixe <strong>Ovseer</strong> para acompanhar as conversas.</p>
-        <p class="connection" :class="{ connected: setup?.connected }" role="status">{{ setup?.connected ? '✓ Extensão conectada ao Ovseer.' : 'Aguardando conexão da extensão.' }}</p>
+        <p class="connection" :class="{ connected: setup?.connected }" role="status">{{ setup?.connected ? `✓ Extensão conectada ao Ovseer${setup.loadedVersion ? ` (versão ${setup.loadedVersion})` : ''}.` : 'Aguardando conexão da extensão.' }}</p>
       </li>
       <li>
         <strong>O agente abre a própria aba.</strong>
@@ -74,6 +75,7 @@ onUnmounted(() => clearInterval(timer))
 <style scoped>
 p { margin: 0; line-height: 1.55; }
 .update-hint { padding: 10px 12px; background: var(--hover); border: 1px solid var(--border); border-radius: 8px; }
+.update-hint.outdated { background: color-mix(in srgb, var(--mod) 12%, transparent); border-color: color-mix(in srgb, var(--mod) 45%, var(--border)); }
 ol { margin: 0; padding-left: 22px; display: grid; gap: 16px; }
 li { padding-left: 3px; }
 li p { margin: 5px 0 8px; color: var(--muted); }

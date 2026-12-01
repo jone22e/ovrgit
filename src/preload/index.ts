@@ -161,6 +161,11 @@ const api: OvseerApi = {
   captureClose: () => ipcRenderer.send('capture:close'),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   chromeExtensionSetup: () => ipcRenderer.invoke('chrome-extension:setup'),
+  onChromeExtensionOutdated: (cb) => {
+    const h = () => cb()
+    ipcRenderer.on('chrome-extension:outdated', h)
+    return () => ipcRenderer.off('chrome-extension:outdated', h)
+  },
   chromeExtensionAcknowledge: (revision) => ipcRenderer.invoke('chrome-extension:acknowledge', revision),
   chromeExtensionCopyFolder: () => ipcRenderer.invoke('chrome-extension:copy-folder'),
   chromeExtensionPrepare: () => ipcRenderer.invoke('chrome-extension:prepare'),

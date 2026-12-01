@@ -32,7 +32,8 @@ async function run() {
   while (connection && current === generation) {
     try {
       abort = new AbortController()
-      const data = await post('/poll', { immediate: first }, AbortSignal.any([abort.signal, AbortSignal.timeout(20_000)]))
+      // A versão vai junto: o Ovseer avisa o usuário quando o Chrome ainda está com uma extensão antiga carregada.
+      const data = await post('/poll', { immediate: first, version: chrome.runtime.getManifest().version }, AbortSignal.any([abort.signal, AbortSignal.timeout(20_000)]))
       if (current !== generation) return
       first = false; connected = true; error = ''
       cancelRetry(); retryDelay = 1000

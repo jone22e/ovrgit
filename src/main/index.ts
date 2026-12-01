@@ -46,7 +46,7 @@ import { agyStatus, authStatus, cancelLogin, logout, sendCode, startLogin } from
 import * as g from './git'
 import { createSourceFile, listSourceFiles, readSourceFile, readSourceImage, resolveSourcePath, writeSourceFile } from './sourceFiles'
 import { getSettings, rememberProject, saveSettings } from './settings'
-import { chromeExtensionSetup, acknowledgeChromeExtension, prepareChromeExtension, copyChromeExtensionFolder, stopChromeBridge } from './chromeExtension'
+import { chromeExtensionSetup, acknowledgeChromeExtension, prepareChromeExtension, copyChromeExtensionFolder, stopChromeBridge, watchChromeExtensionVersion } from './chromeExtension'
 import * as updater from './updater'
 import * as aws from './aws'
 import * as services from './services'
@@ -1066,6 +1066,7 @@ app.whenReady().then(() => {
     })
   } catch (e) { console.error('Não consegui iniciar o registro compartilhado de deploys:', e) }
   // A extensão acompanha cada atualização e fica pronta numa pasta fixa, sem abrir o Chrome.
+  watchChromeExtensionVersion(() => toMain('chrome-extension:outdated'))
   void chromeExtensionSetup().catch((e) => console.error('Não consegui preparar a extensão do Chrome:', e))
   buildMenu()
   agentChat.setupAgentWindows({ icon, background: initialBackground, main: () => win, simulatorNote: () => {

@@ -69,6 +69,11 @@ export class ChromeBridge {
   private frontends = new Set<Server>()
   private closed = false
   private lastSeen = 0
+  private versionSeen = false
+  private loadedVersion: string | null = null
+  /** A versão que a extensão conectada diz ter (null: anterior à 1.0.7, que ainda não informava). Chamado quando muda. */
+  onVersion?: (version: string | null) => void
+  get extensionVersion(): string | null { return this.loadedVersion }
   /** Cada clique que a extensão faz numa página, em pontos de tela (origem no canto superior esquerdo da tela principal) */
   onClick?: (point: { x: number; y: number }) => void
   private extensionRoute: string
@@ -158,6 +163,12 @@ export class ChromeBridge {
         this.lastSeen = Date.now()
         if (url === `${this.extensionRoute}/poll`) {
           if (this.poll) return json(res, 409, { error: 'Outro perfil do Chrome já está conectado.' })
+          const version = typeof data.version === 'string' && /^\d+(\.\d+){0,3}$/.test(data.version) ? data.version : null
+          if (!this.versionSeen || version !== this.loadedVersion) {
+            this.versionSeen = true
+            this.loadedVersion = version
+            this.onVersion?.(version)
+          }
           let timer: ReturnType<typeof setTimeout>
           const flush = () => {
             clearTimeout(timer)

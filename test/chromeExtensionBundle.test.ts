@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { acknowledgeChromeExtensionBundle, syncChromeExtensionBundle, writeChromeExtensionConnection } from '../src/main/chromeExtensionBundle'
+import { acknowledgeChromeExtensionBundle, syncChromeExtensionBundle, writeChromeExtensionConnection, chromeExtensionOutdated } from '../src/main/chromeExtensionBundle'
 
 const roots: string[] = []
 afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
@@ -78,5 +78,17 @@ describe('extensão distribuída junto com o Ovseer', () => {
     expect(syncChromeExtensionBundle(source, data).needsGuide).toBe(false)
     const manifest = JSON.parse(readFileSync(path.join(bundle.folder, 'manifest.json'), 'utf8'))
     expect(manifest.web_accessible_resources).toEqual([{ resources: ['logo.png'], matches: ['http://*/*', 'https://*/*'] }])
+  })
+
+  it('reconhece a extensão carregada no Chrome mais antiga que a do app', () => {
+    expect(chromeExtensionOutdated('1.0.6', '1.0.7')).toBe(true)
+    expect(chromeExtensionOutdated('1.0.7', '1.0.7')).toBe(false)
+    expect(chromeExtensionOutdated('1.0.10', '1.0.9')).toBe(false)
+    expect(chromeExtensionOutdated('1.0.9', '1.0.10')).toBe(true)
+    expect(chromeExtensionOutdated('1.0', '1.0.1')).toBe(true)
+    // um app mais antigo que a extensão (modo dev depois de uma versão nova) não é motivo de aviso
+    expect(chromeExtensionOutdated('1.1.0', '1.0.7')).toBe(false)
+    // sem versão informada: extensão anterior à 1.0.7
+    expect(chromeExtensionOutdated(null, '1.0.7')).toBe(true)
   })
 })

@@ -34,6 +34,20 @@ export function acknowledgeChromeExtensionBundle(source: string, data: string, r
   writeFileSync(stateFile(data), JSON.stringify({ revision, acknowledged: revision }))
 }
 
+/**
+ * A extensão carregada no Chrome é mais antiga que a que vem neste app? O Chrome só troca os arquivos quando o
+ * usuário recarrega a extensão. Sem versão informada, ela é anterior à 1.0.7 (a primeira a informar a versão).
+ */
+export function chromeExtensionOutdated(loaded: string | null, bundled: string): boolean {
+  if (!loaded) return true
+  const parts = (version: string) => version.split('.').map((n) => Number.parseInt(n, 10) || 0)
+  const a = parts(loaded), b = parts(bundled)
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) < (b[i] ?? 0)
+  }
+  return false
+}
+
 /** Credencial por computador, fora do código distribuído e sem acesso por páginas web. */
 export function writeChromeExtensionConnection(folder: string, connection: string) {
   const file = path.join(folder, 'connection.json')

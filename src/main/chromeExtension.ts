@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import path from 'node:path'
 import { ChromeBridge, type ChromeSession } from './chromeBridge'
-import { acknowledgeChromeExtensionBundle, syncChromeExtensionBundle, writeChromeExtensionConnection } from './chromeExtensionBundle'
+import { acknowledgeChromeExtensionBundle, chromeExtensionOutdated, syncChromeExtensionBundle, writeChromeExtensionConnection } from './chromeExtensionBundle'
 import type { ChromeExtensionSetup } from '../shared/types'
 import { markRecordingClick } from './recording'
 
@@ -14,7 +14,17 @@ export async function chromeExtensionSetup(): Promise<ChromeExtensionSetup> {
   const instance = await getBridge()
   const bundle = syncChromeExtensionBundle(sourceFolder(), app.getPath('userData'))
   writeChromeExtensionConnection(bundle.folder, (await instance.ready).connection)
-  return { ...bundle, connected: instance.connected }
+  const connected = instance.connected
+  return {
+    ...bundle, connected, loadedVersion: connected ? instance.extensionVersion : null,
+    outdated: connected && chromeExtensionOutdated(instance.extensionVersion, bundle.version)
+  }
+}
+
+let onOutdated: (() => void) | undefined
+/** Avisa quando o Chrome conecta com uma extensão mais antiga que a deste app (falta recarregá-la) */
+export function watchChromeExtensionVersion(listener: () => void) {
+  onOutdated = listener
 }
 
 export function acknowledgeChromeExtension(revision: string) {
@@ -41,6 +51,12 @@ function getBridge(): Promise<ChromeBridge> {
     const info = await instance.ready
     // o agente clica na página sem mover o ponteiro do sistema: a gravação de tela precisa saber onde foi
     instance.onClick = (point) => markRecordingClick(point.x, point.y)
+    instance.onVersion = (version) => {
+      try {
+        const bundled = (JSON.parse(readFileSync(path.join(sourceFolder(), 'manifest.json'), 'utf8')) as { version: string }).version
+        if (chromeExtensionOutdated(version, bundled)) onOutdated?.()
+      } catch (e) { console.error('Não consegui conferir a versão da extensão do Chrome:', e) }
+    }
     mkdirSync(path.dirname(file), { recursive: true })
     writeFileSync(file, JSON.stringify({ token, port: info.port }), { mode: 0o600 })
     return instance

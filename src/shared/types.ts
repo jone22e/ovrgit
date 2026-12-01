@@ -10,6 +10,10 @@ export interface ChromeExtensionSetup {
   revision: string
   needsGuide: boolean
   connected: boolean
+  /** Versão da extensão carregada no Chrome; null sem conexão ou quando ela é anterior à 1.0.7 (não informava) */
+  loadedVersion: string | null
+  /** Conectada, mas mais antiga que a deste app: falta recarregá-la em chrome://extensions */
+  outdated: boolean
 }
 
 export interface FileChange {
@@ -1212,6 +1216,8 @@ export interface OvseerApi {
   getSettings(): Promise<Settings>
   /** Extensão incluída no app e guia de instalação; a conexão é preparada automaticamente. */
   chromeExtensionSetup(): Promise<ChromeExtensionSetup>
+  /** O Chrome conectou com uma extensão mais antiga que a deste app */
+  onChromeExtensionOutdated(cb: () => void): () => void
   chromeExtensionAcknowledge(revision: string): Promise<void>
   chromeExtensionCopyFolder(): Promise<void>
   chromeExtensionPrepare(): Promise<string>

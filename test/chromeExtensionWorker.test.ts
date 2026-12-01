@@ -20,7 +20,7 @@ it('conecta automaticamente, acompanha mudanças de porta e respeita pausa e aut
   })
   const listener = () => ({ addListener: vi.fn() })
   const chrome = {
-    runtime: { id: 'a'.repeat(32), getURL: (file: string) => `chrome-extension://${'a'.repeat(32)}/${file}`, onMessage: listener(), onStartup: listener(), onInstalled: listener() },
+    runtime: { id: 'a'.repeat(32), getManifest: () => ({ version: '1.0.7' }), getURL: (file: string) => `chrome-extension://${'a'.repeat(32)}/${file}`, onMessage: listener(), onStartup: listener(), onInstalled: listener() },
     storage: { local: storage(local), session: storage(sessionStorage) },
     action: { setBadgeText: vi.fn(async () => {}), setBadgeBackgroundColor: vi.fn(async () => {}) },
     tabs: { query: vi.fn(async () => [{ id: 9, url: 'https://exemplo.test', title: 'Exemplo' }]), create: vi.fn(async () => ({ id: 9 })), remove: vi.fn(async () => {}), get: vi.fn(async () => ({ id: 9, url: 'https://exemplo.test', title: 'Exemplo' })), onRemoved: listener(), onUpdated: listener() },
@@ -86,7 +86,7 @@ it('retoma sozinho quando o app fica disponível depois da extensão, sem abrir 
   const local: Record<string, unknown> = {}
   const listener = () => ({ addListener: vi.fn() })
   const chrome = {
-    runtime: { id: 'a'.repeat(32), getURL: (f: string) => `chrome-extension://${'a'.repeat(32)}/${f}`, onMessage: listener(), onStartup: listener(), onInstalled: listener() },
+    runtime: { id: 'a'.repeat(32), getManifest: () => ({ version: '1.0.7' }), getURL: (f: string) => `chrome-extension://${'a'.repeat(32)}/${f}`, onMessage: listener(), onStartup: listener(), onInstalled: listener() },
     storage: {
       local: { get: async (k: string) => ({ [k]: local[k] }), set: async (v: object) => { Object.assign(local, v) }, remove: async (k: string) => { delete local[k] } },
       session: { get: async () => ({}), set: async () => {}, remove: async () => {} }
