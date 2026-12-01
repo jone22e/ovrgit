@@ -2,7 +2,7 @@
 
 O catálogo é global no servidor do Ovseer, independente do workspace. Cada usuário autenticado pode consultar e criar skills. Só o autor edita; a versão enviada na edição impede sobrescrever uma alteração concorrente.
 
-No app, abra **Biblioteca de skills** pelo ícone de camadas na barra lateral ou pelo menu da conta. Criar e editar publica o conteúdo para todos os usuários. Ativar é uma escolha local. A versão instalada permanece até o usuário escolher atualizar; desativar remove somente os diretórios gerenciados pelo app.
+No app, abra **Biblioteca de skills** pelo ícone de camadas na barra lateral ou pelo menu da conta. Criar e editar publica o conteúdo para todos os usuários. Ativar é uma escolha local. Quem ativou uma skill recebe as edições do autor automaticamente: o app confere a biblioteca ao abrir, a cada 15 minutos e ao consultar a biblioteca, e instala a versão nova de cada skill ativada que mudou (o autor, ao editar, já fica com a cópia local atualizada). Sem conta conectada ou sem rede, a versão instalada permanece e a conferência seguinte tenta de novo. Desativar remove somente os diretórios gerenciados pelo app.
 
 As skills ativadas são instaladas nas pastas de skills pessoais do Codex (`~/.agents/skills`) e do Claude (`~/.claude/skills`), em diretórios com prefixo `ovseer-`. Cada instalação tem identificação de origem; o app recusa substituir pastas não identificadas ou links externos. O conteúdo já instalado funciona sem rede. A biblioteca e a publicação exigem conexão com a conta do Ovseer.
 

@@ -1085,6 +1085,7 @@ app.whenReady().then(() => {
   services.setupServices({ icon, background: initialBackground })
   services.startAutostart()
   startScreenCapture(getSettings().captureShortcutKey)
+  skills.startSkillUpdates()
   // API local para os agentes ligarem e desligarem serviços sem passar pela tela (porta e token vão na nota de serviços)
   const apiReady = agentApi
     .startAgentApi({
@@ -1185,6 +1186,7 @@ function prepareQuit() {
   scheduler?.stop()
   agentChat.shutdownAgents()
   stopScreenCapture()
+  skills.stopSkillUpdates()
   recording.shutdownRecording()
   shutdownSimulators()
   killAllTerminals()
