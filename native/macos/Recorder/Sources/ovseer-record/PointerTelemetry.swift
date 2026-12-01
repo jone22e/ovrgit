@@ -63,6 +63,18 @@ final class PointerTelemetry: @unchecked Sendable {
         return (samples, events)
     }
 
+    /// Records a left click the system pointer never made (see `ClickParams`), stamped with the current host time.
+    func inject(clickAt point: CGPoint) {
+        let now = HostClock.nowNs()
+        lock.lock()
+        for transition in [RawPointerEvent.Transition.down, .up] {
+            events.append(
+                RawPointerEvent(
+                    hostNs: now, x: point.x, y: point.y, transition: transition, button: .left, clickCount: 1))
+        }
+        lock.unlock()
+    }
+
     private func samplePosition() {
         guard let location = CGEvent(source: nil)?.location else { return }
         let sample = RawPointerSample(hostNs: HostClock.nowNs(), x: location.x, y: location.y)

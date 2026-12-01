@@ -87,6 +87,9 @@ final class CommandServer: @unchecked Sendable {
                 out.respond(id: header.id, result: try await recorder.stop())
             case .recordingTime:
                 out.respond(id: header.id, result: try recorder.time())
+            case .recordingClick:
+                let params: ClickParams = try params(from: data)
+                out.respond(id: header.id, result: try recorder.click(x: params.x, y: params.y))
             }
         } catch let error as HelperError {
             out.fail(id: header.id, error: error)

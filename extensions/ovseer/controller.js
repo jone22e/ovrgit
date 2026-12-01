@@ -7,9 +7,11 @@ const pageUrl = (value) => value === 'about:blank' ? value : webUrl(value)
 
 /** Estado e permissões pertencem à extensão, nunca à página visitada. */
 export class BrowserController {
-  constructor(api, permission) {
+  constructor(api, permission, onClick = null) {
     this.api = api
     this.permission = permission
+    // Avisa o Ovseer de cada clique, com a posição na tela: é o que gera o zoom numa gravação de tela.
+    this.onClick = onClick
     this.sessions = new Map()
     this.owners = new Map()
     this.refs = new Map()
@@ -276,6 +278,22 @@ export class BrowserController {
       await this.cdp(tabId, 'Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button, clickCount: count })
       await this.cdp(tabId, 'Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button, clickCount: count })
     }
+    if (this.onClick) void this.screenPoint(tabId, point).then((screen) => this.onClick(screen)).catch(() => {})
+  }
+
+  /**
+   * Onde um ponto da página fica na tela, em pontos, com a origem no canto superior esquerdo da tela principal.
+   * A página ocupa a parte de baixo da janela a partir da borda esquerda; abas, barra de endereço e avisos ficam acima.
+   */
+  async screenPoint(tabId, point) {
+    const tab = await this.api.tabs.get(tabId)
+    const [win, zoom, view] = await Promise.all([
+      this.api.windows.get(tab.windowId), this.api.tabs.getZoom(tabId),
+      this.cdp(tabId, 'Runtime.evaluate', { expression: 'innerHeight', returnByValue: true })
+    ])
+    const screen = { x: win.left + point.x * zoom, y: win.top + win.height - view.result.value * zoom + point.y * zoom }
+    if (!Number.isFinite(screen.x) || !Number.isFinite(screen.y)) throw new Error('Posição do clique desconhecida.')
+    return screen
   }
 
   async movePointer(tabId, point, action = 'Movendo mouse') {
@@ -360,7 +378,7 @@ export class BrowserController {
     if (name === 'browser_tabs') {
       if (a.action === 'list') return (await this.api.tabs.query({})).filter((t) => t.url === 'about:blank' || /^https?:/.test(t.url)).map((t) => ({ tabId: t.id, title: t.title, url: t.url, owned: session.tabs.has(t.id), inUseByOtherConversation: this.owners.has(t.id) && this.owners.get(t.id) !== command.session, current: session.current === t.id }))
       if (a.action === 'new') {
-        return this.openTab(command.session, a.url ? webUrl(a.url) : 'about:blank', valid)
+        return this.openTab(command.session, a.url ? webUrl(a.url) : 'about:blank', valid, a.newWindow === true)
       }
       if (!Number.isInteger(a.tabId)) throw new Error('Informe o tabId real retornado por browser_tabs.')
       if (this.owners.has(a.tabId) && this.owners.get(a.tabId) !== command.session) throw new Error('Esta aba já está sendo usada por outra conversa.')
@@ -437,15 +455,16 @@ export class BrowserController {
     return `Ação concluída. Execute browser_snapshot para conferir o resultado.${this.fileChooserHint(tabId)}`
   }
 
-  async openTab(id, url, valid) {
-    const tab = await this.api.tabs.create({ url: 'about:blank', active: true })
+  async openTab(id, url, valid, newWindow = false) {
+    // Janela nova: a aba fica sozinha nela, e o usuário segue usando as abas dele sem interferir (gravação de tela).
+    const tab = newWindow ? (await this.api.windows.create({ url: 'about:blank', focused: true })).tabs[0] : await this.api.tabs.create({ url: 'about:blank', active: true })
     try {
       valid()
       await this.attachTab(id, tab.id)
       valid()
       if (url !== 'about:blank') await this.navigate(tab.id, url, valid)
       valid()
-      return { tabId: tab.id, url }
+      return { tabId: tab.id, url, ...(newWindow ? { newWindow: true } : {}) }
     } catch (e) { this.removed(tab.id); await this.api.tabs.remove(tab.id).catch(() => {}); throw e }
   }
 

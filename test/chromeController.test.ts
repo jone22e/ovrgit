@@ -244,4 +244,36 @@ describe('controle das abas na extensão Ovseer', () => {
     await controller.resume('a')
     expect(await call('browser_tabs', { action: 'new' })).toMatchObject({ tabId: 20 })
   })
+
+  it('abre a aba numa janela nova quando pedido, para a gravação de tela não depender das abas do usuário', async () => {
+    const { api, controller, infos, call } = setup()
+    const windows = { create: vi.fn(async () => ({ id: 7, tabs: [{ id: 20 }] })) }
+    Object.assign(api, { windows })
+    await controller.sync(infos)
+    expect(await call('browser_tabs', { action: 'new', url: 'https://nova.test', newWindow: true })).toEqual({ tabId: 20, url: 'https://nova.test/', newWindow: true })
+    expect(windows.create).toHaveBeenCalledWith({ url: 'about:blank', focused: true })
+    expect(api.tabs.create).not.toHaveBeenCalled()
+    expect(api.debugger.attach).toHaveBeenCalledWith({ tabId: 20 }, '1.3')
+  })
+
+  it('avisa onde cada clique caiu na tela, descontando a barra do navegador e o zoom da página', async () => {
+    const { api, controller, infos, call } = setup()
+    const clicks: { x: number; y: number }[] = []
+    controller.onClick = (point: { x: number; y: number }) => clicks.push(point)
+    // janela de 1200×800 em (100, 50), página com 700 de altura (100 de abas e barra de endereço acima)
+    Object.assign(api, { windows: { get: vi.fn(async () => ({ left: 100, top: 50, width: 1200, height: 800 })) } })
+    Object.assign(api.tabs, { get: vi.fn(async (id: number) => ({ id, url: 'https://exemplo.test', windowId: 7 })), getZoom: vi.fn(async () => 1) })
+    const send = api.debugger.sendCommand.getMockImplementation()!
+    let innerHeight = 700
+    api.debugger.sendCommand.mockImplementation(async (target: object, method: string, params: { expression?: string } = {}) =>
+      method === 'Runtime.evaluate' && params.expression === 'innerHeight' ? { result: { value: innerHeight } } : send(target, method, params))
+    await controller.sync(infos); await controller.attachTab('a', 10)
+    await call('browser_snapshot')
+    await call('browser_click', { ref: 'e1-123' })
+    await vi.waitFor(() => expect(clicks).toEqual([{ x: 130, y: 190 }]))
+    // com a página em 125%, o mesmo ponto (30, 40) e a mesma janela: a página tem 560 px CSS de altura
+    api.tabs.getZoom.mockResolvedValue(1.25); innerHeight = 560
+    await call('browser_click', { ref: 'e1-123' })
+    await vi.waitFor(() => expect(clicks[1]).toEqual({ x: 137.5, y: 200 }))
+  })
 })

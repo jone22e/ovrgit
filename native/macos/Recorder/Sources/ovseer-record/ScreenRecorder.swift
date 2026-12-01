@@ -109,6 +109,17 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         }
     }
 
+    /// Adds a click to the pointer telemetry as if the mouse had made it at this instant.
+    func click(x: Double, y: Double) throws -> EmptyResult {
+        try queue.sync {
+            guard phase == .recording, let telemetry else {
+                throw HelperError(.invalidState, "Not recording")
+            }
+            telemetry.observer.inject(clickAt: CGPoint(x: x, y: y))
+            return EmptyResult()
+        }
+    }
+
     func stop() async throws -> RecordingStopResult {
         let (stream, endNs, companions) = try queue.sync { () -> (SCStream?, Int64, CompanionTracks?) in
             guard phase == .recording || phase == .paused else {

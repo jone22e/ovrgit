@@ -23,6 +23,7 @@ public enum Method: String, Sendable {
     case recordingResume = "recording.resume"
     case recordingStop = "recording.stop"
     case recordingTime = "recording.time"
+    case recordingClick = "recording.click"
 }
 
 public enum ErrorCode: String, Codable, Sendable {
@@ -91,6 +92,13 @@ public enum SourceSelector: Decodable, Equatable, Sendable {
                 forKey: .kind, in: container, debugDescription: "unknown source kind \(kind)")
         }
     }
+}
+
+/// A click that did not go through the system pointer (an agent clicking a page through the browser extension),
+/// in global screen points with the origin at the top-left of the main display.
+public struct ClickParams: Decodable {
+    public let x: Double
+    public let y: Double
 }
 
 public struct TelemetryParams: Decodable {

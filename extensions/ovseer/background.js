@@ -2,7 +2,7 @@ import { BrowserController } from './controller.js'
 
 let connection = '', connected = false, error = '', loop, abort, generation = 0
 let retryTimer, retryDelay = 1000, changingConnection = false
-const controller = new BrowserController(chrome, (session, approved) => post('/permission', { session, approved }))
+const controller = new BrowserController(chrome, (session, approved) => post('/permission', { session, approved }), (point) => post('/click', point).catch(() => {}))
 
 function cancelRetry() { clearTimeout(retryTimer); retryTimer = undefined }
 function scheduleRetry() {

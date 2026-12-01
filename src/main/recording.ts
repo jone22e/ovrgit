@@ -437,6 +437,15 @@ async function mark(method: 'recording.pause' | 'recording.resume'): Promise<Rec
 export const pauseRecording = () => mark('recording.pause')
 export const resumeRecording = () => mark('recording.resume')
 
+/**
+ * Um clique que não passou pelo ponteiro do sistema (o agente clicando numa página pela extensão do Chrome), em
+ * pontos de tela. Entra na telemetria como os cliques reais, para a exportação aproximar a imagem ali.
+ */
+export function markRecordingClick(x: number, y: number) {
+  if (!active || active.paused || transition || !Number.isFinite(x) || !Number.isFinite(y)) return
+  request('recording.click', { x, y }).catch(() => undefined)
+}
+
 /** Fecha a sessão em disco com o que o ajudante gravou */
 async function finish(current: Active, result: StopResult): Promise<RecordingSession> {
   const clicks = zoomClicks(await readInteractions(current.dir), result.durationMs).length

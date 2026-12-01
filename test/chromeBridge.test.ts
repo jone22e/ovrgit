@@ -148,4 +148,14 @@ describe('extensão própria do Ovseer — ponte local', () => {
     await pending
     expect((await extension('/poll', { immediate: true })).commands).toEqual([])
   })
+
+  it('repassa os cliques avisados pela extensão e ignora posições inválidas', async () => {
+    const { bridge, extension } = await setup()
+    const clicks: { x: number; y: number }[] = []
+    bridge.onClick = (point) => clicks.push(point)
+    await extension('/click', { x: 130, y: 190 })
+    await extension('/click', { x: 'a', y: 2 })
+    await extension('/click', {})
+    expect(clicks).toEqual([{ x: 130, y: 190 }])
+  })
 })

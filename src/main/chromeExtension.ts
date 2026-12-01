@@ -5,6 +5,7 @@ import path from 'node:path'
 import { ChromeBridge, type ChromeSession } from './chromeBridge'
 import { acknowledgeChromeExtensionBundle, syncChromeExtensionBundle, writeChromeExtensionConnection } from './chromeExtensionBundle'
 import type { ChromeExtensionSetup } from '../shared/types'
+import { markRecordingClick } from './recording'
 
 let bridge: Promise<ChromeBridge> | undefined
 const sourceFolder = () => path.join(app.getAppPath(), 'extensions', 'ovseer')
@@ -38,6 +39,8 @@ function getBridge(): Promise<ChromeBridge> {
       await instance.ready
     }
     const info = await instance.ready
+    // o agente clica na página sem mover o ponteiro do sistema: a gravação de tela precisa saber onde foi
+    instance.onClick = (point) => markRecordingClick(point.x, point.y)
     mkdirSync(path.dirname(file), { recursive: true })
     writeFileSync(file, JSON.stringify({ token, port: info.port }), { mode: 0o600 })
     return instance

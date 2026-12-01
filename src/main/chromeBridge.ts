@@ -14,7 +14,7 @@ const tool = (name: string, description: string, properties: Record<string, obje
   ({ name, description, inputSchema: { type: 'object', properties, required, additionalProperties: false } })
 
 export const chromeTools: Tool[] = [
-  tool('browser_tabs', 'Liste, selecione, crie ou feche abas. new abre uma aba da conversa automaticamente; url é opcional. Para select/close, use o tabId real retornado na lista. Não use abas de outra conversa.', { action: { enum: ['list', 'select', 'new', 'close'] }, tabId: num, url: str }, ['action']),
+  tool('browser_tabs', 'Liste, selecione, crie ou feche abas. new abre uma aba da conversa automaticamente; url é opcional; newWindow true abre a aba numa janela nova do Chrome só dela (use ao gravar a tela: o usuário pode trocar de aba na janela dele sem estragar a gravação). Para select/close, use o tabId real retornado na lista. Não use abas de outra conversa.', { action: { enum: ['list', 'select', 'new', 'close'] }, tabId: num, url: str, newWindow: { type: 'boolean' } }, ['action']),
   tool('browser_snapshot', 'Leia a árvore de acessibilidade da aba, com referências para interagir. Capture novamente após navegar ou quando uma referência expirar.'),
   tool('browser_navigate', 'Navegue a aba da conversa para uma URL HTTP(S). Se ainda não houver aba, abre uma automaticamente.', { url: str }, ['url']),
   tool('browser_navigate_back', 'Volte uma página no histórico da aba.'),
@@ -69,6 +69,8 @@ export class ChromeBridge {
   private frontends = new Set<Server>()
   private closed = false
   private lastSeen = 0
+  /** Cada clique que a extensão faz numa página, em pontos de tela (origem no canto superior esquerdo da tela principal) */
+  onClick?: (point: { x: number; y: number }) => void
   private extensionRoute: string
 
   get connected(): boolean { return Date.now() - this.lastSeen < 35_000 }
@@ -178,6 +180,10 @@ export class ChromeBridge {
           if (session.state === 'stopped') this.cancelSession(session.id)
           this.poll?.()
           return json(res, 200, { ok: true, epoch: session.epoch })
+        }
+        if (url === `${this.extensionRoute}/click`) {
+          if (typeof data.x === 'number' && typeof data.y === 'number' && Number.isFinite(data.x) && Number.isFinite(data.y)) this.onClick?.({ x: data.x, y: data.y })
+          return json(res, 200, { ok: true })
         }
         if (url === `${this.extensionRoute}/result`) {
           const pending = this.pending.get(String(data.id))

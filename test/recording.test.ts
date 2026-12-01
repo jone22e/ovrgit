@@ -173,6 +173,8 @@ describe('instruções de gravação para os agentes', () => {
     expect(note).toContain('800 caracteres')
     expect(note).toContain('0.5, 1, 1.25, 1.5, 2, 3')
     expect(note).toContain('coordenadas x e y')
+    expect(note).toContain('"newWindow":true')
+    expect(note).toContain('browser_click')
     expect(note).toContain('Modo Plano')
   })
 })
