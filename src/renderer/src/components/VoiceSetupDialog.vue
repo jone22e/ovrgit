@@ -53,7 +53,8 @@ onUnmounted(() => offs.forEach((off) => off()))
         <span>{{ status.voiceReady ? '✓' : '○' }} Voz Isadora em cache</span>
       </div>
       <p v-if="status && !status.supported" class="voice-error">Voz local desativada neste sistema. O suporte atual é para macOS e Linux ARM64/x64.</p>
-      <template v-if="status && !status.ready && status.supported">
+      <p v-if="status && !status.ready && status.supported && status.serverToken" class="voice-progress">O download usa o acesso da sua conta do Ovseer. Não é preciso informar nenhum token.</p>
+      <template v-else-if="status && !status.ready && status.supported">
         <label for="hf-token">Token do Hugging Face{{ status.modelReady ? ' (opcional)' : ' para o primeiro download' }}</label>
         <input id="hf-token" v-model="token" type="password" autocomplete="off" placeholder="HF_TOKEN" />
         <small>Aceite os termos na <a href="#" @click.prevent="api.openExternal('https://huggingface.co/gradium/phonon-40m-pt')">página do modelo</a> antes do primeiro download. Se HF_TOKEN já estiver no ambiente, deixe vazio. O token digitado é usado só no download e não é salvo pelo Ovseer.</small>

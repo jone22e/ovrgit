@@ -386,6 +386,8 @@ export interface VoiceStatus {
   voiceReady: boolean
   ready: boolean
   installing: boolean
+  /** O servidor do Ovseer libera o download do modelo para a conta conectada: o usuário não digita token */
+  serverToken?: boolean
 }
 
 /** Situação da atualização do app. `unsupported`: rodando em desenvolvimento, sem pacote instalado */

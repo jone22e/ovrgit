@@ -78,3 +78,29 @@ describe('workspace exibido e conexão de deploy usam a mesma seleção', () => 
     expect(ovseer.deploymentConnection()).toBeNull()
   })
 })
+
+describe('token de voz liberado pelo servidor', () => {
+  const answer = (status: number, body: unknown) => vi.stubGlobal('fetch', vi.fn(async () => ({ ok: status < 400, status, text: async () => JSON.stringify(body) })))
+
+  it('pede o token com a conta conectada e o devolve só quando o servidor o entrega', async () => {
+    answer(200, { token: ' hf_do_servidor ' })
+    expect(await ovseer.voiceDownloadToken()).toBe('hf_do_servidor')
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith('https://ovseer.example/api/ovrgit/voice/token', expect.objectContaining({ method: 'GET', headers: expect.objectContaining({ Authorization: `Bearer ${token}` }) }))
+    answer(200, {})
+    expect(await ovseer.voiceDownloadToken()).toBeNull()
+  })
+
+  it('sem token no servidor, conta não liberada ou servidor antigo: segue sem ele, sem erro', async () => {
+    for (const status of [403, 404, 500]) {
+      answer(status, { error: 'indisponível' })
+      expect(await ovseer.voiceDownloadToken()).toBeNull()
+    }
+  })
+
+  it('sem conta conectada não chama o servidor', async () => {
+    rmSync(tokenFile, { force: true })
+    answer(200, { token: 'hf_do_servidor' })
+    expect(await ovseer.voiceDownloadToken()).toBeNull()
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled()
+  })
+})

@@ -105,7 +105,7 @@ export interface NarrationVoice {
    * próprio macOS, que o usuário adiciona nos Ajustes do Sistema.
    */
   missing: null | 'download' | 'system'
-  /** O download exige conta do Hugging Face com os termos do modelo aceitos */
+  /** O usuário precisa informar um token do Hugging Face: o modelo é de acesso restrito e o servidor do Ovseer não o libera para esta conta */
   needsToken: boolean
   /** Página do modelo a baixar */
   modelUrl: string | null

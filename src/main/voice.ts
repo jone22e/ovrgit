@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 import { findBinary, forgetBinary } from './cli'
+import { voiceDownloadToken } from './ovseer'
 import type { VoiceStatus } from '../shared/types'
 import { NARRATION_LANGUAGE_NAMES, NARRATION_LANGUAGES, systemVoiceFor, type NarrationLanguage, type NarrationVoice } from '../shared/recording'
 
@@ -102,12 +103,24 @@ function localVoice(name = PT.voice): string | null {
   return null
 }
 
+let serverToken: { at: number; available: boolean } | null = null
+/**
+ * O servidor do Ovseer libera o download dos modelos para esta conta? Guarda só a resposta, por alguns minutos: o
+ * token em si é pedido de novo na hora de baixar e não fica guardado.
+ */
+async function serverTokenAvailable(): Promise<boolean> {
+  if (!serverToken || Date.now() - serverToken.at > 5 * 60_000) serverToken = { at: Date.now(), available: !!(await voiceDownloadToken()) }
+  return serverToken.available
+}
+
 export async function voiceStatus(): Promise<VoiceStatus> {
   const binary = await voiceBinary()
   const modelReady = !!localModel()
   const voiceReady = !!localVoice()
   const supported = (process.platform === 'darwin' || process.platform === 'linux') && (process.arch === 'arm64' || process.arch === 'x64')
   return {
+    // só interessa enquanto falta baixar o modelo
+    serverToken: modelReady ? false : await serverTokenAvailable(),
     platform: process.platform, arch: process.arch,
     supported,
     installed: !!binary, modelReady, voiceReady, ready: supported && !!binary && modelReady && voiceReady,
@@ -183,13 +196,16 @@ export async function installVoice(token?: string, language: NarrationLanguage =
     if (!localModel(spec.repo) || !localVoice(spec.voice)) {
       broadcast('voice:progress', `Baixando o modelo e a voz ${spec.voice}…`)
       const dir = mkdtempSync(path.join(os.tmpdir(), 'ovseer-voice-'))
+      // O token digitado vale primeiro; sem ele, e para um modelo de acesso restrito, o do servidor do Ovseer,
+      // pela conta conectada. Nenhum dos dois é salvo: só vai no ambiente deste download.
+      const secret = token?.trim() || (spec.gated && !process.env.HF_TOKEN ? await voiceDownloadToken() : null) || ''
       try {
         try {
           await command(bin, ['--model', `hf://gradium/${spec.repo}`, '--voice', spec.voice, '--lang', spec.lang, '--quant', 'q8', '--device', 'cpu', '--output', path.join(dir, 'test.wav'), spec.phrase],
-            { ...process.env, ...(token?.trim() ? { HF_TOKEN: token.trim() } : {}) }, 30 * 60_000)
+            { ...process.env, ...(secret ? { HF_TOKEN: secret } : {}) }, 30 * 60_000)
         } catch (e) {
           const message = (e as Error).message
-          throw new Error(token?.trim() ? message.replaceAll(token.trim(), '[token oculto]') : message)
+          throw new Error(secret ? message.replaceAll(secret, '[token oculto]') : message)
         }
       } finally { rmSync(dir, { recursive: true, force: true }) }
     }
@@ -328,7 +344,8 @@ export async function narrationVoice(language: NarrationLanguage): Promise<Narra
   }
   const ready = !!(await voiceBinary()) && !!localModel(spec.repo) && !!localVoice(spec.voice)
   return {
-    language, name, voice: spec.voice, ready, missing: ready ? null : 'download', needsToken: spec.gated,
+    // com o token do servidor do Ovseer, o usuário não digita nada
+    language, name, voice: spec.voice, ready, missing: ready ? null : 'download', needsToken: spec.gated && !ready && !(await serverTokenAvailable()),
     modelUrl: `https://huggingface.co/gradium/${spec.repo}`, sizeMb: spec.sizeMb, license: spec.license
   }
 }

@@ -228,6 +228,17 @@ export async function createTask(input: OvseerNewTask): Promise<{ id: string; co
 export async function sharedSkills(): Promise<SkillSummary[]> {
   return (await api<{ skills: SkillSummary[] }>('GET', '/api/ovrgit/skills')).skills
 }
+/**
+ * O token do Hugging Face que o servidor do Ovseer guarda para liberar o download dos modelos de voz à conta
+ * conectada: assim o usuário não cria conta nem digita token. Fica só na memória, durante o download.
+ * null quando não há: sem conta conectada, servidor sem token, conta não liberada ou servidor antigo.
+ */
+export async function voiceDownloadToken(): Promise<string | null> {
+  try {
+    const r = await api<{ token?: unknown }>('GET', '/api/ovrgit/voice/token')
+    return typeof r?.token === 'string' && r.token.trim() ? r.token.trim() : null
+  } catch { return null }
+}
 export const recordSkillInstallations = (skillIds: string[]): Promise<{ ok: boolean }> => api('POST', '/api/ovrgit/skills/installations', { skillIds })
 export const sharedSkill = (id: string): Promise<SharedSkill> => api('GET', `/api/ovrgit/skills/${encodeURIComponent(id)}`)
 export const createSharedSkill = (input: SkillInput): Promise<SharedSkill> => api('POST', '/api/ovrgit/skills', input)
