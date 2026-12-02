@@ -49,6 +49,7 @@ export class SubagentHistory {
       if (update[field] !== undefined) Object.assign(node, { [field]: update[field] })
     }
     const ev = update.event
+    if (update.blocks?.length) node.blocks = update.blocks
     if (ev?.type === 'text') {
       const last = node.blocks.at(-1)
       if (last?.kind === 'text') last.text = (last.text + ev.delta).slice(-100_000)

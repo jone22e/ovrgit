@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { AgentContext, AgentEffort, AgentSession, KnownModels, ModelInfo, ProviderUsage, UsageWindow } from '../shared/types'
 import type { SubagentUpdate } from '../shared/subagents'
+import { CodexSubagentTranscript } from './codexSubagentTranscript'
 
 /**
  * Acompanha agentes de IA pelos registros locais que eles mesmos gravam. Nada sai do computador.
@@ -23,7 +24,7 @@ interface Tracked extends AgentSession {
   customTitle?: string
   codexIdentityRead?: boolean
   /** Vínculo nativo gravado no session_meta dos filhos do Codex. */
-  subagent?: { parentId: string; name: string; stopped?: boolean }
+  subagent?: { parentId: string; name: string; stopped?: boolean; transcript: CodexSubagentTranscript }
 }
 
 const sessionsDir = () => process.env.OVSEER_CODEX_DIR || path.join(os.homedir(), '.codex', 'sessions')
@@ -262,6 +263,7 @@ function apply(s: Tracked, line: string, live: boolean) {
     return
   }
   const p = o.payload ?? {}
+  s.subagent?.transcript.apply(o.type, p)
   const kind = `${o.type}/${p.type ?? ''}`
   if (o.type === 'session_meta') {
     // Filhos com fork carregam também os session_meta herdados do pai. A identidade é a primeira linha.
@@ -275,7 +277,11 @@ function apply(s: Tracked, line: string, live: boolean) {
     const spawn = source?.subagent?.thread_spawn
     if (typeof spawn?.parent_thread_id === 'string' && spawn.parent_thread_id !== s.id) {
       const name = typeof spawn.agent_path === 'string' ? spawn.agent_path.split('/').filter(Boolean).at(-1) : undefined
-      s.subagent = { parentId: spawn.parent_thread_id, name: name || (typeof spawn.agent_nickname === 'string' ? spawn.agent_nickname : '') || 'Subagente' }
+      s.subagent = {
+        parentId: spawn.parent_thread_id,
+        name: name || (typeof spawn.agent_nickname === 'string' ? spawn.agent_nickname : '') || 'Subagente',
+        transcript: new CodexSubagentTranscript(s.id, typeof spawn.agent_path === 'string' ? spawn.agent_path : undefined)
+      }
     }
   } else if (o.type === 'turn_context') {
     if (typeof p.cwd === 'string') s.cwd = p.cwd
@@ -417,6 +423,8 @@ function readNew(file: string, live: boolean, source: AgentSession['source']) {
   if (st.size < s.offset) {
     s.offset = 0 // arquivo recriado
     s.partial = ''
+    s.codexIdentityRead = false
+    s.subagent = undefined
   }
   if (st.size === s.offset) return
   const fd = openSync(file, 'r')
@@ -590,10 +598,13 @@ function emit() {
         id: `codex:${s.id}`, nativeId: s.id, provider: 'codex', name: s.subagent.name,
         parentId: s.subagent.parentId === root ? undefined : `codex:${s.subagent.parentId}`,
         status: s.running ? 'live' : s.subagent.stopped ? 'stopped' : 'done',
-        result: !s.running && !s.subagent.stopped ? s.lastMessage ?? undefined : undefined
+        result: !s.running && !s.subagent.stopped ? s.lastMessage ?? undefined : undefined,
+        activity: s.running ? s.subagent.transcript.activity : undefined
       }
-      const signature = JSON.stringify([root, update])
+      const { transcript } = s.subagent
+      const signature = JSON.stringify([root, update, transcript.revision])
       if (publishedSubagents.get(s.id) === signature) continue
+      if (transcript.blocks.length) update.blocks = structuredClone(transcript.blocks)
       handlers.onSubagent(root, update)
       publishedSubagents.set(s.id, signature)
     }

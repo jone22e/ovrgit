@@ -16,6 +16,7 @@ import AgentWindowMenu from './AgentWindowMenu.vue'
 import Icon from './Icon.vue'
 import Modal from './Modal.vue'
 import RepoIcon from './RepoIcon.vue'
+import SubagentConversation from './SubagentConversation.vue'
 
 /**
  * Gerenciador de agentes (orquestrador): todas as conversas abertas, de qualquer projeto, em cartões à esquerda, e a
@@ -208,6 +209,9 @@ const allOrder = computed(() => [...snaps.value].sort((a, b) =>
 /** Os que estão na tela: é sobre esta lista que valem as setas e os atalhos ⌘1–9 */
 const order = computed(() => compactList.value ? listSections.value.flatMap((section) => section.agents) : allOrder.value.filter(pass))
 const selUid = ref<string | null>(null)
+const selectedSubagent = ref<{ uid: string; id: string } | null>(null)
+const subagentParent = computed(() => snaps.value.find((a) => a.uid === selectedSubagent.value?.uid))
+const activeSubagent = computed(() => subagentParent.value?.subagents?.find((a) => a.id === selectedSubagent.value?.id))
 const sel = computed(() => order.value.find((a) => a.uid === selUid.value) ?? null)
 const root = ref<HTMLElement>()
 function select(a: AgentSnapshot | undefined) {
@@ -217,6 +221,10 @@ function select(a: AgentSnapshot | undefined) {
 }
 function onKey(e: KeyboardEvent) {
   if (state.tab !== 'agents' || planUid.value || document.querySelector('.backdrop')) return
+  if (e.key === 'Escape' && activeSubagent.value) {
+    e.preventDefault()
+    return closeSubagent()
+  }
   if (compactList.value && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault()
     searchInput.value?.focus()
@@ -233,6 +241,7 @@ function onKey(e: KeyboardEvent) {
     e.preventDefault()
     select(order.value[Math.max(0, i - 1)])
   } else if (e.key === 'Enter' && sel.value) {
+    if (el?.closest('button, a, summary')) return
     e.preventDefault()
     show(sel.value)
   } else if (e.key === 'Escape') selUid.value = null
@@ -260,6 +269,7 @@ function act(a: AgentSnapshot, action: AgentAction) {
   api.agentAct(a.uid, action).catch(() => undefined)
 }
 function show(a: AgentSnapshot) {
+  selectedSubagent.value = null
   markSeen(a)
   api.agentShow(a.uid).catch(() => undefined)
 }
@@ -326,7 +336,7 @@ const { frozen, freeze, unfreeze, dispose: disposeDock } = useDockVisibility(api
 let areaRaf = 0
 function updateArea() {
   const el = dockEl.value
-  if (!el) return api.orchestratorArea(null)
+  if (!el || activeSubagent.value) return api.orchestratorArea(null)
   const r = el.getBoundingClientRect()
   if (dockCovered(el, r)) return void freeze()
   unfreeze({ x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) })
@@ -335,6 +345,13 @@ function reportArea() {
   cancelAnimationFrame(areaRaf)
   areaRaf = requestAnimationFrame(updateArea)
 }
+watch(activeSubagent, (value, previous) => {
+  if (!value) selectedSubagent.value = null
+  if (!!value !== !!previous) reportArea()
+}, { flush: 'post' })
+watch(() => state.showDock, (shown) => {
+  if (!shown) selectedSubagent.value = null
+})
 let sizeObs: ResizeObserver | undefined
 let domObs: MutationObserver | undefined
 watch([dockEl, bodyEl], ([el, body]) => {
@@ -383,6 +400,16 @@ function pick(a: AgentSnapshot) {
   select(a)
   if (!state.showDock) setShowDock(true)
   show(a)
+}
+function openSubagent(parent: AgentSnapshot, id: string) {
+  select(parent)
+  selectedSubagent.value = { uid: parent.uid, id }
+  if (!state.showDock) setShowDock(true)
+}
+function closeSubagent() {
+  const parent = subagentParent.value
+  selectedSubagent.value = null
+  if (parent) pick(parent)
 }
 </script>
 
@@ -437,14 +464,14 @@ function pick(a: AgentSnapshot) {
             <button v-if="section.kind === 'done' || section.kind === 'unread'" type="button" class="ghost archive-date" :title="$t('Arquivar todas deste grupo (continuam em Conversas)')" :aria-label="$t('Arquivar todas: {value1} · {value2}', { value1: (section.label), value2: (section.agents.length) })" @click="archiveDateGroup(section.agents)"><Icon name="archive" :size="12" /></button>
           </h3>
           <div class="list-rows">
-            <AgentBranch v-for="a in section.agents" :key="a.uid" :a="a" :n="numberOf(a)" :now="now" :selected="selUid === a.uid || !!a.docked" :fresh="isNew(a)" :stalled="stalled(a)" compact @pick="pick(a)" @act="(action) => act(a, action)" @unread="markUnread(a)" />
+            <AgentBranch v-for="a in section.agents" :key="a.uid" :a="a" :n="numberOf(a)" :now="now" :selected="activeSubagent ? a.uid === selectedSubagent?.uid : selUid === a.uid || !!a.docked" :subagent-id="a.uid === selectedSubagent?.uid ? selectedSubagent.id : undefined" :fresh="isNew(a)" :stalled="stalled(a)" compact @pick="pick(a)" @subagent="openSubagent(a, $event)" @act="(action) => act(a, action)" @unread="markUnread(a)" />
           </div>
         </section>
         <p v-if="snaps.length && !order.length" class="list-no-match">{{ $t('Nenhum agente corresponde à busca.') }}</p>
       </template>
       <section v-else-if="order.length" class="orch-list">
         <div class="list">
-          <AgentBranch v-for="a in order" :key="a.uid" :a="a" :n="numberOf(a)" :now="now" :selected="selUid === a.uid || !!a.docked" :fresh="isNew(a)" :stalled="stalled(a)" @pick="pick(a)" @act="(action) => act(a, action)" @unread="markUnread(a)" />
+          <AgentBranch v-for="a in order" :key="a.uid" :a="a" :n="numberOf(a)" :now="now" :selected="activeSubagent ? a.uid === selectedSubagent?.uid : selUid === a.uid || !!a.docked" :subagent-id="a.uid === selectedSubagent?.uid ? selectedSubagent.id : undefined" :fresh="isNew(a)" :stalled="stalled(a)" @pick="pick(a)" @subagent="openSubagent(a, $event)" @act="(action) => act(a, action)" @unread="markUnread(a)" />
         </div>
       </section>
 
@@ -482,17 +509,20 @@ function pick(a: AgentSnapshot) {
       <div class="dock">
         <!-- a janela presa cobre exatamente esta área -->
         <div ref="dockEl" class="dock-area">
-          <!-- a foto da conversa, enquanto algo cobre a área (a vista fica escondida por baixo do que cobre) -->
-          <img v-if="frozen" :src="frozen" class="dock-frozen" alt="" />
-          <div v-if="docked" class="dock-under">
-            <span class="dot" :class="docked.status" />
-            <strong class="ellipsis">{{ docked.title }}</strong>
-          </div>
-          <div v-else class="dock-empty">
-            <Icon name="bot" :size="28" />
-            <p>{{ snaps.length ? $t('Escolha um agente nos cartões: a conversa aparece aqui.') : $t('Nenhum agente aberto.') }}</p>
-            <button class="primary" :disabled="!state.repo" @click="openNewAgent()"><Icon name="squarePen" :size="14" /> {{ $t('Novo agente') }}</button>
-          </div>
+          <SubagentConversation v-if="activeSubagent && subagentParent" :key="`${subagentParent.uid}:${activeSubagent.id}`" :parent="subagentParent" :agent="activeSubagent" @close="closeSubagent" />
+          <template v-else>
+            <!-- A foto aparece enquanto um menu ou diálogo cobre a vista nativa. -->
+            <img v-if="frozen" :src="frozen" class="dock-frozen" alt="" />
+            <div v-if="docked" class="dock-under">
+              <span class="dot" :class="docked.status" />
+              <strong class="ellipsis">{{ docked.title }}</strong>
+            </div>
+            <div v-else class="dock-empty">
+              <Icon name="bot" :size="28" />
+              <p>{{ snaps.length ? $t('Escolha um agente nos cartões: a conversa aparece aqui.') : $t('Nenhum agente aberto.') }}</p>
+              <button class="primary" :disabled="!state.repo" @click="openNewAgent()"><Icon name="squarePen" :size="14" /> {{ $t('Novo agente') }}</button>
+            </div>
+          </template>
         </div>
       </div>
     </template>

@@ -1,6 +1,7 @@
 import type { AgentBlock, AgentChatEvent } from './types'
 
 export type SubagentStatus = 'live' | 'done' | 'error' | 'stopped'
+export type SubagentBlock = AgentBlock | { kind: 'request'; text: string }
 export interface SubagentSummary {
   id: string
   parentId?: string
@@ -18,7 +19,7 @@ export interface SubagentDetail extends SubagentSummary {
   prompt?: string
   requests?: string[]
   result?: string
-  blocks: AgentBlock[]
+  blocks: SubagentBlock[]
 }
 export interface SubagentUpdate {
   id: string
@@ -30,6 +31,7 @@ export interface SubagentUpdate {
   result?: string
   status?: SubagentStatus
   activity?: string
+  blocks?: SubagentBlock[]
   event?: Extract<AgentChatEvent, { type: 'text' | 'tool' | 'toolResult' | 'thinking' | 'done' }>
 }
 

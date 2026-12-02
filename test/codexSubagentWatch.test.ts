@@ -86,4 +86,42 @@ describe('subagentes nos registros atuais do Codex', () => {
     await vi.advanceTimersByTimeAsync(5000)
     expect(onSubagent).toHaveBeenCalledExactlyOnceWith('root', expect.objectContaining({ status: 'stopped', result: undefined }))
   })
+
+  it('acompanha só o histórico do filho, incluindo pedidos e ferramentas registradas na sessão', async () => {
+    const { session, onSubagent } = setup()
+    session('root')
+    const child = session('child', 'root')
+    appendFileSync(child,
+      line({ type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Mensagem antiga do principal' }] } }) +
+      line({ type: 'event_msg', payload: { type: 'item_completed', thread_id: 'root' } }) +
+      line({ type: 'response_item', payload: {
+        type: 'agent_message', author: '/root', recipient: '/root/child', content: [
+          { type: 'input_text', text: 'Message Type: request\nTask name: /root\nSender: /root\nPayload:\nVerifique o projeto' },
+          { type: 'encrypted_content', encrypted_content: 'conteúdo não exibido' }
+        ]
+      } }) +
+      line({ type: 'response_item', payload: { type: 'function_call', call_id: 'check', name: 'exec_command', arguments: '{"cmd":"npm test"}' } }))
+    startAgentWatch({ onUpdate: () => {}, onFinished: () => {}, onSubagent })
+    expect(onSubagent).toHaveBeenCalledExactlyOnceWith('root', expect.objectContaining({
+      status: 'live', activity: 'exec_command',
+      blocks: [
+        { kind: 'request', text: 'Verifique o projeto' },
+        expect.objectContaining({ kind: 'tool', id: 'check', detail: '{"cmd":"npm test"}' })
+      ]
+    }))
+    onSubagent.mockClear()
+    appendFileSync(child,
+      line({ type: 'response_item', payload: { type: 'function_call_output', call_id: 'check', output: [{ type: 'input_text', text: 'Testes passaram' }] } }) +
+      line({ type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Projeto verificado' }] } }) +
+      line({ type: 'event_msg', payload: { type: 'task_complete', last_agent_message: 'Projeto verificado' } }))
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(onSubagent).toHaveBeenCalledExactlyOnceWith('root', expect.objectContaining({
+      status: 'done', result: 'Projeto verificado',
+      blocks: [
+        { kind: 'request', text: 'Verifique o projeto' },
+        expect.objectContaining({ kind: 'tool', id: 'check', output: 'Testes passaram' }),
+        { kind: 'text', text: 'Projeto verificado' }
+      ]
+    }))
+  })
 })
