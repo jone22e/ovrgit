@@ -518,7 +518,7 @@ function pick(a: AgentSnapshot) {
 .dock { flex: 0 1 auto; min-width: 0; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--border); }
 /* o fundo imita a janela presa (cabeçalho em cima, corpo embaixo): os cantos arredondados dela ficam invisíveis */
 .dock-area { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: linear-gradient(var(--panel) 0 var(--titlebar), var(--bg) var(--titlebar)); }
-.dock-frozen { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; display: block; }
+.dock-frozen { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; display: block; object-fit: cover; object-position: top left; }
 .dock-resizer { width: 5px; margin: 0 -2px; cursor: col-resize; position: relative; z-index: 2; flex: none; }
 .dock-resizer::after { content: ''; position: absolute; left: 2px; top: 0; bottom: 0; width: 1px; background: var(--border); }
 .dock-resizer:hover::after { background: var(--accent); width: 2px; left: 1.5px; }
