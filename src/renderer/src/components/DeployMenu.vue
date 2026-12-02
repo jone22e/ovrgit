@@ -114,9 +114,9 @@ const lockedWithoutOperation = computed(() => lock.value?.status === 'active' &&
 const remoteResult = computed(() => remoteReleaseResult(lock.value, current.value))
 const remoteSucceeded = computed(() => !!remoteResult.value && ['completed', 'critical_passed'].includes(lock.value?.lock?.result?.status ?? ''))
 const triggerState = computed(() => {
+  if (executing.value) return { label: runningStep.value ? `Deploy ${runningStep.value.index}/${steps.value.length}` : 'Deploy em execução', tone: 'live' }
   if (busy.value === 'plan') return { label: 'Planejando', tone: 'live' }
   if (busy.value === 'run') return { label: 'Iniciando', tone: 'live' }
-  if (executing.value) return { label: runningStep.value ? `Deploy ${runningStep.value.index}/${steps.value.length}` : 'Deploy em execução', tone: 'live' }
   if (consoleState.value === 'ready') {
     if (planning.value && plan.value) return { label: 'Aprovar deploy', tone: 'approval' }
     if (lockedWithoutOperation.value) return { label: 'Trava ativa', tone: 'notice' }
@@ -149,6 +149,7 @@ const cleanErr = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Er
 const emptySnap = (): DeploySnapshot => ({ console: 'stopped', origin: '', operation: null, releases: [], current: null, expectedTests: 0, lockSupported: true })
 
 async function loadManifest() {
+  stopPlanning()
   manifest.value = null
   manifestError.value = ''
   snap.value = null
@@ -223,7 +224,6 @@ async function toggle() {
   confirmUnlock.value = false
   confirmResume.value = false
   authCode.value = ''
-  stopPlanning()
   void refreshAuthStatus()
   await refresh()
   void refreshLock()
@@ -254,6 +254,7 @@ function startPlanning() {
 }
 
 async function makePlan() {
+  if (consoleState.value !== 'ready' || operation.value || busy.value === 'run') return
   const request = ++planRequest
   busy.value = 'plan'
   plan.value = null
@@ -286,7 +287,7 @@ watch(target, (t) => {
 const changeReasons = computed(() => (plan.value?.plan.plan?.reasons ?? []).slice(0, 6))
 
 async function runDeploy() {
-  if (!plan.value || !codeOk.value || busy.value === 'run') return
+  if (!plan.value || !codeOk.value || busy.value === 'run' || consoleState.value !== 'ready' || operation.value) return
   busy.value = 'run'
   try {
     const tag = plan.value.plan.tag
@@ -428,8 +429,8 @@ watch(repoRoot, () => void loadManifest())
 
       <p v-if="manifestError" class="msg err" role="alert">{{ manifestError }}</p>
       <template v-else>
-        <p v-if="!snap" class="msg"><span class="spinner" /> {{ $t('Consultando o console de deploy…') }}</p>
-        <div v-else-if="consoleState === 'stopped'" class="console-off">
+        <p v-if="!snap && !planning" class="msg"><span class="spinner" /> {{ $t('Consultando o console de deploy…') }}</p>
+        <div v-else-if="snap && consoleState === 'stopped' && !planning" class="console-off">
           <template v-if="snap.service && !snap.service.registered">
             <p>{{ $t('O console de deploy ainda não está nos seus Serviços.') }}</p>
             <p class="proposal"><strong>{{ snap.service.name }}</strong><span class="mono">{{ snap.service.command }}</span><span class="ellipsis">{{ snap.service.cwd }}</span></p>
@@ -440,8 +441,8 @@ watch(repoRoot, () => void loadManifest())
             <button class="small primary" :disabled="busy === 'console'" @click="startConsole">{{ $t('Ligar console') }}</button>
           </template>
         </div>
-        <p v-else-if="consoleState === 'starting' && !current" class="msg"><span class="spinner" /> {{ $t('Aguardando resposta do console de deploy…') }}</p>
-        <p v-else-if="consoleState === 'error' && !current" class="msg err" role="alert">{{ snap.error }}</p>
+        <p v-else-if="consoleState === 'starting' && !current && !planning" class="msg"><span class="spinner" /> {{ $t('Aguardando resposta do console de deploy…') }}</p>
+        <p v-else-if="consoleState === 'error' && !current && !planning" class="msg err" role="alert">{{ snap?.error }}</p>
         <div v-if="consoleState === 'ready' && lockSupported && lockError" class="lockbar broken">
           <Icon name="alert" :size="14" />
           <span class="txt">{{ $t('Não consegui consultar a trava compartilhada:') }} {{ lockError }}</span>
@@ -460,14 +461,11 @@ watch(repoRoot, () => void loadManifest())
           </template>
         </div>
 
-        <p v-if="lockedWithoutOperation" class="msg">{{ $t('As etapas são do histórico local. A trava indica uma reserva, e a execução ainda precisa ser confirmada.') }}</p>
-        <p v-else-if="remoteResult" class="msg">{{ remoteResult }}</p>
-
-        <template v-if="planning && consoleState === 'ready' && !operation">
+        <template v-if="planning && !operation">
           <template v-if="targets.length">
             <h3 class="heading">{{ $t('Novo deploy') }}</h3>
             <div class="targets" :aria-label="$t('Alvo do deploy')">
-              <button v-for="t in targets" :key="t.id" class="small" :class="{ primary: target === t.id }" :aria-pressed="target === t.id" :disabled="busy === 'run'" @click="target = t.id">{{ t.title }}</button>
+              <button v-for="t in targets" :key="t.id" class="small" :class="{ primary: target === t.id }" :aria-pressed="target === t.id" :disabled="busy === 'run' || consoleState !== 'ready'" @click="target = t.id">{{ t.title }}</button>
             </div>
           </template>
           <template v-if="targets.length && !target">
@@ -492,7 +490,7 @@ watch(repoRoot, () => void loadManifest())
             <p class="meta">{{ isScript ? $t('Aguardando aprovação') : buildLine(plan) }}</p>
             <label v-if="!isScript" class="check" :title="$t('Loja virtual antes de Sistemas')">
               {{ $t('Typesense primeiro') }}
-              <input v-model="typesenseFirst" type="checkbox" class="switch" role="switch" :disabled="busy === 'run'" />
+              <input v-model="typesenseFirst" type="checkbox" class="switch" role="switch" :disabled="busy === 'run' || consoleState !== 'ready'" />
             </label>
             <ul v-if="plan.plan.plan?.warnings?.length" class="warnings">
               <li v-for="w in plan.plan.plan.warnings" :key="w">{{ w }}</li>
@@ -504,7 +502,7 @@ watch(repoRoot, () => void loadManifest())
             </div>
             <form v-else class="auth" @submit.prevent="runDeploy">
               <input v-if="!authenticated" v-model="authCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="mono code" :placeholder="$t('Código 2FA')" :aria-label="$t('Código do aplicativo autenticador')" spellcheck="false" :disabled="busy === 'run'" />
-              <button type="submit" class="approve-btn" :disabled="busy === 'run' || !codeOk" :aria-label="$t('Aprovar e iniciar o deploy {value1}', { value1: (plan.plan.tag) })">{{ busy === 'run' ? $t('Iniciando…') : $t('Aprovar') }}</button>
+              <button type="submit" class="approve-btn" :disabled="busy === 'run' || !codeOk || consoleState !== 'ready'" :aria-label="$t('Aprovar e iniciar o deploy {value1}', { value1: (plan.plan.tag) })">{{ busy === 'run' ? $t('Iniciando…') : $t('Aprovar') }}</button>
             </form>
 
             <div class="actions">
@@ -525,12 +523,17 @@ watch(repoRoot, () => void loadManifest())
             <h3 class="heading err">{{ $t('Falha ao preparar o plano') }}</h3>
             <p class="meta err" role="alert">{{ planError || $t('Não foi possível gerar o plano.') }}</p>
             <div class="actions">
-              <button class="small primary" @click="makePlan">{{ $t('Planejar novamente') }}</button>
+              <button class="small primary" :disabled="consoleState !== 'ready'" @click="makePlan">{{ $t('Planejar novamente') }}</button>
               <button class="ghost small" @click="stopPlanning">{{ $t('Voltar') }}</button>
             </div>
           </template>
+          <div v-if="consoleState !== 'ready'" class="console-notice" :title="snap?.error">
+            <span>{{ consoleState === 'stopped' ? $t('O console de deploy está parado.') : $t('Console sem resposta') }}</span>
+            <button v-if="consoleState !== 'stopped'" type="button" class="ghost small retry" @click="refresh">{{ $t('Tentar agora') }}</button>
+          </div>
         </template>
         <template v-else>
+          <p v-if="lockedWithoutOperation && consoleState === 'ready'" class="msg">{{ $t('As etapas são do histórico local. A trava indica uma reserva, e a execução ainda precisa ser confirmada.') }}</p>
           <template v-if="current || operation">
             <div class="summary">
               <div class="tagline">
@@ -549,12 +552,13 @@ watch(repoRoot, () => void loadManifest())
                 <span class="mono">{{ current.tag }}</span><template v-if="current.target"> · {{ targetTitle(current.target) }}</template><template v-if="failedTests !== null"> · {{ failedTests }} {{ failedTests === 1 ? $t('falha') : $t('falhas') }} {{ $t('nos testes') }}</template>
                 <template v-if="isLiveRelease(current) && consoleState === 'ready'"> {{ $t('· sem operação local') }}</template>
               </p>
+              <p v-if="remoteResult && !lockedWithoutOperation && !operation" class="meta">{{ remoteResult }}</p>
             </div>
             <div v-if="operation || failed" class="progress" aria-hidden="true"><span v-for="s in steps" :key="s.id" :class="s.status" /></div>
             <pre v-if="failed && failure && failure.detail !== failureTitle" class="failure-detail">{{ failure.detail }}</pre>
-            <div v-if="consoleState !== 'ready' && current" class="console-notice" :title="snap?.error">
+            <div v-if="consoleState !== 'ready' && consoleState !== 'stopped' && current" class="console-notice" :title="snap?.error">
               <span>{{ $t('Console sem resposta') }}{{ snapshotAge }}</span>
-              <button v-if="consoleState !== 'stopped'" type="button" class="ghost small retry" @click="refresh">{{ $t('Tentar agora') }}</button>
+              <button type="button" class="ghost small retry" @click="refresh">{{ $t('Tentar agora') }}</button>
             </div>
           </template>
           <p v-else-if="consoleState === 'ready'" class="msg">{{ $t('Nenhuma release registrada neste computador.') }}</p>
@@ -571,9 +575,9 @@ watch(repoRoot, () => void loadManifest())
                 <button class="small danger" :disabled="busy === 'cancel' || !!operation.cancel_requested_at" @click="cancelDeploy">{{ $t('Confirmar interrupção') }}</button>
               </template>
             </template>
-            <template v-else-if="consoleState === 'ready' || (current && isSuccessfulRelease(current))">
-              <button v-if="!confirmResume" class="small primary new-action" :disabled="consoleState !== 'ready' || lockedWithoutOperation || !!lockError || lockLoading || busy !== ''" :title="consoleState !== 'ready' ? $t('Aguarde o console responder') : lockedWithoutOperation &amp;&amp; lock ? lockLine(lock, now) : $t('Gera o plano para aprovação')" @click="startPlanning">{{ failed ? $t('Planejar novamente') : $t('Novo deploy') }}</button>
-              <template v-if="consoleState === 'ready' && !isScript && current?.status === 'failed' && !remoteSucceeded">
+            <template v-else-if="consoleState === 'ready'">
+              <button v-if="!confirmResume" class="small primary new-action" :disabled="lockedWithoutOperation || !!lockError || lockLoading || busy !== ''" :title="lockedWithoutOperation &amp;&amp; lock ? lockLine(lock, now) : $t('Gera o plano para aprovação')" @click="startPlanning">{{ failed ? $t('Planejar novamente') : $t('Novo deploy') }}</button>
+              <template v-if="!isScript && current?.status === 'failed' && !remoteSucceeded">
                 <button v-if="!confirmResume" class="ghost small" :disabled="lockedWithoutOperation || busy !== ''" :title="$t('Retoma {value1} de onde parou', { value1: (current.tag) })" @click="totp ? (confirmResume = true, authCode = '') : openDeploySettings()">{{ $t('Retomar') }}</button>
                 <template v-else>
                   <input v-if="!authenticated" v-model="authCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="mono code" :placeholder="$t('Código 2FA')" :aria-label="$t('Código do aplicativo autenticador')" spellcheck="false" @keydown.enter.prevent="codeOk && busy !== 'resume' && resumeDeploy()" />

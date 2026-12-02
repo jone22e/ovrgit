@@ -26,15 +26,17 @@ function menu() {
   const busy = ref('')
   const confirmCancel = ref(false)
   const plan = ref<DeployPlanResult | null>(null)
+  const codeOk = ref(false)
+  const remoteResult = ref('')
   const failure = computed(() => releaseFailure(current.value, steps.value))
   const bindings = {
     snap, current, manifest, consoleState: computed(() => snap.value?.console ?? 'loading'), steps, stepsOpen,
     operation: computed(() => snap.value?.operation ?? null),
     runningStep: computed(() => steps.value.find((s) => s.status === 'running')),
     open: true, menuLeft: 16, triggerState: { label: 'Deploy', tone: 'neutral' }, manifestError: '', activeDeploy: null,
-    lockedWithoutOperation: false, remoteResult: '', remoteSucceeded: false, lockSupported: true, lockError: '', lockLoading: false, lock: null,
+    lockedWithoutOperation: false, remoteResult, remoteSucceeded: false, lockSupported: true, lockError: '', lockLoading: false, lock: null,
     planning, plan, busy, planDetailsOpen: false, targets: [], target: '', typesenseFirst: false,
-    totp: true, authenticated: false, authCode: '', codeOk: false, buildLine: () => 'backend e frontend',
+    totp: true, authenticated: false, authCode: '', codeOk, buildLine: () => 'backend e frontend',
     historyOpen: false, isScript: false, expanded: null, confirmCancel, confirmResume: false,
     attemptRejected: false, failure, failed: computed(() => current.value?.status === 'failed' && !snap.value?.operation),
     failureTitle: computed(() => failure.value?.detail.split('\n')[0]),
@@ -53,7 +55,7 @@ function menu() {
     app.config.warnHandler = (message) => { throw new Error(message) }
     return renderToString(app)
   }
-  return { snap, html, stepsOpen, planning, busy, plan, confirmCancel }
+  return { snap, html, stepsOpen, planning, busy, plan, confirmCancel, codeOk, remoteResult }
 }
 
 describe('etapas no dropdown de deploy', () => {
@@ -107,6 +109,28 @@ describe('etapas no dropdown de deploy', () => {
     expect(approval).not.toContain('Commit')
   })
 
+  it('mantém o plano em primeiro plano quando o console para de responder', async () => {
+    const { snap, html, planning, busy, plan, codeOk, remoteResult } = menu()
+    snap.value = preserveDeployHistory({ ...empty('ready'), current: { tag: 'v1', status: 'critical_passed', phases: {} } }, empty('starting'))
+    remoteResult.value = 'Gate crítico aprovado em outro computador'
+    planning.value = true
+    busy.value = 'plan'
+
+    const waiting = await html()
+    expect(waiting).toContain('Preparando o plano')
+    expect(waiting).toContain('Cancelar</button>')
+    expect(waiting).toContain('Console sem resposta')
+    expect(waiting).not.toContain('Gate crítico aprovado')
+    expect(waiting).not.toContain('Novo deploy</button>')
+
+    busy.value = ''
+    codeOk.value = true
+    plan.value = { plan_id: 'p2', plan: { tag: 'v2', commit: '12345678', previous_tag: 'v1', order: 'Sistemas' } }
+    expect(await html()).toMatch(/class="approve-btn" disabled[^>]*>Aprovar<\/button>/)
+    snap.value = { ...snap.value, console: 'ready' }
+    expect(await html()).toMatch(/class="approve-btn" aria-label="Aprovar e iniciar o deploy v2">Aprovar<\/button>/)
+  })
+
   it('resume o deploy ativo, a falha e a última conclusão com o console indisponível', async () => {
     const { snap, html, confirmCancel } = menu()
     const operation = { operation_id: 'op', name: 'run', started_at: '', release_tag: 'v1', cancellable: true }
@@ -135,6 +159,6 @@ describe('etapas no dropdown de deploy', () => {
     expect(done).toContain('0 falhas nos testes')
     expect(done).toContain('Console sem resposta · dados de 2 min atrás')
     expect(done).toContain('Tentar agora</button>')
-    expect(done).toMatch(/class="small primary new-action" disabled[^>]*>Novo deploy<\/button>/)
+    expect(done).not.toContain('Novo deploy</button>')
   })
 })
