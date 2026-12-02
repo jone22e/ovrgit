@@ -371,8 +371,12 @@ async function toggleStep(s: DeployStepView) {
   }
 }
 
-async function copyStepError(s: DeployStepView) {
+function copyStepError(s: DeployStepView) {
   const text = [s.error, !logLoading.value ? logText.value : ''].filter(Boolean).join('\n\n')
+  return copyError(text)
+}
+
+async function copyError(text: string) {
   try {
     await navigator.clipboard.writeText(text)
     toast(translate('Erro copiado.'))
@@ -547,7 +551,12 @@ watch(repoRoot, () => void loadManifest())
               </div>
               <p v-if="operation" class="meta">{{ runningStep ? $t('Etapa {value1} de {value2}', { value1: (runningStep.index), value2: (steps.length) }) : operation.name }}</p>
               <p v-else-if="attemptRejected && current?.last_attempt" class="meta">{{ $t('Retomada de') }} {{ date(current.last_attempt.finished_at) }} · {{ current.last_attempt.host }} ({{ current.last_attempt.user }})</p>
-              <p v-else-if="failed" class="meta">{{ $t('Parou em') }} {{ failure?.title }}.</p>
+              <div v-else-if="failed" class="failure-actions">
+                <p class="meta">{{ $t('Parou em') }} {{ failure?.title }}.</p>
+                <button v-if="failure" type="button" class="ghost small copy-error" @click="copyError(failure.detail)">
+                  <Icon name="clipboard" :size="13" /> {{ $t('Copiar erro') }}
+                </button>
+              </div>
               <p v-else-if="current" class="meta">
                 <span class="mono">{{ current.tag }}</span><template v-if="current.target"> · {{ targetTitle(current.target) }}</template><template v-if="failedTests !== null"> · {{ failedTests }} {{ failedTests === 1 ? $t('falha') : $t('falhas') }} {{ $t('nos testes') }}</template>
                 <template v-if="isLiveRelease(current) && consoleState === 'ready'"> {{ $t('· sem operação local') }}</template>
@@ -736,6 +745,8 @@ watch(repoRoot, () => void loadManifest())
 }
 .console-notice { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin: 10px 0 0; padding: 2px 4px 2px 8px; border-radius: 6px; background: var(--panel-2); color: var(--muted); font-size: 11px; }
 .console-notice .retry { flex: none; padding: 0 6px; color: var(--text); text-decoration: underline; }
+.failure-actions { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; }
+.copy-error { flex: none; gap: 4px; padding-inline: 6px; }
 .failure-detail { margin: 8px 0 0; padding: 8px; max-height: 130px; overflow: auto; border-radius: 6px; background: var(--bg); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.4 var(--mono); user-select: text; }
 .steps { list-style: none; margin: 2px 0 0; padding: 2px 0 0; position: relative; }
 /* trilho vertical discreto, passando pelo centro dos marcadores (6px de padding + metade dos 22px) */

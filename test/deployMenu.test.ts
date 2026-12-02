@@ -44,7 +44,7 @@ function menu() {
     failedTests: computed(() => current.value?.phases?.tests?.result?.failed ?? null),
     isLiveRelease, isSuccessfulRelease, releaseStatusLabel,
     stepTime: () => '', targetTitle: (id: string) => id,
-    toggle: () => {}, closeMenu: () => {}, startConsole: () => {}, startPlanning: () => {}, stopPlanning: () => {}, runDeploy: () => {}, refresh: () => {}, cancelDeploy: () => {}
+    toggle: () => {}, closeMenu: () => {}, startConsole: () => {}, startPlanning: () => {}, stopPlanning: () => {}, runDeploy: () => {}, refresh: () => {}, cancelDeploy: () => {}, copyError: () => {}
   }
   const html = async () => {
     const app = createSSRApp({ setup: () => bindings, render })
@@ -148,6 +148,8 @@ describe('etapas no dropdown de deploy', () => {
     const failed = await html()
     expect(failed).toContain('main local diverge de origin/main')
     expect(failed).toContain('Parou em Tag da release.')
+    expect(failed).toContain('Copiar erro')
+    expect(failed).not.toContain('<ol class="steps">')
     expect(failed).toContain('Planejar novamente</button>')
     expect(failed).toContain('Retomar</button>')
 
@@ -155,6 +157,7 @@ describe('etapas no dropdown de deploy', () => {
       tests: { status: 'completed', result: { failed: 0 } }, conclusion: { status: 'completed', completed_at: '2026-12-01T18:33:00Z' }
     } } }, empty('starting'))
     const done = await html()
+    expect(done).not.toContain('Copiar erro')
     expect(done).toContain('Concluído em 15:33')
     expect(done).toContain('0 falhas nos testes')
     expect(done).toContain('Console sem resposta · dados de 2 min atrás')
