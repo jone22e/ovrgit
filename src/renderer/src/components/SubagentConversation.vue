@@ -40,7 +40,7 @@ const blocks = computed<SubagentBlock[]>(() => {
 const result = computed(() => {
   const text = detail.value?.result
   if (!text || props.agent.status === 'live' || /^[A-Za-z0-9_=-]{100,}$/.test(text.trim())) return ''
-  const answer = blocks.value.findLast((block) => block.kind === 'text')
+  const answer = blocks.value.filter((block) => block.kind === 'text').at(-1)
   return answer?.kind === 'text' && simplify(answer.text).startsWith(simplify(text)) ? '' : text
 })
 
