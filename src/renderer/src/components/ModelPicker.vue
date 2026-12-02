@@ -275,7 +275,7 @@ onUnmounted(() => document.removeEventListener('mousedown', onDoc))
           class="prov"
           :class="{ active: provider === p.id }"
           :disabled="lockProvider && provider !== p.id"
-          :title="lockProvider &amp;&amp; provider !== p.id ? $t('A conversa já começou com outro provedor. Abra um agente novo para trocar.') : undefined"
+          :title="lockProvider && provider !== p.id ? $t('A conversa já começou com outro provedor. Abra um agente novo para trocar.') : undefined"
           @click="provider = p.id"
         >
           <AgentLogo :source="p.id" :size="14" />

@@ -585,7 +585,7 @@ watch(repoRoot, () => void loadManifest())
               </template>
             </template>
             <template v-else-if="consoleState === 'ready'">
-              <button v-if="!confirmResume" class="small primary new-action" :disabled="lockedWithoutOperation || !!lockError || lockLoading || busy !== ''" :title="lockedWithoutOperation &amp;&amp; lock ? lockLine(lock, now) : $t('Gera o plano para aprovação')" @click="startPlanning">{{ failed ? $t('Planejar novamente') : $t('Novo deploy') }}</button>
+              <button v-if="!confirmResume" class="small primary new-action" :disabled="lockedWithoutOperation || !!lockError || lockLoading || busy !== ''" :title="lockedWithoutOperation && lock ? lockLine(lock, now) : $t('Gera o plano para aprovação')" @click="startPlanning">{{ failed ? $t('Planejar novamente') : $t('Novo deploy') }}</button>
               <template v-if="!isScript && current?.status === 'failed' && !remoteSucceeded">
                 <button v-if="!confirmResume" class="ghost small" :disabled="lockedWithoutOperation || busy !== ''" :title="$t('Retoma {value1} de onde parou', { value1: (current.tag) })" @click="totp ? (confirmResume = true, authCode = '') : openDeploySettings()">{{ $t('Retomar') }}</button>
                 <template v-else>

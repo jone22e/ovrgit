@@ -128,7 +128,7 @@ async function openProject(root: string) {
                   <span class="step-heading"><span class="step-number">{{ step.index }}.</span><span class="step-title">{{ $t(step.title) }}</span></span>
                   <span class="step-detail">{{ step.detail || (step.status === 'completed' ? $t('Concluída') : step.status === 'failed' ? $t('Falhou') : step.status === 'running' ? selectedRow.active ? $t('Em andamento') : $t('Último estado: em andamento') : step.status === 'skipped' ? $t('Pulada') : $t('Pendente')) }}</span>
                 </span>
-                <span class="step-time mono" :title="step.startedAt ? step.endedAt ? $t('Duração registrada da etapa') : selectedRow.active &amp;&amp; step.status === 'running' ? $t('Tempo decorrido nesta etapa') : $t('Sem horário de término registrado') : $t('Etapa sem horário de início registrado')">{{ stepDuration(step, selectedRow.active) }}</span>
+                <span class="step-time mono" :title="step.startedAt ? step.endedAt ? $t('Duração registrada da etapa') : selectedRow.active && step.status === 'running' ? $t('Tempo decorrido nesta etapa') : $t('Sem horário de término registrado') : $t('Etapa sem horário de início registrado')">{{ stepDuration(step, selectedRow.active) }}</span>
               </button>
               <ul v-if="step.subs.length && expandedStep === `${selectedRow.root}\0${selectedRow.release.tag}\0${step.id}`" class="subs">
                 <li v-for="(sub, i) in step.subs" :key="sub.id" :class="sub.status">

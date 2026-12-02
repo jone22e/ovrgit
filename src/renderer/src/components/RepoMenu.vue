@@ -271,7 +271,7 @@ onUnmounted(() => {
       <div v-if="open" ref="popEl" class="pop" :class="{ big }" role="menu" :style="popStyle">
       <label class="search">
         <Icon name="search" :size="13" />
-        <input ref="searchInput" v-model="query" type="text" :placeholder="groups.length &amp;&amp; extensible ? $t('Buscar repositório ou grupo') : $t('Buscar repositório')" spellcheck="false" @keydown.esc.stop="onSearchEsc" @keydown.enter.prevent="chooseFirst" />
+        <input ref="searchInput" v-model="query" type="text" :placeholder="groups.length && extensible ? $t('Buscar repositório ou grupo') : $t('Buscar repositório')" spellcheck="false" @keydown.esc.stop="onSearchEsc" @keydown.enter.prevent="chooseFirst" />
         <button v-if="query" type="button" class="ghost clear" :title="$t('Limpar')" @click="query = ''"><Icon name="x" :size="12" /></button>
       </label>
       <div class="results">
