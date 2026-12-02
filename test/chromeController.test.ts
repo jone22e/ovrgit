@@ -218,6 +218,23 @@ describe('controle das abas na extensão Ovseer', () => {
     await vi.waitFor(() => expect(api.debugger.detach).toHaveBeenCalledWith({ tabId: 10 }))
   })
 
+  it('permite consultar a mesma aba depois de um timeout e descarta referências da captura atrasada', async () => {
+    const { api, controller, infos, call, permission } = setup()
+    await controller.sync(infos); await controller.attachTab('a', 10)
+    let finish!: (value: { nodes: { backendDOMNodeId: number }[] }) => void
+    api.debugger.sendCommand.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    await expect(controller.execute({
+      name: 'browser_snapshot', args: {}, session: 'a', epoch: 'permissao-atual', deadline: Date.now() + 20
+    })).rejects.toThrow('Tente consultar a mesma aba')
+    expect(permission).not.toHaveBeenCalled()
+    expect(api.debugger.detach).not.toHaveBeenCalled()
+    expect(await call('browser_snapshot')).toContain('Salvar')
+    const refs = controller.refs.get(10)
+    finish({ nodes: [{ backendDOMNodeId: 999 }] })
+    await Promise.resolve()
+    expect(controller.refs.get(10)).toBe(refs)
+  })
+
   it('abre a própria aba no primeiro comando, sem confirmação manual e sem tocar nas outras abas', async () => {
     const { api, controller, infos, call, permission } = setup()
     await controller.sync(infos)

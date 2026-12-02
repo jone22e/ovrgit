@@ -5,6 +5,8 @@ const webUrl = (value) => {
 }
 const pageUrl = (value) => value === 'about:blank' ? value : webUrl(value)
 
+const READ_ONLY_COMMANDS = new Set(['browser_snapshot', 'browser_take_screenshot', 'browser_console_messages', 'browser_network_requests'])
+
 /** Estado e permissões pertencem à extensão, nunca à página visitada. */
 /** Tempo que o ponteiro leva de um ponto ao outro: a transição de `.pointer` no CSS da faixa, com uma folga. */
 const POINTER_TRAVEL_MS = 380
@@ -256,8 +258,10 @@ export class BrowserController {
     logs.console = logs.console.slice(-200); logs.network = logs.network.slice(-300)
   }
 
-  async snapshot(tabId) {
+  async snapshot(tabId, valid) {
     const { nodes } = await this.cdp(tabId, 'Accessibility.getFullAXTree')
+    valid()
+    const tab = await this.api.tabs.get(tabId)
     const refs = new Map()
     const generation = ++this.serial
     const lines = []
@@ -271,8 +275,8 @@ export class BrowserController {
       length += lines[lines.length - 1].length + 1
       if (length > 80_000) { lines.push('… captura truncada'); break }
     }
+    valid()
     this.refs.set(tabId, refs)
-    const tab = await this.api.tabs.get(tabId)
     return `Aba ${tabId}: ${tab.title}\nURL: ${tab.url}\n${lines.join('\n')}${this.fileChooserHint(tabId)}`
   }
 
@@ -420,24 +424,31 @@ export class BrowserController {
   async execute(command) {
     const remaining = Math.min(30_000, command.deadline - Date.now())
     if (remaining <= 0) throw new Error('Comando expirado.')
+    const cancellation = new AbortController()
+    const readOnly = READ_ONLY_COMMANDS.has(command.name) || (command.name === 'browser_tabs' && command.args?.action === 'list')
     let timer
     try {
       return await Promise.race([
-        this.perform(command),
+        this.perform(command, cancellation.signal),
         new Promise((_, reject) => { timer = setTimeout(() => {
-          void this.stop(command.session).catch(() => {})
-          reject(new Error('A página não respondeu a tempo. O controle foi interrompido; clique em Retomar na extensão para continuar.'))
+          const error = new Error(readOnly
+            ? 'A consulta expirou. Tente consultar a mesma aba novamente.'
+            : 'A página não respondeu a tempo. O controle foi interrompido; clique em Retomar na extensão para continuar.')
+          cancellation.abort(error)
+          if (!readOnly) void this.stop(command.session).catch(() => {})
+          reject(error)
         }, remaining) })
       ])
     } finally { clearTimeout(timer) }
   }
 
-  async perform(command) {
+  async perform(command, signal) {
     if (Date.now() > command.deadline) throw new Error('Comando expirado.')
     const session = this.session(command.session)
     if (command.epoch !== session.epoch) throw new Error('Comando de uma autorização anterior. Solicite novamente.')
     const a = command.args ?? {}, name = command.name
     const valid = () => {
+      signal.throwIfAborted()
       if (this.sessions.get(command.session) !== session) throw new Error('Controle interrompido pelo usuário.')
       if (command.epoch !== session.epoch || Date.now() > command.deadline) throw new Error('Comando expirado ou autorização revogada.')
     }
@@ -457,19 +468,20 @@ export class BrowserController {
       if (a.action !== 'select') throw new Error('Ação de aba inválida.')
       session.current = a.tabId
       await this.api.tabs.update(a.tabId, { active: true })
-      return this.snapshot(a.tabId)
+      valid()
+      return this.snapshot(a.tabId, valid)
     }
     if (name === 'browser_navigate' && !session.tabs.size) {
       await this.openTab(command.session, webUrl(a.url), valid)
-      return this.snapshot(session.current)
+      return this.snapshot(session.current, valid)
     }
     const tabId = session.current
     if (!session.tabs.has(tabId) || this.owners.get(tabId) !== command.session) throw new Error('Abra uma aba com browser_navigate ou browser_tabs (action new).')
     const tab = await this.api.tabs.get(tabId)
     pageUrl(tab.url)
     valid()
-    if (name === 'browser_snapshot') return this.snapshot(tabId)
-    if (name === 'browser_navigate') { await this.navigate(tabId, webUrl(a.url), valid); return this.snapshot(tabId) }
+    if (name === 'browser_snapshot') return this.snapshot(tabId, valid)
+    if (name === 'browser_navigate') { await this.navigate(tabId, webUrl(a.url), valid); return this.snapshot(tabId, valid) }
     if (name === 'browser_navigate_back') {
       const history = await this.cdp(tabId, 'Page.getNavigationHistory')
       const entry = history.entries[history.currentIndex - 1]

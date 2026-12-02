@@ -21,6 +21,8 @@ No canto inferior direito, um painel de fundo transparente mostra em roxo o text
 
 **Interromper**, na página ou no popup, bloqueia a conversa e desconecta o depurador das suas abas. O botão de cancelar da faixa de depuração do Chrome também bloqueia o controle. Para continuar, clique em **Retomar** no popup. Fechar uma aba normalmente não interrompe as outras abas da conversa.
 
+Quando uma consulta, como a captura da página ou a listagem de abas, expira, a próxima consulta pode usar a mesma aba. Se uma ação que pode alterar a página expirar, a extensão interrompe o controle para que você possa conferir o efeito da ação antes de retomar.
+
 O acesso usa o perfil já aberto no Chrome, incluindo seus logins. A extensão comunica-se somente com o aplicativo local por uma conexão autenticada, preparada automaticamente pelo Ovseer na pasta da extensão. Os agentes continuam respeitando as instruções do usuário sobre quando usar o navegador. Se desconectar pelo popup, a conexão fica pausada até clicar em **Conectar ao Ovseer**; conversas interrompidas ficam bloqueadas até clicar em **Retomar**.
 
 Claude e Codex recebem ferramentas MCP. Antigravity recebe uma API local com a mesma lista de ferramentas. Modelos do Ollama que suportam ferramentas recebem as chamadas diretamente. A extensão não precisa do Claude in Chrome nem do Playwright MCP.
