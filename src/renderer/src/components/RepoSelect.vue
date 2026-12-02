@@ -129,7 +129,7 @@ onUnmounted(() => {
 
 <template>
   <span ref="root" class="repo-select" :class="{ on: open }">
-    <button type="button" class="sel" :title="group ? [model, ...extra].join('\n') : model || (props.any ? props.anyLabel || 'Qualquer repositório' : '')" @click="toggle">
+    <button type="button" class="sel" :title="group ? [model, ...extra].join('\n') : model || (props.any ? props.anyLabel || $t('Qualquer repositório') : '')" @click="toggle">
       <template v-if="group">
         <RepoIcon :icon="group.icon" group :size="16" />
         <span class="ellipsis">{{ group.name }}</span>
@@ -140,7 +140,7 @@ onUnmounted(() => {
       </template>
       <template v-else>
         <Icon name="layers" :size="14" class="faint" />
-        <span class="ellipsis faint-text">{{ props.anyLabel || 'Qualquer repositório' }}</span>
+        <span class="ellipsis faint-text">{{ props.anyLabel || $t('Qualquer repositório') }}</span>
       </template>
       <Icon name="chevron" :size="12" class="chev" />
     </button>
@@ -148,32 +148,32 @@ onUnmounted(() => {
     <div v-if="open" ref="popEl" class="repo-select-pop" role="listbox" :style="popStyle">
       <label class="search">
         <Icon name="search" :size="13" />
-        <input ref="searchInput" v-model="query" type="text" placeholder="Buscar repositório ou grupo" spellcheck="false" @keydown.esc.stop.prevent="onSearchEsc" @keydown.enter.prevent="chooseFirst" />
-        <button v-if="query" type="button" class="ghost clear" title="Limpar busca" @click="query = ''; searchInput?.focus()"><Icon name="x" :size="12" /></button>
+        <input ref="searchInput" v-model="query" type="text" :placeholder="$t('Buscar repositório ou grupo')" spellcheck="false" @keydown.esc.stop.prevent="onSearchEsc" @keydown.enter.prevent="chooseFirst" />
+        <button v-if="query" type="button" class="ghost clear" :title="$t('Limpar busca')" @click="query = ''; searchInput?.focus()"><Icon name="x" :size="12" /></button>
       </label>
       <button v-if="props.any && !words.length" type="button" class="ghost opt" :class="{ cur: !model }" @click="choose('')">
         <Icon name="layers" :size="14" class="faint" />
-        <span class="txt"><span class="nm ellipsis">{{ props.anyLabel || 'Qualquer repositório' }}</span><small class="faint ellipsis">{{ props.anyLabel ? 'Consulte todos os agentes ou indique o projeto no pedido' : 'o próximo agente em espera livre, de qualquer projeto' }}</small></span>
+        <span class="txt"><span class="nm ellipsis">{{ props.anyLabel || $t('Qualquer repositório') }}</span><small class="faint ellipsis">{{ props.anyLabel ? $t('Consulte todos os agentes ou indique o projeto no pedido') : $t('o próximo agente em espera livre, de qualquer projeto') }}</small></span>
         <Icon v-if="!model" name="check" :size="13" class="ok" />
       </button>
       <!-- grupos salvos: o principal mais os juntados, de uma vez -->
       <template v-if="shownGroups.length">
-        <h6>Grupos</h6>
+        <h6>{{ $t('Grupos') }}</h6>
         <button v-for="g in shownGroups" :key="g.id" type="button" class="ghost opt" :class="{ cur: group?.id === g.id }" :title="g.dirs.join('\n')" @click="chooseGroup(g)">
           <RepoIcon :icon="g.icon" group :size="17" />
           <span class="txt"><span class="nm ellipsis">{{ g.name }}</span><small class="faint ellipsis">{{ groupMembers(g) }}</small></span>
-          <span class="edit" role="button" tabindex="0" :title="g.icon ? 'Trocar ícone do grupo' : 'Escolher ícone do grupo'" @click.stop="editIcon('group', g.id, g.name)" @keydown.enter.stop.prevent="editIcon('group', g.id, g.name)"><Icon name="sparkles" :size="12" /></span>
+          <span class="edit" role="button" tabindex="0" :title="g.icon ? $t('Trocar ícone do grupo') : $t('Escolher ícone do grupo')" @click.stop="editIcon('group', g.id, g.name)" @keydown.enter.stop.prevent="editIcon('group', g.id, g.name)"><Icon name="sparkles" :size="12" /></span>
           <Icon v-if="group?.id === g.id" name="check" :size="13" class="ok" />
         </button>
       </template>
-      <h6 v-if="groups.length && shownOptions.length">Repositórios</h6>
+      <h6 v-if="groups.length && shownOptions.length">{{ $t('Repositórios') }}</h6>
       <button v-for="p in shownOptions" :key="p" type="button" class="ghost opt" :class="{ cur: p === model && !group }" :title="p" @click="choose(p)">
         <RepoIcon :icon="custom(p)" :favicon="icon(p)" :size="17" />
         <span class="txt"><span class="nm ellipsis">{{ name(p) }}</span><small class="faint ellipsis">{{ dir(p) }}</small></span>
-        <span class="edit" role="button" tabindex="0" :title="custom(p) ? 'Trocar ícone' : 'Escolher ícone'" @click.stop="editIcon('repo', p, name(p))" @keydown.enter.stop.prevent="editIcon('repo', p, name(p))"><Icon name="sparkles" :size="12" /></span>
+        <span class="edit" role="button" tabindex="0" :title="custom(p) ? $t('Trocar ícone') : $t('Escolher ícone')" @click.stop="editIcon('repo', p, name(p))" @keydown.enter.stop.prevent="editIcon('repo', p, name(p))"><Icon name="sparkles" :size="12" /></span>
         <Icon v-if="p === model && !group" name="check" :size="13" class="ok" />
       </button>
-      <p v-if="words.length && !shownGroups.length && !shownOptions.length" class="none">Nenhum grupo ou repositório encontrado.</p>
+      <p v-if="words.length && !shownGroups.length && !shownOptions.length" class="none">{{ $t('Nenhum grupo ou repositório encontrado.') }}</p>
     </div>
     </Teleport>
     <RepoIconPicker v-if="editingIcon" :title="editingIcon.name" :current="currentIcon" @close="editingIcon = null" @choose="chooseIcon" />

@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { computerUseBinary } from './computerUse'
+import { nativeText } from './i18n'
 import type { CaptureShortcutKey } from '../shared/types'
 
 const keyNames: Record<CaptureShortcutKey, string> = {
@@ -122,10 +123,10 @@ export function setScreenCaptureShortcut(value: CaptureShortcutKey = 'shift') {
     if (code !== 2) return
     dialog.showMessageBox({
       type: 'info',
-      title: 'Atalho de captura indisponível',
-      message: `O macOS ainda não permite detectar os três toques em ${keyNames[key]}.`,
-      detail: `Em Ajustes do Sistema > Privacidade e Segurança > Monitoração de Entrada, adicione e permita ${app.isPackaged ? 'o Ovseer' : binary}. Depois reinicie o Ovseer.`,
-      buttons: ['Abrir ajustes', 'Agora não'],
+      title: nativeText('Atalho de captura indisponível'),
+      message: nativeText('O macOS ainda não permite detectar os três toques em {value1}.', { value1: keyNames[key] }),
+      detail: nativeText('Em Ajustes do Sistema > Privacidade e Segurança > Monitoração de Entrada, adicione e permita {value1}. Depois reinicie o Ovseer.', { value1: app.isPackaged ? 'Ovseer' : binary }),
+      buttons: [nativeText('Abrir ajustes'), nativeText('Agora não')],
       defaultId: 0,
       cancelId: 1
     }).then(({ response }) => response === 0

@@ -67,7 +67,7 @@ onUnmounted(() => document.removeEventListener('mousedown', onDoc))
       type="button"
       class="trigger"
       :class="{ set: !!selected, compact }"
-      :title="selected ? `${selected.key} · ${selected.title} (clique para trocar)` : 'Vincular a uma tarefa do Ovseer (opcional)'"
+      :title="selected ? $t('{value1} · {value2} (clique para trocar)', { value1: (selected.key), value2: (selected.title) }) : $t('Vincular a uma tarefa do Ovseer (opcional)')"
       @click="toggle"
     >
       <Icon name="task" :size="14" />
@@ -75,14 +75,14 @@ onUnmounted(() => document.removeEventListener('mousedown', onDoc))
         <span class="key mono">{{ selected.key }}</span>
         <span v-if="!compact" class="title ellipsis">{{ selected.title }}</span>
       </template>
-      <span v-else class="placeholder">Tarefa</span>
-      <span v-if="selected" class="clear" title="Sem tarefa" @click.stop="choose(null)"><Icon name="x" :size="12" /></span>
+      <span v-else class="placeholder">{{ $t('Tarefa') }}</span>
+      <span v-if="selected" class="clear" :title="$t('Sem tarefa')" @click.stop="choose(null)"><Icon name="x" :size="12" /></span>
     </button>
 
     <div v-if="open" class="pop" :class="{ up }" @keydown="onKey">
-      <input ref="input" v-model="query" type="text" placeholder="Buscar tarefa…" spellcheck="false" />
+      <input ref="input" v-model="query" type="text" :placeholder="$t('Buscar tarefa…')" spellcheck="false" />
       <p v-if="state.tasksError" class="bad">{{ state.tasksError }}</p>
-      <p v-else-if="state.tasksLoading && !state.tasks.length" class="faint msg"><span class="spinner" /> Carregando tarefas…</p>
+      <p v-else-if="state.tasksLoading && !state.tasks.length" class="faint msg"><span class="spinner" /> {{ $t('Carregando tarefas…') }}</p>
       <ul v-else-if="items.length">
         <li
           v-for="(t, i) in items"
@@ -96,8 +96,8 @@ onUnmounted(() => document.removeEventListener('mousedown', onDoc))
           <span class="status">{{ t.statusLabel }}</span>
         </li>
       </ul>
-      <p v-else class="faint msg">Nenhuma tarefa ativa encontrada.</p>
-      <button v-if="modelValue" type="button" class="ghost none" @click="choose(null)">Sem tarefa</button>
+      <p v-else class="faint msg">{{ $t('Nenhuma tarefa ativa encontrada.') }}</p>
+      <button v-if="modelValue" type="button" class="ghost none" @click="choose(null)">{{ $t('Sem tarefa') }}</button>
     </div>
   </div>
 </template>

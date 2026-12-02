@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { interfaceLocale, t as translate } from '../i18n'
 import { computed, onMounted, ref } from 'vue'
 import type { OvseerDeliveryCommit } from '@shared/types'
 import { api, loadTasks, state, toast } from '../store'
@@ -80,7 +81,7 @@ async function fillWithAi() {
     aiNote.value = r.adherence === 'as_planned' ? `A IA acha que foi como planejado: ${r.summary}` : null
   } catch (e) {
     const msg = clean(e)
-    if (!/CANCELADO/.test(msg)) error.value = `A IA não conseguiu preencher: ${msg}`
+    if (!/CANCELADO/.test(msg)) error.value = translate('A IA não conseguiu preencher: {value1}', { value1: msg })
   } finally {
     writing.value = false
   }
@@ -98,7 +99,7 @@ async function submit() {
       commitEventId: hasCommit.value && selectedCommit.value ? selectedCommit.value.id : undefined,
       pullRequestUrl: hasPr.value ? prUrl.value.trim() : undefined
     })
-    toast(`Entrega de ${task.key} enviada para validação.`)
+    toast(translate('Entrega de {value1} enviada para validação.', { value1: task.key }))
     loadTasks(true)
     emit('close')
   } catch (e) {
@@ -110,33 +111,33 @@ async function submit() {
 }
 
 const when = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''
+  iso ? new Date(iso).toLocaleString(interfaceLocale.value, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''
 </script>
 
 <template>
-  <Modal :title="`Preparar entrega · ${task.key}`" :width="560" @close="emit('close')">
+  <Modal :title="$t('Preparar entrega · {value1}', { value1: (task.key) })" :width="560" @close="emit('close')">
     <p class="muted sub">{{ task.title }}</p>
 
     <section>
       <div class="h-row">
-        <h5>Como ficou em relação ao plano?</h5>
+        <h5>{{ $t('Como ficou em relação ao plano?') }}</h5>
         <button
           v-if="state.settings?.provider !== 'none' && (plan || commits.length)"
           type="button"
           class="small ghost ai-fill"
           :disabled="writing || loading"
-          title="A IA compara o plano da tarefa com as versões feitas e preenche para você"
+          :title="$t('A IA compara o plano da tarefa com as versões feitas e preenche para você')"
           @click="fillWithAi"
         >
-          <span v-if="writing" class="spinner" /><Icon v-else name="sparkles" :size="13" /> Preencher com IA
+          <span v-if="writing" class="spinner" /><Icon v-else name="sparkles" :size="13" /> {{ $t('Preencher com IA') }}
         </button>
       </div>
       <div class="choices">
         <button type="button" class="choice" :class="{ on: adherence === 'as_planned' }" @click="adherence = 'as_planned'">
-          <span class="radio" /> Exatamente como planejado
+          <span class="radio" /> {{ $t('Exatamente como planejado') }}
         </button>
         <button type="button" class="choice" :class="{ on: adherence === 'changed' }" @click="adherence = 'changed'">
-          <span class="radio" /> Houve mudanças
+          <span class="radio" /> {{ $t('Houve mudanças') }}
         </button>
       </div>
       <p v-if="aiNote" class="ai-note">{{ aiNote }}</p>
@@ -144,27 +145,27 @@ const when = (iso: string | null) =>
         v-if="adherence === 'changed'"
         v-model="summary"
         rows="3"
-        placeholder="O que foi realizado e o que mudou em relação ao plano"
+        :placeholder="$t('O que foi realizado e o que mudou em relação ao plano')"
       />
     </section>
 
     <section>
-      <h5>Evidências técnicas <span class="opt">opcional</span></h5>
+      <h5>{{ $t('Evidências técnicas') }} <span class="opt">{{ $t('opcional') }}</span></h5>
       <div class="choices">
         <button type="button" class="choice evidence" :class="{ on: hasCommit }" @click="hasCommit = !hasCommit">
           <Icon name="commit" :size="16" />
-          <span><strong>Relacionar commit</strong><small>Commit principal da entrega</small></span>
+          <span><strong>{{ $t('Relacionar commit') }}</strong><small>{{ $t('Commit principal da entrega') }}</small></span>
           <span class="check"><Icon v-if="hasCommit" name="check" :size="12" /></span>
         </button>
         <button type="button" class="choice evidence" :class="{ on: hasPr }" @click="hasPr = !hasPr">
           <Icon name="branch" :size="16" />
-          <span><strong>Relacionar Pull Request</strong><small>PR principal da entrega</small></span>
+          <span><strong>{{ $t('Relacionar Pull Request') }}</strong><small>{{ $t('PR principal da entrega') }}</small></span>
           <span class="check"><Icon v-if="hasPr" name="check" :size="12" /></span>
         </button>
       </div>
 
       <div v-if="hasCommit" class="box">
-        <p v-if="loading" class="faint"><span class="spinner" /> Carregando commits…</p>
+        <p v-if="loading" class="faint"><span class="spinner" /> {{ $t('Carregando commits…') }}</p>
         <template v-else-if="commits.length">
           <label v-for="c in commits" :key="c.id" class="commit" :class="{ on: commitId === c.id }">
             <input v-model="commitId" type="radio" :value="c.id" />
@@ -175,24 +176,24 @@ const when = (iso: string | null) =>
           </label>
         </template>
         <template v-else>
-          <p class="faint">Nenhum commit vinculado a esta tarefa. Informe a URL do commit:</p>
+          <p class="faint">{{ $t('Nenhum commit vinculado a esta tarefa. Informe a URL do commit:') }}</p>
           <input v-model="manualCommit" type="text" class="mono" placeholder="https://github.com/…/commit/…" spellcheck="false" />
         </template>
       </div>
 
       <div v-if="hasPr" class="box">
         <input v-model="prUrl" type="text" class="mono" placeholder="https://github.com/…/pull/123" spellcheck="false" />
-        <p v-if="prDetected" class="faint">PR encontrado para a branch atual.</p>
+        <p v-if="prDetected" class="faint">{{ $t('PR encontrado para a branch atual.') }}</p>
       </div>
     </section>
 
     <p v-if="error" class="bad">{{ error }}</p>
 
     <template #footer>
-      <span class="note faint">Vai para aprovação de um admin ou dono.</span>
-      <button type="button" @click="emit('close')">Cancelar</button>
+      <span class="note faint">{{ $t('Vai para aprovação de um admin ou dono.') }}</span>
+      <button type="button" @click="emit('close')">{{ $t('Cancelar') }}</button>
       <button type="button" class="primary" :disabled="!canSubmit" @click="submit">
-        <span v-if="saving" class="spinner" /> Enviar para validação
+        <span v-if="saving" class="spinner" /> {{ $t('Enviar para validação') }}
       </button>
     </template>
   </Modal>

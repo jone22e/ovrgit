@@ -156,43 +156,43 @@ const stats = computed(() => {
 <template>
   <div class="diff">
     <div v-if="!file" class="placeholder faint">
-      Clique num arquivo para ver o que mudou.
-      <button class="ghost icon small close-empty" title="Fechar" @click="setShowDiff(false)"><Icon name="x" :size="14" /></button>
+      {{ $t('Clique num arquivo para ver o que mudou.') }}
+      <button class="ghost icon small close-empty" :title="$t('Fechar')" @click="setShowDiff(false)"><Icon name="x" :size="14" /></button>
     </div>
     <template v-else>
       <header>
         <!-- janela estreita: a lista de alterações abre como painel flutuante -->
-        <button class="ghost icon small list-btn" :class="{ on: state.listOverlay }" title="Lista de alterações" @click="toggleListOverlay"><Icon name="panelLeft" :size="14" /></button>
+        <button class="ghost icon small list-btn" :class="{ on: state.listOverlay }" :title="$t('Lista de alterações')" @click="toggleListOverlay"><Icon name="panelLeft" :size="14" /></button>
         <span class="mono ellipsis path">
           <template v-if="file.origPath"><span class="faint">{{ file.origPath }} → </span></template>{{ file.path }}
         </span>
-        <span v-if="isPartial(file.path)" class="partial" title="Só os trechos marcados vão para a próxima versão">parcial</span>
+        <span v-if="isPartial(file.path)" class="partial" :title="$t('Só os trechos marcados vão para a próxima versão')">{{ $t('parcial') }}</span>
         <span class="add">+{{ stats.add }}</span>
         <span class="del">−{{ stats.del }}</span>
-        <div class="seg" role="group" aria-label="Modo do diff">
-          <button :class="{ on: state.diffMode === 'unified' }" title="Em linha" @click="setDiffMode('unified')"><Icon name="list" :size="13" /></button>
-          <button :class="{ on: state.diffMode === 'split' }" title="Lado a lado (antes | depois)" @click="setDiffMode('split')"><Icon name="columns" :size="13" /></button>
+        <div class="seg" role="group" :aria-label="$t('Modo do diff')">
+          <button :class="{ on: state.diffMode === 'unified' }" :title="$t('Em linha')" @click="setDiffMode('unified')"><Icon name="list" :size="13" /></button>
+          <button :class="{ on: state.diffMode === 'split' }" :title="$t('Lado a lado (antes | depois)')" @click="setDiffMode('split')"><Icon name="columns" :size="13" /></button>
         </div>
-        <button v-if="file.kind !== 'deleted'" class="ghost icon small" title="Abrir no editor" @click="edit(file.path)"><Icon name="pencil" :size="13" /></button>
-        <button class="ghost icon small" title="Fechar" @click="setShowDiff(false)"><Icon name="x" :size="14" /></button>
+        <button v-if="file.kind !== 'deleted'" class="ghost icon small" :title="$t('Abrir no editor')" @click="edit(file.path)"><Icon name="pencil" :size="13" /></button>
+        <button class="ghost icon small" :title="$t('Fechar')" @click="setShowDiff(false)"><Icon name="x" :size="14" /></button>
       </header>
 
       <div v-if="state.diffLoading" class="placeholder"><span class="spinner" /></div>
       <div v-else-if="!parsed.hunks.length" class="placeholder faint">
-        {{ file.kind === 'deleted' ? 'Arquivo removido.' : parsed.meta[0] ?? 'Sem diferenças de texto (arquivo binário ou só permissão).' }}
+        {{ file.kind === 'deleted' ? $t('Arquivo removido.') : parsed.meta[0] ?? $t('Sem diferenças de texto (arquivo binário ou só permissão).') }}
       </div>
       <div v-else class="code" :class="state.diffMode">
         <p v-if="canPick && parsed.hunks.length > 1" class="tip faint">
-          Desmarque um trecho para deixá-lo fora da próxima versão. Ele continua aqui para você salvar depois.
+          {{ $t('Desmarque um trecho para deixá-lo fora da próxima versão. Ele continua aqui para você salvar depois.') }}
         </p>
         <section v-for="h in parsed.hunks" :key="h.index" class="hunk" :class="{ off: canPick && !included(h.index) }">
           <div class="hunk-head">
-            <label v-if="canPick" class="pick" :title="included(h.index) ? 'Deixar este trecho fora da próxima versão' : 'Incluir este trecho na próxima versão'">
+            <label v-if="canPick" class="pick" :title="included(h.index) ? $t('Deixar este trecho fora da próxima versão') : $t('Incluir este trecho na próxima versão')">
               <input type="checkbox" :checked="included(h.index)" @change="toggleHunk(file.path, h.index)" />
-              {{ included(h.index) ? 'Incluir na versão' : 'Fora da versão' }}
+              {{ included(h.index) ? $t('Incluir na versão') : $t('Fora da versão') }}
             </label>
             <span class="mono faint where">
-              linha {{ h.lines.find((l) => l.new !== undefined)?.new ?? h.lines[0]?.old }}<template v-if="h.header"> · {{ h.header }}</template>
+              {{ $t('linha') }} {{ h.lines.find((l) => l.new !== undefined)?.new ?? h.lines[0]?.old }}<template v-if="h.header"> · {{ h.header }}</template>
             </span>
           </div>
 

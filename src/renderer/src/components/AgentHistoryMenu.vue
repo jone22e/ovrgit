@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { interfaceLocale, t as translate } from '../i18n'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { catalogOf, modelLabel } from '@shared/models'
 import type { AgentHistoryItem, AgentStatus, KnownModels } from '@shared/types'
@@ -112,17 +113,17 @@ async function pin(h: AgentHistoryItem) {
   const pinned = !h.pinned
   h.pinned = pinned
   await api.agentPin(h.sessionId, pinned)
-  toast(pinned ? 'Conversa fixada no topo.' : 'Conversa solta.')
+  toast(pinned ? translate('Conversa fixada no topo.') : translate('Conversa solta.'))
 }
 async function forget(h: AgentHistoryItem) {
   await api.agentForget(h.sessionId)
   items.value = items.value.filter((x) => x.sessionId !== h.sessionId)
-  toast('Conversa esquecida.')
+  toast(translate('Conversa esquecida.'))
 }
 function when(ms: number) {
   const d = new Date(ms)
   const today = new Date().toDateString() === d.toDateString()
-  return today ? d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
+  return today ? d.toLocaleTimeString(interfaceLocale.value, { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString(interfaceLocale.value, { day: '2-digit', month: 'short' })
 }
 
 const onDoc = (e: MouseEvent) => {
@@ -134,48 +135,48 @@ onUnmounted(() => document.removeEventListener('mousedown', onDoc))
 
 <template>
   <div ref="root" class="hist-menu">
-    <button class="ghost icon trigger" :class="{ on: open }" :disabled="!state.repo" title="Conversas anteriores com agentes neste projeto" @click="open = !open">
+    <button class="ghost icon trigger" :class="{ on: open }" :disabled="!state.repo" :title="$t('Conversas anteriores com agentes neste projeto')" @click="open = !open">
       <Icon name="history" />
     </button>
     <div v-if="open" class="pop">
       <header>
-        <strong class="ellipsis">{{ allRepos ? 'Todas as conversas' : `Conversas em ${state.repo?.name}` }}</strong>
+        <strong class="ellipsis">{{ allRepos ? $t('Todas as conversas') : $t('Conversas em {value1}', { value1: (state.repo?.name) }) }}</strong>
         <span v-if="loading" class="spinner" />
         <span class="scope">
-          <button class="ghost" :class="{ on: !allRepos }" title="Só as conversas deste repositório" @click="setScope(false)">Repositório</button>
-          <button class="ghost" :class="{ on: allRepos }" title="Conversas de todos os repositórios" @click="setScope(true)">Todas</button>
+          <button class="ghost" :class="{ on: !allRepos }" :title="$t('Só as conversas deste repositório')" @click="setScope(false)">{{ $t('Repositório') }}</button>
+          <button class="ghost" :class="{ on: allRepos }" :title="$t('Conversas de todos os repositórios')" @click="setScope(true)">{{ $t('Todas') }}</button>
         </span>
       </header>
       <div v-if="items.length > 6" class="search">
         <Icon name="search" :size="13" class="faint" />
-        <input v-model="query" type="text" placeholder="Buscar conversa" spellcheck="false" />
+        <input v-model="query" type="text" :placeholder="$t('Buscar conversa')" spellcheck="false" />
       </div>
       <p v-if="!items.length && !loading" class="faint empty">
-        Nenhuma conversa guardada {{ allRepos ? '' : 'neste repositório ' }}ainda. Elas entram aqui depois da primeira resposta do agente.
+        {{ $t('Nenhuma conversa guardada') }} {{ allRepos ? '' : $t('neste repositório') + ' ' }}{{ $t('ainda. Elas entram aqui depois da primeira resposta do agente.') }}
       </p>
       <div class="list">
         <template v-for="{ h, label } in rows" :key="h.sessionId">
         <div v-if="label" class="sep">
-          <span>{{ label }}</span>
+          <span>{{ $t(label) }}</span>
           <button
             v-if="label === 'Fixadas' && closedPinned.length"
             class="ghost reopen-all"
-            :title="`Reabrir ${closedPinned.length === 1 ? 'a conversa fixada que está fechada' : `as ${closedPinned.length} conversas fixadas que estão fechadas`}`"
+            :title="$t('Reabrir {value1}', { value1: (closedPinned.length === 1 ? 'a conversa fixada que está fechada' : `as ${closedPinned.length} conversas fixadas que estão fechadas`) })"
             @click.stop="reopenPinned"
           >
-            reabrir todas
+            {{ $t('reabrir todas') }}
           </button>
         </div>
         <div class="item" @click="reopen(h)">
-          <span class="dot" :class="statusOf(h)" :title="STATUS_LABEL[statusOf(h)]" />
+          <span class="dot" :class="statusOf(h)" :title="$t(STATUS_LABEL[statusOf(h)])" />
           <AgentLogo :source="h.provider" :size="14" />
           <span class="text">
             <span class="ellipsis title">{{ h.title }}</span>
-            <small class="faint ellipsis"><template v-if="allRepos">{{ h.project }} · </template>{{ modelLabel(h.provider, h.model, catalogOf(known, h.provider)) }} · {{ h.turns }} {{ h.turns === 1 ? 'mensagem' : 'mensagens' }} · {{ when(h.updatedAt) }}</small>
+            <small class="faint ellipsis"><template v-if="allRepos">{{ h.project }} · </template>{{ modelLabel(h.provider, h.model, catalogOf(known, h.provider)) }} · {{ h.turns }} {{ h.turns === 1 ? $t('mensagem') : $t('mensagens') }} · {{ when(h.updatedAt) }}</small>
           </span>
-          <span v-if="state.agentWindows.includes(h.sessionId)" class="badge accent">aberta</span>
-          <button class="ghost rm pin" :class="{ on: h.pinned }" :title="h.pinned ? 'Soltar do topo' : 'Fixar no topo'" @click.stop="pin(h)"><Icon name="pin" :size="12" /></button>
-          <button class="ghost rm" title="Esquecer esta conversa" @click.stop="forget(h)"><Icon name="x" :size="12" /></button>
+          <span v-if="state.agentWindows.includes(h.sessionId)" class="badge accent">{{ $t('aberta') }}</span>
+          <button class="ghost rm pin" :class="{ on: h.pinned }" :title="h.pinned ? $t('Soltar do topo') : $t('Fixar no topo')" @click.stop="pin(h)"><Icon name="pin" :size="12" /></button>
+          <button class="ghost rm" :title="$t('Esquecer esta conversa')" @click.stop="forget(h)"><Icon name="x" :size="12" /></button>
         </div>
         </template>
       </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t as translate } from '../i18n'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type { Service, ServiceState } from '@shared/types'
 import type { ImportedService, ServicesFile } from '@shared/servicesShare'
@@ -90,7 +91,7 @@ async function confirmExport() {
   try {
     const r = await api.servicesExport(services.value.filter((s) => exporting.value!.has(s.id)).map((s) => s.id))
     if (r) exporting.value = null
-    if (r) toast(`${r.count} ${r.count === 1 ? 'serviço exportado' : 'serviços exportados'}. Antes de compartilhar, confira se os comandos não têm senhas.`)
+    if (r) toast(translate('{value1} {value2}. Antes de compartilhar, confira se os comandos não têm senhas.', { value1: r.count, value2: (r.count === 1 ? 'serviço exportado' : 'serviços exportados') }))
   } catch (e) {
     toast(errText(e))
   }
@@ -210,45 +211,45 @@ onUnmounted(() => offs.forEach((f) => f()))
 </script>
 
 <template>
-  <Modal title="Serviços" :width="720" @close="emit('close')">
+  <Modal :title="$t('Serviços')" :width="720" @close="emit('close')">
 
     <div v-if="editing" class="form">
-      <h6>{{ editing.id ? 'Editar serviço' : 'Novo serviço' }}</h6>
+      <h6>{{ editing.id ? $t('Editar serviço') : $t('Novo serviço') }}</h6>
       <div class="field">
-        <label for="svc-name">Nome</label>
-        <input id="svc-name" ref="nameEl" v-model="name" type="text" placeholder="ex.: Postgres de produção (túnel)" maxlength="80" />
+        <label for="svc-name">{{ $t('Nome') }}</label>
+        <input id="svc-name" ref="nameEl" v-model="name" type="text" :placeholder="$t('ex.: Postgres de produção (túnel)')" maxlength="80" />
       </div>
       <div class="field">
-        <label for="svc-cmd">Comando</label>
-        <textarea id="svc-cmd" v-model="command" class="mono" rows="4" spellcheck="false" placeholder="ex.: npm run dev&#10;ou&#10;aws ssm start-session --target i-… --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters '…'" />
-        <p class="faint hint">Roda no seu shell de login (com o PATH do nvm, brew etc.). Pode ter várias linhas.</p>
+        <label for="svc-cmd">{{ $t('Comando') }}</label>
+        <textarea id="svc-cmd" v-model="command" class="mono" rows="4" spellcheck="false" :placeholder="$t('ex.: npm run dev ou aws ssm start-session --target i-… --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters \'…\'')" />
+        <p class="faint hint">{{ $t('Roda no seu shell de login (com o PATH do nvm, brew etc.). Pode ter várias linhas.') }}</p>
       </div>
       <div class="field">
-        <label for="svc-cwd">Pasta</label>
+        <label for="svc-cwd">{{ $t('Pasta') }}</label>
         <div class="row">
-          <input id="svc-cwd" v-model="cwd" type="text" class="mono" placeholder="vazio: sua pasta de usuário" spellcheck="false" />
-          <button type="button" @click="pickFolder">Escolher…</button>
+          <input id="svc-cwd" v-model="cwd" type="text" class="mono" :placeholder="$t('vazio: sua pasta de usuário')" spellcheck="false" />
+          <button type="button" @click="pickFolder">{{ $t('Escolher…') }}</button>
         </div>
       </div>
       <label class="check">
         <input v-model="autostart" type="checkbox" />
-        <span>Iniciar sozinho ao abrir o app</span>
+        <span>{{ $t('Iniciar sozinho ao abrir o app') }}</span>
       </label>
       <div class="form-acts">
-        <button type="button" class="ghost" @click="editing = null">Cancelar</button>
-        <button type="button" class="primary" :disabled="!canSave" @click="save">{{ editing.id ? 'Salvar' : 'Adicionar' }}</button>
+        <button type="button" class="ghost" @click="editing = null">{{ $t('Cancelar') }}</button>
+        <button type="button" class="primary" :disabled="!canSave" @click="save">{{ editing.id ? $t('Salvar') : $t('Adicionar') }}</button>
       </div>
     </div>
 
     <div v-if="importing" class="form">
-      <h6>Importar serviços</h6>
+      <h6>{{ $t('Importar serviços') }}</h6>
       <div class="field">
-        <label for="svc-root">Pasta dos seus repositórios</label>
+        <label for="svc-root">{{ $t('Pasta dos seus repositórios') }}</label>
         <div class="row">
           <input id="svc-root" v-model="importing.root" type="text" class="mono" spellcheck="false" @change="resolveImport" />
-          <button type="button" @click="pickImportRoot">Escolher…</button>
+          <button type="button" @click="pickImportRoot">{{ $t('Escolher…') }}</button>
         </div>
-        <p class="faint hint">Os repositórios são procurados nesta pasta, entre os projetos do Ovseer e no seu computador; a IA ajuda a reconhecer os que tiverem outro nome. Só entra o serviço cuja pasta for encontrada.</p>
+        <p class="faint hint">{{ $t('Os repositórios são procurados nesta pasta, entre os projetos do Ovseer e no seu computador; a IA ajuda a reconhecer os que tiverem outro nome. Só entra o serviço cuja pasta for encontrada.') }}</p>
       </div>
       <div class="imp-list">
         <label v-for="(it, i) in importing.items" :key="i" class="imp-item" :class="{ off: !it.exists }">
@@ -256,26 +257,26 @@ onUnmounted(() => offs.forEach((f) => f()))
           <span class="text">
             <span class="line">
               <strong class="ellipsis">{{ it.name }}</strong>
-              <small v-if="!it.exists && importing.searching" class="faint">procurando…</small>
-              <small v-else-if="!it.exists" class="imp-warn">pasta não encontrada · não será importado</small>
-              <small v-else-if="it.duplicate" class="faint">já existe</small>
-              <small v-else-if="it.via === 'ai'" class="ok">encontrado pela IA</small>
-              <small v-else-if="it.via === 'project'" class="ok">repositório encontrado</small>
+              <small v-if="!it.exists && importing.searching" class="faint">{{ $t('procurando…') }}</small>
+              <small v-else-if="!it.exists" class="imp-warn">{{ $t('pasta não encontrada · não será importado') }}</small>
+              <small v-else-if="it.duplicate" class="faint">{{ $t('já existe') }}</small>
+              <small v-else-if="it.via === 'ai'" class="ok">{{ $t('encontrado pela IA') }}</small>
+              <small v-else-if="it.via === 'project'" class="ok">{{ $t('repositório encontrado') }}</small>
             </span>
-            <small class="mono faint ellipsis" :title="it.cwd">{{ it.cwd || 'sua pasta de usuário' }}</small>
+            <small class="mono faint ellipsis" :title="it.cwd">{{ it.cwd || $t('sua pasta de usuário') }}</small>
           </span>
         </label>
       </div>
-      <p v-if="importing.searching" class="faint hint imp-status"><span class="imp-spin" /> Procurando com a IA os repositórios que faltam…</p>
+      <p v-if="importing.searching" class="faint hint imp-status"><span class="imp-spin" /> {{ $t('Procurando com a IA os repositórios que faltam…') }}</p>
       <p v-else-if="importing.aiNote" class="hint imp-warn">{{ importing.aiNote }}</p>
       <div class="form-acts">
-        <button type="button" class="ghost" @click="importing = null">Cancelar</button>
-        <button type="button" class="primary" :disabled="!importCount || importing.searching" @click="confirmImport">Importar {{ importCount || '' }}</button>
+        <button type="button" class="ghost" @click="importing = null">{{ $t('Cancelar') }}</button>
+        <button type="button" class="primary" :disabled="!importCount || importing.searching" @click="confirmImport">{{ $t('Importar') }} {{ importCount || '' }}</button>
       </div>
     </div>
 
     <div v-if="exporting" class="form">
-      <h6>Exportar serviços</h6>
+      <h6>{{ $t('Exportar serviços') }}</h6>
       <div class="imp-list">
         <label v-for="s in services" :key="s.id" class="imp-item">
           <input type="checkbox" :checked="exporting.has(s.id)" @change="toggleExport(s.id)" />
@@ -285,11 +286,11 @@ onUnmounted(() => offs.forEach((f) => f()))
           </span>
         </label>
       </div>
-      <p class="faint hint">O arquivo leva o nome, o comando e a pasta (relativa ao repositório) de cada serviço marcado. Confira se os comandos não têm senhas.</p>
+      <p class="faint hint">{{ $t('O arquivo leva o nome, o comando e a pasta (relativa ao repositório) de cada serviço marcado. Confira se os comandos não têm senhas.') }}</p>
       <div class="form-acts">
-        <button type="button" class="ghost exp-all" @click="toggleExportAll">{{ exportCount === services.length ? 'Desmarcar todos' : 'Marcar todos' }}</button>
-        <button type="button" class="ghost" @click="exporting = null">Cancelar</button>
-        <button type="button" class="primary" :disabled="!exportCount" @click="confirmExport">Exportar {{ exportCount || '' }}</button>
+        <button type="button" class="ghost exp-all" @click="toggleExportAll">{{ exportCount === services.length ? $t('Desmarcar todos') : $t('Marcar todos') }}</button>
+        <button type="button" class="ghost" @click="exporting = null">{{ $t('Cancelar') }}</button>
+        <button type="button" class="primary" :disabled="!exportCount" @click="confirmExport">{{ $t('Exportar') }} {{ exportCount || '' }}</button>
       </div>
     </div>
 
@@ -299,40 +300,40 @@ onUnmounted(() => offs.forEach((f) => f()))
         <div class="text">
           <div class="line">
             <strong class="ellipsis">{{ s.name }}</strong>
-            <small v-if="s.autostart" class="auto" title="Inicia sozinho ao abrir o app">auto</small>
-            <small v-if="stateOf(s.id)?.status === 'running'" class="ok">rodando há {{ since(stateOf(s.id)?.startedAt) }}</small>
+            <small v-if="s.autostart" class="auto" :title="$t('Inicia sozinho ao abrir o app')">{{ $t('auto') }}</small>
+            <small v-if="stateOf(s.id)?.status === 'running'" class="ok">{{ $t('rodando há') }} {{ since(stateOf(s.id)?.startedAt) }}</small>
             <small v-else-if="stateOf(s.id)?.status === 'exited'" :class="stateOf(s.id)?.exitCode ? 'bad' : 'faint'">
-              {{ stateOf(s.id)?.exitCode ? `saiu com código ${stateOf(s.id)?.exitCode}` : 'encerrado' }}
+              {{ stateOf(s.id)?.exitCode ? $t('saiu com código {value1}', { value1: (stateOf(s.id)?.exitCode) }) : $t('encerrado') }}
             </small>
-            <small v-else class="faint">parado</small>
+            <small v-else class="faint">{{ $t('parado') }}</small>
           </div>
           <small class="mono faint ellipsis" :title="s.command">{{ stateOf(s.id)?.lastLine || firstLine(s.command) }}</small>
         </div>
         <!-- portas detectadas: em destaque; as de HTTP abrem no navegador -->
         <span v-if="stateOf(s.id)?.ports?.length" class="ports">
-          <button v-for="p in stateOf(s.id)!.ports" :key="p" type="button" class="port" :title="`Porta ${p} em escuta · abrir http://localhost:${p}`" @click="api.openExternal(`http://localhost:${p}`)">
+          <button v-for="p in stateOf(s.id)!.ports" :key="p" type="button" class="port" :title="$t('Porta {value1} em escuta · abrir http://localhost:{value2}', { value1: (p), value2: (p) })" @click="api.openExternal(`http://localhost:${p}`)">
             :{{ p }}
           </button>
         </span>
         <span class="acts">
-          <button v-if="stateOf(s.id)?.status === 'running'" type="button" class="ghost icon" title="Parar" :disabled="busy === s.id" @click="stop(s)"><Icon name="stop" :size="14" /></button>
-          <button v-else type="button" class="ghost icon play" title="Iniciar" :disabled="busy === s.id" @click="start(s)"><Icon name="play" :size="14" /></button>
-          <button type="button" class="ghost icon" title="Ver o terminal do serviço (aba no painel; dá para desacoplar lá)" @click="openTerminal(s)"><Icon name="terminal" :size="14" /></button>
-          <button type="button" class="ghost icon zap" :class="{ on: s.autostart }" :title="s.autostart ? 'Inicia sozinho ao abrir o app (clique para desligar)' : 'Iniciar sozinho ao abrir o app'" @click="toggleAuto(s)"><Icon name="zap" :size="13" /></button>
-          <button type="button" class="ghost icon" title="Editar" @click="openEdit(s)"><Icon name="pencil" :size="13" /></button>
-          <button type="button" class="ghost icon" title="Remover" @click="remove(s)"><Icon name="trash" :size="13" /></button>
+          <button v-if="stateOf(s.id)?.status === 'running'" type="button" class="ghost icon" :title="$t('Parar')" :disabled="busy === s.id" @click="stop(s)"><Icon name="stop" :size="14" /></button>
+          <button v-else type="button" class="ghost icon play" :title="$t('Iniciar')" :disabled="busy === s.id" @click="start(s)"><Icon name="play" :size="14" /></button>
+          <button type="button" class="ghost icon" :title="$t('Ver o terminal do serviço (aba no painel; dá para desacoplar lá)')" @click="openTerminal(s)"><Icon name="terminal" :size="14" /></button>
+          <button type="button" class="ghost icon zap" :class="{ on: s.autostart }" :title="s.autostart ? $t('Inicia sozinho ao abrir o app (clique para desligar)') : $t('Iniciar sozinho ao abrir o app')" @click="toggleAuto(s)"><Icon name="zap" :size="13" /></button>
+          <button type="button" class="ghost icon" :title="$t('Editar')" @click="openEdit(s)"><Icon name="pencil" :size="13" /></button>
+          <button type="button" class="ghost icon" :title="$t('Remover')" @click="remove(s)"><Icon name="trash" :size="13" /></button>
         </span>
       </div>
     </div>
-    <p v-else-if="!editing && !importing" class="faint none">Nenhum serviço ainda.</p>
+    <p v-else-if="!editing && !importing" class="faint none">{{ $t('Nenhum serviço ainda.') }}</p>
 
     <template #footer>
-      <button v-if="!editing && !importing && !exporting" type="button" @click="openNew"><Icon name="plus" :size="13" /> Adicionar serviço</button>
+      <button v-if="!editing && !importing && !exporting" type="button" @click="openNew"><Icon name="plus" :size="13" /> {{ $t('Adicionar serviço') }}</button>
       <!-- importar aparece também no formulário de "novo serviço" (é o que abre para quem ainda não tem nenhum) -->
-      <button v-if="!importing && !exporting && !editing?.id" type="button" class="ghost" title="Importar serviços de um arquivo exportado; as pastas são trocadas pelas deste computador" @click="startImport">Importar…</button>
-      <button v-if="!editing && !importing && !exporting && services.length" type="button" class="ghost" title="Escolher quais serviços exportar para um arquivo, com as pastas relativas aos repositórios" @click="startExport">Exportar…</button>
+      <button v-if="!importing && !exporting && !editing?.id" type="button" class="ghost" :title="$t('Importar serviços de um arquivo exportado; as pastas são trocadas pelas deste computador')" @click="startImport">{{ $t('Importar…') }}</button>
+      <button v-if="!editing && !importing && !exporting && services.length" type="button" class="ghost" :title="$t('Escolher quais serviços exportar para um arquivo, com as pastas relativas aos repositórios')" @click="startExport">{{ $t('Exportar…') }}</button>
       <span class="spacer" />
-      <button type="button" class="ghost" @click="emit('close')">Fechar</button>
+      <button type="button" class="ghost" @click="emit('close')">{{ $t('Fechar') }}</button>
     </template>
   </Modal>
 </template>

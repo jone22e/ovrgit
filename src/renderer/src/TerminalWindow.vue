@@ -125,11 +125,11 @@ onUnmounted(() => offs.forEach((f) => f()))
       <span class="tile" :class="{ off: exited }"><Icon :name="spec?.kind === 'ssh' ? 'server' : 'terminal'" :size="15" /></span>
       <div class="head-text">
         <span class="title ellipsis">{{ title }}</span>
-        <span class="sub ellipsis">{{ exited ? 'encerrado' : spec?.kind === 'ssh' ? 'SSH' : 'terminal' }}<template v-if="cwd"> · {{ cwd.replace(/^\/Users\/[^/]+/, '~') }}</template></span>
+        <span class="sub ellipsis">{{ exited ? $t('encerrado') : spec?.kind === 'ssh' ? 'SSH' : $t('terminal') }}<template v-if="cwd"> · {{ cwd.replace(/^\/Users\/[^/]+/, '~') }}</template></span>
       </div>
       <span class="spacer" />
-      <button type="button" class="ghost icon small" title="Limpar a tela" @click="clearScreen"><Icon name="trash" :size="13" /></button>
-      <button v-if="!exited" type="button" class="small" title="Voltar com esta aba para o painel do Ovseer" @click="reattach"><Icon name="panelBottom" :size="12" /> Acoplar ao painel</button>
+      <button type="button" class="ghost icon small" :title="$t('Limpar a tela')" @click="clearScreen"><Icon name="trash" :size="13" /></button>
+      <button v-if="!exited" type="button" class="small" :title="$t('Voltar com esta aba para o painel do Ovseer')" @click="reattach"><Icon name="panelBottom" :size="12" /> {{ $t('Acoplar ao painel') }}</button>
     </header>
     <div ref="host" class="term" />
   </div>

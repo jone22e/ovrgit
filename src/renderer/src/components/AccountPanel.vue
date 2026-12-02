@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t as translate } from '../i18n'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import type { AuthStatus, CliUpdateProvider } from '@shared/types'
 import { api, openTerminalTab, toast } from '../store'
@@ -47,7 +48,7 @@ async function login() {
   error.value = null
   if (props.provider === 'agy') {
     openTerminalTab({ kind: 'local', command: 'agy' })
-    toast('Terminal aberto com o Antigravity: conclua o login lá e volte aqui em "Verificar de novo".')
+    toast(translate('Terminal aberto com o Antigravity: conclua o login lá e volte aqui em "Verificar de novo".'))
     return
   }
   url.value = null
@@ -83,7 +84,7 @@ const off = api.onAuthEvent((e) => {
   else if (e.type === 'done') {
     loggingIn.value = false
     if (e.status) status.value = e.status
-    if (!e.ok) error.value = e.error ?? 'Não foi possível entrar.'
+    if (!e.ok) error.value = e.error ?? translate('Não foi possível entrar.')
   }
 })
 
@@ -103,31 +104,31 @@ watch(
 
 <template>
   <div class="account">
-    <div v-if="!status" class="row faint"><AgentLogo :source="provider" :size="15" /> <span class="spinner" /> Verificando {{ LABEL[provider].name }}…</div>
+    <div v-if="!status" class="row faint"><AgentLogo :source="provider" :size="15" /> <span class="spinner" /> {{ $t('Verificando') }} {{ LABEL[provider].name }}…</div>
 
     <template v-else-if="!status.installed">
-      <p class="bad">{{ LABEL[provider].name }} não encontrado.</p>
+      <p class="bad">{{ LABEL[provider].name }} {{ $t('não encontrado.') }}</p>
       <p class="faint">{{ LABEL[provider].installHint }}</p>
       <div class="row">
         <button class="small" @click="api.openExternal(LABEL[provider].install)">
-          <Icon name="external" :size="13" /> Como instalar
+          <Icon name="external" :size="13" /> {{ $t('Como instalar') }}
         </button>
-        <button class="small ghost" @click="load">Verificar de novo</button>
+        <button class="small ghost" @click="load">{{ $t('Verificar de novo') }}</button>
       </div>
     </template>
 
     <template v-else-if="loggingIn">
-      <p><span class="spinner inline" /> Conclua o login da sua {{ LABEL[provider].account }} no navegador.</p>
+      <p><span class="spinner inline" /> {{ $t('Conclua o login da sua') }} {{ LABEL[provider].account }} {{ $t('no navegador.') }}</p>
       <div class="row">
         <button v-if="url" class="small" @click="api.openExternal(url)">
-          <Icon name="external" :size="13" /> Abrir navegador de novo
+          <Icon name="external" :size="13" /> {{ $t('Abrir navegador de novo') }}
         </button>
-        <button class="small ghost" @click="cancel">Cancelar</button>
+        <button class="small ghost" @click="cancel">{{ $t('Cancelar') }}</button>
       </div>
-      <p class="faint">Se a página mostrar um código, cole aqui:</p>
+      <p class="faint">{{ $t('Se a página mostrar um código, cole aqui:') }}</p>
       <form class="row" @submit.prevent="sendCode">
-        <input v-model="code" type="text" class="mono" placeholder="código de autorização" spellcheck="false" />
-        <button class="small primary" type="submit" :disabled="!code.trim()">Enviar</button>
+        <input v-model="code" type="text" class="mono" :placeholder="$t('código de autorização')" spellcheck="false" />
+        <button class="small primary" type="submit" :disabled="!code.trim()">{{ $t('Enviar') }}</button>
       </form>
     </template>
 
@@ -137,19 +138,19 @@ watch(
         <span class="name">{{ LABEL[provider].name }}</span>
         <span class="dot" :class="status.loggedIn ? 'ok' : 'off'" />
         <span v-if="status.loggedIn">
-          Conectado<span v-if="status.detail" class="muted"> · {{ status.detail }}</span>
+          {{ $t('Conectado') }}<span v-if="status.detail" class="muted"> · {{ status.detail }}</span>
         </span>
-        <span v-else class="muted">Não conectado</span>
+        <span v-else class="muted">{{ $t('Não conectado') }}</span>
         <span class="spacer" />
-        <button v-if="status.loggedIn && isAgy" class="small ghost" @click="load">Verificar de novo</button>
-        <button v-else-if="status.loggedIn" class="small ghost" :disabled="busy" @click="logout">Sair</button>
-        <button v-else class="small primary" @click="login">Entrar com a {{ LABEL[provider].account }}</button>
+        <button v-if="status.loggedIn && isAgy" class="small ghost" @click="load">{{ $t('Verificar de novo') }}</button>
+        <button v-else-if="status.loggedIn" class="small ghost" :disabled="busy" @click="logout">{{ $t('Sair') }}</button>
+        <button v-else class="small primary" @click="login">{{ $t('Entrar com a') }} {{ LABEL[provider].account }}</button>
       </div>
       <p v-if="!status.loggedIn && isAgy" class="faint">
-        O login é feito pelo próprio <span class="mono">agy</span>: o botão abre o terminal com o comando; siga as instruções e depois clique em "Verificar de novo".
+        {{ $t('O login é feito pelo próprio') }} <span class="mono">{{ $t('agy') }}</span>{{ $t(': o botão abre o terminal com o comando; siga as instruções e depois clique em "Verificar de novo".') }}
       </p>
       <p v-else-if="!status.loggedIn" class="faint">
-        O login usa sua assinatura, sem API key. O navegador vai abrir para você autorizar.
+        {{ $t('O login usa sua assinatura, sem API key. O navegador vai abrir para você autorizar.') }}
       </p>
     </template>
 

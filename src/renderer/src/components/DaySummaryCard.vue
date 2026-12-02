@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { interfaceLocale, t as translate } from '../i18n'
 import { onMounted, ref } from 'vue'
 import type { DaySummary } from '@shared/types'
 import { api, state, toast } from '../store'
@@ -12,7 +13,7 @@ onMounted(async () => {
   sum.value = await api.agentDaySummary().catch(() => null)
 })
 
-const dayLabel = (ms: number) => `Hoje, ${new Date(ms).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', '')}`
+const dayLabel = (ms: number) => `Hoje, ${new Date(ms).toLocaleDateString(interfaceLocale.value, { day: 'numeric', month: 'short' }).replace('.', '')}`
 /** Projeto aparece só quando não é o aberto */
 const other = (project: string) => project !== state.repo?.name
 
@@ -27,9 +28,9 @@ async function copy() {
   if (!sum.value) return
   try {
     await navigator.clipboard.writeText(asText(sum.value))
-    toast('Resumo copiado.')
+    toast(translate('Resumo copiado.'))
   } catch {
-    toast('Não foi possível copiar.')
+    toast(translate('Não foi possível copiar.'))
   }
 }
 </script>
@@ -38,21 +39,21 @@ async function copy() {
   <section v-if="sum && sum.agents" class="day">
     <header>
       <strong>{{ dayLabel(sum.day) }}</strong>
-      <button class="small" title="Copia o resumo como texto, para colar na daily" @click="copy">Copiar resumo</button>
+      <button class="small" :title="$t('Copia o resumo como texto, para colar na daily')" @click="copy">{{ $t('Copiar resumo') }}</button>
     </header>
     <div class="nums">
-      <span><b>{{ sum.agents }}</b><small>{{ sum.agents === 1 ? 'agente' : 'agentes' }}</small></span>
-      <span><b>{{ sum.files }}</b><small>{{ sum.files === 1 ? 'arquivo alterado' : 'arquivos alterados' }}</small></span>
-      <span><b>{{ sum.deploys }}</b><small>{{ sum.deploys === 1 ? 'deploy' : 'deploys' }}</small></span>
+      <span><b>{{ sum.agents }}</b><small>{{ sum.agents === 1 ? $t('agente') : $t('agentes') }}</small></span>
+      <span><b>{{ sum.files }}</b><small>{{ sum.files === 1 ? $t('arquivo alterado') : $t('arquivos alterados') }}</small></span>
+      <span><b>{{ sum.deploys }}</b><small>{{ sum.deploys === 1 ? $t('deploy') : $t('deploys') }}</small></span>
     </div>
     <div v-if="sum.pending.length" class="block">
-      <h4 class="pend">Ficou pendente</h4>
+      <h4 class="pend">{{ $t('Ficou pendente') }}</h4>
       <ul class="pending">
         <li v-for="p in sum.pending" :key="p">{{ p }}</li>
       </ul>
     </div>
     <div v-if="sum.delivered.length" class="block">
-      <h4>Entregue</h4>
+      <h4>{{ $t('Entregue') }}</h4>
       <ul class="done">
         <li v-for="(d, i) in sum.delivered" :key="i">
           <span class="ok">✓</span>

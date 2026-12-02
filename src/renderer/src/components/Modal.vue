@@ -15,7 +15,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
     <div class="modal" role="dialog" aria-modal="true" :style="{ width: `${width ?? 460}px` }">
       <header class="modal-header">
         <h3>{{ title }}</h3>
-        <button v-if="showClose" type="button" class="ghost icon close" title="Fechar (Esc)" aria-label="Fechar" @click="emit('close')"><Icon name="x" :size="16" /></button>
+        <button v-if="showClose" type="button" class="ghost icon close" :title="$t('Fechar (Esc)')" :aria-label="$t('Fechar')" @click="emit('close')"><Icon name="x" :size="16" /></button>
       </header>
       <div class="content"><slot /></div>
       <div class="footer"><slot name="footer" /></div>

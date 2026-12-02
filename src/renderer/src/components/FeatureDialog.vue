@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { count } from '@shared/plural'
+import { count } from '../i18n'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { slugify } from '@shared/parse'
 import type { FeaturePreview } from '@shared/types'
@@ -51,42 +51,42 @@ async function submit() {
 </script>
 
 <template>
-  <Modal title="Criar branch" :width="480" @close="emit('close')">
+  <Modal :title="$t('Criar branch')" :width="480" @close="emit('close')">
     <form class="name-row" @submit.prevent="submit">
-      <select v-model="prefixChoice" class="mono prefix" title="Prefixo da branch">
+      <select v-model="prefixChoice" class="mono prefix" :title="$t('Prefixo da branch')">
         <option v-for="p in PREFIXES" :key="p" :value="p">{{ p }}/</option>
-        <option :value="OTHER">outro…</option>
+        <option :value="OTHER">{{ $t('outro…') }}</option>
       </select>
       <input
         v-if="prefixChoice === OTHER"
         v-model="customPrefix"
         type="text"
         class="mono custom"
-        placeholder="prefixo"
+        :placeholder="$t('prefixo')"
         spellcheck="false"
       />
-      <input ref="input" v-model="name" type="text" class="mono" placeholder="nome-da-branch" spellcheck="false" />
+      <input ref="input" v-model="name" type="text" class="mono" :placeholder="$t('nome-da-branch')" spellcheck="false" />
     </form>
     <p class="faint mono branch">{{ branch }}</p>
 
     <label v-if="groupCount" class="commit-first">
       <input v-model="commitFirst" type="checkbox" />
-      Antes, salvar as {{ groupCount }} {{ groupCount === 1 ? 'versão sugerida' : 'versões sugeridas' }} pela IA
+      {{ $t('Antes, salvar as') }} {{ groupCount }} {{ groupCount === 1 ? $t('versão sugerida') : $t('versões sugeridas') }} {{ $t('pela IA') }}
     </label>
 
     <p v-if="error" class="warn">{{ error }}</p>
-    <p v-else-if="!preview" class="faint loading"><span class="spinner" /> Buscando a versão atual do remoto…</p>
+    <p v-else-if="!preview" class="faint loading"><span class="spinner" /> {{ $t('Buscando a versão atual do remoto…') }}</p>
     <p v-else class="muted summary">
       {{ count(preview.localCommits, 'versão salva', 'versões salvas') }}<template v-if="preview.changedFiles">
-        e {{ count(preview.changedFiles, 'arquivo', 'arquivos') }}</template> {{ preview.localCommits === 1 && !preview.changedFiles ? 'vai' : 'vão' }} para a nova branch<template
+        e {{ count(preview.changedFiles, 'arquivo', 'arquivos') }}</template> {{ preview.localCommits === 1 && !preview.changedFiles ? $t('vai') : $t('vão') }} {{ $t('para a nova branch') }}<template
         v-if="preview.baseRef"
-      >, sobre a versão atual de <span class="mono">{{ preview.baseRef }}</span><template v-if="preview.remoteNew">
-          ({{ count(preview.remoteNew, 'nova', 'novas') }})</template></template>. Um backup é criado antes.
+      >{{ $t(', sobre a versão atual de') }} <span class="mono">{{ preview.baseRef }}</span><template v-if="preview.remoteNew">
+          ({{ count(preview.remoteNew, 'nova', 'novas') }})</template></template>{{ $t('. Um backup é criado antes.') }}
     </p>
 
     <template #footer>
-      <button type="button" @click="emit('close')">Cancelar</button>
-      <button type="button" class="primary" :disabled="!canSubmit" @click="submit">Criar</button>
+      <button type="button" @click="emit('close')">{{ $t('Cancelar') }}</button>
+      <button type="button" class="primary" :disabled="!canSubmit" @click="submit">{{ $t('Criar') }}</button>
     </template>
   </Modal>
 </template>

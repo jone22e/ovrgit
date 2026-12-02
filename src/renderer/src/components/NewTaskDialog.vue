@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t as translate } from '../i18n'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
@@ -69,7 +70,7 @@ const today = new Date().toISOString().slice(0, 10)
 function addFiles(list: FileList | File[] | null | undefined) {
   for (const f of Array.from(list ?? [])) {
     if (f.size > MAX_BYTES) {
-      error.value = `${f.name} passa de 25 MB.`
+      error.value = translate('{value1} passa de 25 MB.', { value1: f.name })
       continue
     }
     if (!files.value.some((x) => x.name === f.name && x.size === f.size)) files.value.push(f)
@@ -147,11 +148,11 @@ async function submit() {
       await upload(task.id, files.value[0])
       files.value.shift()
     }
-    toast(`${task.code} criada e enviada para aprovação.`)
+    toast(translate('{value1} criada e enviada para aprovação.', { value1: task.code }))
     emit('close')
   } catch (e) {
     error.value = created.value
-      ? `${created.value.code} foi criada, mas um envio falhou: ${clean(e).replace(/\.$/, "")}. Tente de novo para enviar o que faltou.`
+      ? translate('{value1} foi criada, mas um envio falhou: {value2}. Tente de novo para enviar o que faltou.', { value1: created.value.code, value2: clean(e).replace(/\.$/, "") })
       : clean(e)
   } finally {
     saving.value = false
@@ -161,7 +162,7 @@ async function submit() {
 </script>
 
 <template>
-  <Modal :title="created ? `Nova tarefa · ${created.code}` : 'Nova tarefa'" :width="640" @close="emit('close')">
+  <Modal :title="created ? $t('Nova tarefa · {value1}', { value1: (created.code) }) : $t('Nova tarefa')" :width="640" @close="emit('close')">
     <div
       class="form"
       :class="{ locked: !!created }"
@@ -172,28 +173,28 @@ async function submit() {
       @mousemove="dragging && dragReset()"
     >
       <label class="field">
-        <span class="lbl">Título <b>*</b></span>
+        <span class="lbl">{{ $t('Título') }} <b>*</b></span>
         <input ref="titleInput" v-model="title" type="text" class="title" maxlength="300" :disabled="!!created" />
       </label>
 
       <AudioRecorder v-model="audio" />
 
       <div class="field">
-        <span class="lbl">Plano em Markdown <b>*</b></span>
+        <span class="lbl">{{ $t('Plano em Markdown') }} <b>*</b></span>
         <div class="md">
           <div class="md-bar">
-            <span class="mono faint">markdown</span>
+            <span class="mono faint">{{ $t('markdown') }}</span>
             <span class="spacer" />
             <div class="seg">
-              <button type="button" :class="{ on: planTab === 'write' }" @click="planTab = 'write'">Escrever</button>
-              <button type="button" :class="{ on: planTab === 'preview' }" @click="planTab = 'preview'">Pré-visualizar</button>
+              <button type="button" :class="{ on: planTab === 'write' }" @click="planTab = 'write'">{{ $t('Escrever') }}</button>
+              <button type="button" :class="{ on: planTab === 'preview' }" @click="planTab = 'preview'">{{ $t('Pré-visualizar') }}</button>
             </div>
           </div>
           <textarea
             v-if="planTab === 'write'"
             v-model="plan"
             rows="7"
-            placeholder="Descreva o que precisa ser feito e o resultado esperado."
+            :placeholder="$t('Descreva o que precisa ser feito e o resultado esperado.')"
             :disabled="!!created"
           />
           <!-- eslint-disable-next-line vue/no-v-html -- HTML sanitizado com DOMPurify -->
@@ -203,14 +204,14 @@ async function submit() {
 
       <div class="row">
         <div class="field">
-          <span class="lbl">Executor <b>*</b></span>
+          <span class="lbl">{{ $t('Executor') }} <b>*</b></span>
           <div class="member-picker">
             <button type="button" class="member-btn" :disabled="!!created" @click="memberOpen = !memberOpen">
               <img v-if="owner?.avatarUrl" :src="owner.avatarUrl" class="av" alt="" />
               <span v-else class="av initials">{{ initials(owner?.name ?? '?') }}</span>
               <span class="who">
-                <strong class="ellipsis">{{ owner?.name ?? 'Carregando…' }}</strong>
-                <small v-if="owner?.me">Eu mesmo</small>
+                <strong class="ellipsis">{{ owner?.name ?? $t('Carregando…') }}</strong>
+                <small v-if="owner?.me">{{ $t('Eu mesmo') }}</small>
               </span>
               <Icon name="chevron" :size="13" class="chev" />
             </button>
@@ -224,13 +225,13 @@ async function submit() {
                 <img v-if="m.avatarUrl" :src="m.avatarUrl" class="av" alt="" />
                 <span v-else class="av initials">{{ initials(m.name) }}</span>
                 <span class="ellipsis">{{ m.name }}</span>
-                <small v-if="m.me" class="faint">você</small>
+                <small v-if="m.me" class="faint">{{ $t('você') }}</small>
               </li>
             </ul>
           </div>
         </div>
         <div class="field">
-          <span class="lbl">Prioridade</span>
+          <span class="lbl">{{ $t('Prioridade') }}</span>
           <div class="prio">
             <button
               v-for="p in PRIORITIES"
@@ -247,20 +248,20 @@ async function submit() {
       </div>
 
       <label class="check">
-        <input v-model="hasDue" type="checkbox" :disabled="!!created" /> Definir um prazo
+        <input v-model="hasDue" type="checkbox" :disabled="!!created" /> {{ $t('Definir um prazo') }}
         <input v-if="hasDue" v-model="dueDate" type="date" class="date" :min="today" :disabled="!!created" />
       </label>
 
       <div class="attach">
         <div class="head">
           <Icon name="paperclip" :size="15" class="accent" />
-          <strong>Anexos</strong>
+          <strong>{{ $t('Anexos') }}</strong>
         </div>
         <button type="button" class="drop" :class="{ over: dragging }" @click="fileInput?.click()">
           <span class="up"><Icon name="up" :size="16" /></span>
           <span>
-            <strong>Selecionar arquivos</strong>
-            <small class="muted">Arraste ou cole arquivos aqui. Cada arquivo pode ter até 25 MB.</small>
+            <strong>{{ $t('Selecionar arquivos') }}</strong>
+            <small class="muted">{{ $t('Arraste ou cole arquivos aqui. Cada arquivo pode ter até 25 MB.') }}</small>
           </span>
         </button>
         <input ref="fileInput" type="file" multiple hidden @change="addFiles(($event.target as HTMLInputElement).files)" />
@@ -269,20 +270,20 @@ async function submit() {
             <Icon name="paperclip" :size="13" class="faint" />
             <span class="ellipsis">{{ f.name }}</span>
             <small class="faint">{{ size(f.size) }}</small>
-            <button type="button" class="ghost icon tiny" title="Remover" @click="files.splice(i, 1)"><Icon name="x" :size="12" /></button>
+            <button type="button" class="ghost icon tiny" :title="$t('Remover')" @click="files.splice(i, 1)"><Icon name="x" :size="12" /></button>
           </li>
         </ul>
       </div>
 
-      <label class="check"><input v-model="useInCommit" type="checkbox" :disabled="!!created" /> Usar nos próximos commits</label>
+      <label class="check"><input v-model="useInCommit" type="checkbox" :disabled="!!created" /> {{ $t('Usar nos próximos commits') }}</label>
       <p v-if="error" class="bad">{{ error }}</p>
     </div>
 
     <template #footer>
       <span v-if="progress" class="progress muted"><span class="spinner" /> {{ progress }}</span>
-      <button type="button" @click="emit('close')">{{ created ? 'Fechar' : 'Cancelar' }}</button>
+      <button type="button" @click="emit('close')">{{ created ? $t('Fechar') : $t('Cancelar') }}</button>
       <button type="button" class="primary" :disabled="!canSubmit" @click="submit">
-        <Icon name="send" :size="14" /> {{ created ? 'Enviar o que faltou' : 'Enviar para aprovação' }}
+        <Icon name="send" :size="14" /> {{ created ? $t('Enviar o que faltou') : $t('Enviar para aprovação') }}
       </button>
     </template>
   </Modal>

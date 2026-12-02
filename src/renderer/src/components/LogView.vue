@@ -197,7 +197,7 @@ onUnmounted(() => {
 <template>
   <div class="log">
       <div class="log-bar">
-        <div class="seg" role="group" aria-label="Nível">
+        <div class="seg" role="group" :aria-label="$t('Nível')">
           <button v-for="l in levels" :key="l.id" type="button" :class="[l.id, { on: minLevel === l.id }]" :title="l.label" :aria-label="l.label" @click="minLevel = l.id">
             <Icon :name="l.icon" :size="14" />
             <b v-if="l.id === 'warn' && counts.warn" class="cnt warn">{{ counts.warn > 999 ? '999+' : counts.warn }}</b>
@@ -206,20 +206,20 @@ onUnmounted(() => {
         </div>
         <label class="search">
           <Icon name="search" :size="13" class="faint" />
-          <input v-model="query" type="text" placeholder="Buscar nas linhas" spellcheck="false" />
+          <input v-model="query" type="text" :placeholder="$t('Buscar nas linhas')" spellcheck="false" />
         </label>
         <span class="spacer" />
-        <label class="keep" title="Linhas mais velhas que isso são descartadas">
+        <label class="keep" :title="$t('Linhas mais velhas que isso são descartadas')">
           <Icon name="history" :size="12" class="faint" />
           <select :value="keepMin" @change="setKeep(Number(($event.target as HTMLSelectElement).value))">
             <option v-for="o in keepOptions" :key="o.min" :value="o.min">{{ o.label }}</option>
           </select>
         </label>
-        <small class="faint">{{ shown.length === entries.length ? `${entries.length} linhas` : `${shown.length} de ${entries.length} linhas` }}</small>
-        <button v-if="!follow" type="button" class="small" title="Voltar a acompanhar o fim" @click="(follow = true), scrollLog()"><Icon name="down" :size="12" /> Seguir</button>
+        <small class="faint">{{ shown.length === entries.length ? $t('{value1} linhas', { value1: (entries.length) }) : $t('{value1} de {value2} linhas', { value1: (shown.length), value2: (entries.length) }) }}</small>
+        <button v-if="!follow" type="button" class="small" :title="$t('Voltar a acompanhar o fim')" @click="(follow = true), scrollLog()"><Icon name="down" :size="12" /> {{ $t('Seguir') }}</button>
       </div>
       <div ref="logEl" class="log-list" @scroll="onLogScroll">
-        <p v-if="!shown.length" class="faint none">{{ entries.length ? 'Nenhuma linha com esse filtro.' : 'Sem saída ainda.' }}</p>
+        <p v-if="!shown.length" class="faint none">{{ entries.length ? $t('Nenhuma linha com esse filtro.') : $t('Sem saída ainda.') }}</p>
         <div v-for="e in shown" :key="e.n" class="row" :class="[e.level, { open: expanded.has(e.n), json: e.json, plain: e.level === 'none' && !e.time && !e.restart, restart: e.restart, back: e.restart?.doneAt && !e.restart.silent, quiet: e.restart?.silent }]" @click="e.json && toggle(e.n)">
           <!-- sem hora nem nível: a mensagem ocupa a linha inteira, como saída comum -->
           <span v-if="e.restart || !(e.level === 'none' && !e.time)" class="time mono">{{ e.time ?? '' }}</span>
@@ -227,8 +227,8 @@ onUnmounted(() => {
           <span v-if="e.restart" class="rs" :title="e.message">
             <span v-if="!e.restart.doneAt" class="rs-ring" />
             <Icon v-else-if="!e.restart.silent" name="check" :size="13" class="rs-ok" />
-            <strong>{{ !e.restart.doneAt ? 'Reiniciando…' : e.restart.silent ? 'Reinício' : 'Reiniciado' }}</strong>
-            <small v-if="e.restart.silent" class="faint">sem saída depois</small>
+            <strong>{{ !e.restart.doneAt ? $t('Reiniciando…') : e.restart.silent ? $t('Reinício') : $t('Reiniciado') }}</strong>
+            <small v-if="e.restart.silent" class="faint">{{ $t('sem saída depois') }}</small>
             <span v-if="e.restart.file" class="chip" :title="e.restart.file">{{ baseName(e.restart.file) }}</span>
             <small v-if="took(e.restart)" class="faint">{{ took(e.restart) }}</small>
             <small v-if="e.restart.tool" class="faint rs-tool">{{ e.restart.tool }}</small>
@@ -242,7 +242,7 @@ onUnmounted(() => {
             <pre v-if="e.fields && expanded.has(e.n)" class="mono detail">{{ pretty(e.fields) }}</pre>
           </span>
           <span class="row-acts" @click.stop>
-            <button type="button" class="ghost icon copy" :class="{ done: copied === e.n }" :title="copied === e.n ? 'Copiado' : 'Copiar a linha'" @click="copyLine(e)"><Icon :name="copied === e.n ? 'check' : 'clipboard'" :size="11" /></button>
+            <button type="button" class="ghost icon copy" :class="{ done: copied === e.n }" :title="copied === e.n ? $t('Copiado') : $t('Copiar a linha')" @click="copyLine(e)"><Icon :name="copied === e.n ? 'check' : 'clipboard'" :size="11" /></button>
             <Icon v-if="e.json" name="chevron" :size="11" class="chev" />
           </span>
         </div>

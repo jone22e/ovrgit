@@ -250,14 +250,14 @@ onUnmounted(() => { clearTimeout(pathTimer); window.removeEventListener('keydown
       <label class="field">
         <Icon name="search" :size="15" class="faint" />
         <input ref="input" v-model="query" type="text" :placeholder="placeholder" spellcheck="false" autocomplete="off" />
-        <kbd class="faint">esc</kbd>
+        <kbd class="faint">{{ $t('esc') }}</kbd>
       </label>
       <div ref="listEl" class="results">
         <template v-if="noResult">
-          <p class="faint none">{{ themeMode ? 'Nenhum tema com esse nome.' : 'Nenhum arquivo com esse nome.' }}</p>
+          <p class="faint none">{{ themeMode ? $t('Nenhum tema com esse nome.') : $t('Nenhum arquivo com esse nome.') }}</p>
           <button v-if="!themeMode" class="ghost row cur" @click="ask">
             <Icon name="sparkles" :size="14" class="accent" />
-            <span class="name">Perguntar ao agente: "{{ query.trim() }}"</span>
+            <span class="name">{{ $t('Perguntar ao agente: "') }}{{ query.trim() }}"</span>
             <kbd class="faint">↵</kbd>
           </button>
         </template>
@@ -265,14 +265,14 @@ onUnmounted(() => { clearTimeout(pathTimer); window.removeEventListener('keydown
           <template v-for="g in groups" :key="g.label">
             <h6>
               {{ g.label }}
-              <button v-if="g.label === 'Recentes'" class="ghost clear" title="Limpar os recentes" @click="clearRecent">limpar</button>
+              <button v-if="g.label === 'Recentes'" class="ghost clear" :title="$t('Limpar os recentes')" @click="clearRecent">{{ $t('limpar') }}</button>
             </h6>
             <button
               v-for="it in g.items"
               :key="it.path"
               class="ghost row"
               :class="{ cur: flat[index]?.path === it.path }"
-              :title="it.theme ? it.theme.name : it.themes ? 'Trocar o tema' : it.path"
+              :title="it.theme ? it.theme.name : it.themes ? $t('Trocar o tema') : it.path"
               @mouseenter="index = flat.indexOf(it)"
               @click="activate(it)"
             >
@@ -282,13 +282,13 @@ onUnmounted(() => { clearTimeout(pathTimer); window.removeEventListener('keydown
                   <i :style="it.theme.colors ? { background: it.theme.colors.accent } : undefined" />
                 </span>
                 <span class="name ellipsis">{{ it.theme.name }}</span>
-                <span class="dir faint ellipsis">{{ it.theme.id === currentTheme.id ? 'atual' : it.theme.colors ? (it.theme.dark ? 'escuro' : 'claro') : 'segue o sistema' }}</span>
+                <span class="dir faint ellipsis">{{ it.theme.id === currentTheme.id ? $t('atual') : it.theme.colors ? (it.theme.dark ? $t('escuro') : $t('claro')) : $t('segue o sistema') }}</span>
                 <Icon v-if="it.theme.id === currentTheme.id" name="check" :size="14" class="accent" />
               </template>
               <template v-else-if="it.themes">
                 <Icon name="sliders" :size="15" class="faint" />
-                <span class="name ellipsis">Tema: {{ currentTheme.name }}</span>
-                <span class="dir faint">trocar</span>
+                <span class="name ellipsis">{{ $t('Tema:') }} {{ currentTheme.name }}</span>
+                <span class="dir faint">{{ $t('trocar') }}</span>
               </template>
               <template v-else-if="it.resolved">
                 <FileIcon :path="it.path" :size="15" />
@@ -309,7 +309,7 @@ onUnmounted(() => { clearTimeout(pathTimer); window.removeEventListener('keydown
             </button>
           </template>
         </template>
-        <p v-else class="faint none">{{ state.sourceLoading ? 'Carregando a lista de arquivos…' : 'Digite o nome de um arquivo ou de um repositório.' }}</p>
+        <p v-else class="faint none">{{ state.sourceLoading ? $t('Carregando a lista de arquivos…') : $t('Digite o nome de um arquivo ou de um repositório.') }}</p>
       </div>
     </div>
   </div>

@@ -11,7 +11,7 @@ import Modal from './Modal.vue'
       <p>{{ state.confirm.message }}</p>
     </div>
     <template #footer>
-      <button type="button" @click="answer(false)">Voltar</button>
+      <button type="button" @click="answer(false)">{{ $t('Voltar') }}</button>
       <button type="button" class="primary" :class="{ danger: state.confirm.danger }" autofocus @click="answer(true)">
         {{ state.confirm.confirmLabel }}
       </button>

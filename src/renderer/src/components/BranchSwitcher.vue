@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { count } from '@shared/plural'
+import { interfaceLocale, count } from '../i18n'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { BranchInfo } from '@shared/types'
 import { api, createBranchNamed, state, switchTo } from '../store'
@@ -17,12 +17,12 @@ const root = ref<HTMLElement>()
 const search = ref<HTMLInputElement>()
 const newInput = ref<HTMLInputElement>()
 
-const rtf = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' })
+const rtf = computed(() => new Intl.RelativeTimeFormat(interfaceLocale.value, { numeric: 'auto' }))
 function relative(iso: string) {
   const d = (new Date(iso).getTime() - Date.now()) / 1000
   const units: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]]
   const [u, s] = units.find(([, x]) => Math.abs(d) >= x) ?? ['minute', 60]
-  return rtf.format(Math.round(d / s), u)
+  return rtf.value.format(Math.round(d / s), u)
 }
 
 const filtered = computed(() => {
@@ -95,48 +95,48 @@ watch(() => state.repo?.root, () => (open.value = false))
     <button
       class="badge accent branch"
       :class="{ on: open }"
-      :title="`Linha de trabalho atual (branch). Clique para trocar ou criar outra.${state.repo?.upstream ? `\nNo servidor: ${state.repo.upstream}` : ''}`"
+      :title="$t('Linha de trabalho atual (branch). Clique para trocar ou criar outra.{value1}', { value1: (state.repo?.upstream ? `\nNo servidor: ${state.repo.upstream}` : '') })"
       @click="toggle"
     >
       <Icon name="branch" :size="13" />
-      <span>{{ state.repo?.branch ?? 'sem linha' }}</span>
+      <span>{{ state.repo?.branch ?? $t('sem linha') }}</span>
       <Icon name="chevron" :size="11" class="chev" />
     </button>
 
     <div v-if="open" class="pop" @keydown.esc="open = false">
       <!-- escolha quando há alterações não salvas -->
       <div v-if="pending" class="ask">
-        <strong>Você tem {{ count(dirty, 'alteração não salva', 'alterações não salvas') }}</strong>
-        <p class="muted">O que fazer com elas ao ir para <span class="mono">{{ pending.name }}</span>?</p>
+        <strong>{{ $t('Você tem') }} {{ count(dirty, 'alteração não salva', 'alterações não salvas') }}</strong>
+        <p class="muted">{{ $t('O que fazer com elas ao ir para') }} <span class="mono">{{ pending.name }}</span>?</p>
         <button class="choice" @click="go(pending, 'carry')">
           <Icon name="branch" :size="15" />
-          <span><strong>Levar junto</strong><small>As alterações continuam na lista, na outra linha.</small></span>
+          <span><strong>{{ $t('Levar junto') }}</strong><small>{{ $t('As alterações continuam na lista, na outra linha.') }}</small></span>
         </button>
         <button class="choice" @click="go(pending, 'stash')">
           <Icon name="archive" :size="15" />
-          <span><strong>Guardar e trocar</strong><small>Ficam guardadas aqui e voltam quando você retornar a esta linha.</small></span>
+          <span><strong>{{ $t('Guardar e trocar') }}</strong><small>{{ $t('Ficam guardadas aqui e voltam quando você retornar a esta linha.') }}</small></span>
         </button>
-        <button class="ghost small back" @click="pending = null">Voltar</button>
+        <button class="ghost small back" @click="pending = null">{{ $t('Voltar') }}</button>
       </div>
 
       <template v-else>
         <div class="search">
           <Icon name="search" :size="13" class="faint" />
-          <input ref="search" v-model="query" type="text" placeholder="Buscar linha de trabalho" spellcheck="false" />
+          <input ref="search" v-model="query" type="text" :placeholder="$t('Buscar linha de trabalho')" spellcheck="false" />
         </div>
-        <p v-if="loading" class="faint msg"><span class="spinner" /> Carregando…</p>
+        <p v-if="loading" class="faint msg"><span class="spinner" /> {{ $t('Carregando…') }}</p>
         <div v-else class="lists">
-          <h6 v-if="locals.length">No seu computador</h6>
+          <h6 v-if="locals.length">{{ $t('No seu computador') }}</h6>
           <button v-for="b in locals" :key="b.name" class="item" :class="{ current: b.current }" @click="pick(b)">
             <Icon :name="b.current ? 'check' : 'branch'" :size="13" class="ic" />
             <span class="txt">
               <span class="name ellipsis">{{ b.name }}</span>
               <small class="faint ellipsis">{{ relative(b.date) }} · {{ b.subject }}</small>
             </span>
-            <span v-if="!b.published" class="tag" title="Ainda não foi enviada ao servidor">só aqui</span>
+            <span v-if="!b.published" class="tag" :title="$t('Ainda não foi enviada ao servidor')">{{ $t('só aqui') }}</span>
             <span v-else-if="b.behind" class="tag" :title="count(b.behind, 'versão nova no servidor', 'versões novas no servidor')">↓{{ b.behind }}</span>
           </button>
-          <h6 v-if="remotes.length">Só no servidor</h6>
+          <h6 v-if="remotes.length">{{ $t('Só no servidor') }}</h6>
           <button v-for="b in remotes" :key="b.name" class="item" @click="pick(b)">
             <Icon name="cloud" :size="13" class="ic" />
             <span class="txt">
@@ -144,20 +144,20 @@ watch(() => state.repo?.root, () => (open.value = false))
               <small class="faint ellipsis">{{ relative(b.date) }} · {{ b.subject }}</small>
             </span>
           </button>
-          <p v-if="!locals.length && !remotes.length" class="faint msg">Nenhuma linha encontrada.</p>
+          <p v-if="!locals.length && !remotes.length" class="faint msg">{{ $t('Nenhuma linha encontrada.') }}</p>
         </div>
 
         <form v-if="creating" class="create" @submit.prevent="create">
-          <input ref="newInput" v-model="newName" type="text" class="mono" placeholder="nome-da-nova-linha" spellcheck="false" />
-          <button type="submit" class="small primary" :disabled="!newName.trim()">Criar</button>
+          <input ref="newInput" v-model="newName" type="text" class="mono" :placeholder="$t('nome-da-nova-linha')" spellcheck="false" />
+          <button type="submit" class="small primary" :disabled="!newName.trim()">{{ $t('Criar') }}</button>
         </form>
         <div class="foot">
-          <button v-if="!creating" class="ghost small" title="Cria uma linha nova a partir desta, levando suas alterações" @click="startCreate">
-            <Icon name="plus" :size="13" /> Nova linha
+          <button v-if="!creating" class="ghost small" :title="$t('Cria uma linha nova a partir desta, levando suas alterações')" @click="startCreate">
+            <Icon name="plus" :size="13" /> {{ $t('Nova linha') }}
           </button>
           <span class="spacer" />
-          <button class="ghost small" title="Remover cópias de segurança antigas e linhas já incorporadas à principal" @click="openCleanup">
-            <Icon name="trash" :size="13" /> Limpar<span v-if="backups" class="faint"> ({{ backups }} cópias)</span>
+          <button class="ghost small" :title="$t('Remover cópias de segurança antigas e linhas já incorporadas à principal')" @click="openCleanup">
+            <Icon name="trash" :size="13" /> {{ $t('Limpar') }}<span v-if="backups" class="faint"> ({{ backups }} {{ $t('cópias)') }}</span>
           </button>
         </div>
       </template>

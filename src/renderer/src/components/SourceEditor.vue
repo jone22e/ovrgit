@@ -645,7 +645,7 @@ const project = computed(() => state.repo?.root.split(/[\\/]/).pop() ?? '')
           :key="t.path"
           class="tab"
           :class="{ on: t.path === path, preview: t.path === state.sourcePreview }"
-          :title="t.path === state.sourcePreview ? `${t.path} · aba temporária (duplo clique para manter)` : t.path"
+          :title="t.path === state.sourcePreview ? $t('{value1} · aba temporária (duplo clique para manter)', { value1: (t.path) }) : t.path"
           @click="openSource(t.path)"
           @dblclick="pinSource(t.path)"
           @mousedown="onTabMouse($event, t.path)"
@@ -654,12 +654,12 @@ const project = computed(() => state.repo?.root.split(/[\\/]/).pop() ?? '')
           <span class="tname" :class="t.change">{{ t.name }}</span>
           <span v-if="t.hint" class="hint">{{ t.hint }}</span>
           <span v-if="t.change" class="tab-change" :class="t.change">{{ changeMark[t.change] }}</span>
-          <span v-if="t.path in state.sourceDrafts" class="tab-dirty" title="Alterações não salvas" />
-          <span v-if="state.sourceConflicts[t.path]" class="warn" title="Mudou no disco enquanto você editava">!</span>
-          <button class="ghost x" title="Fechar (clique do meio também fecha)" @click.stop="closeSource(t.path)"><Icon name="x" :size="11" /></button>
+          <span v-if="t.path in state.sourceDrafts" class="tab-dirty" :title="$t('Alterações não salvas')" />
+          <span v-if="state.sourceConflicts[t.path]" class="warn" :title="$t('Mudou no disco enquanto você editava')">!</span>
+          <button class="ghost x" :title="$t('Fechar (clique do meio também fecha)')" @click.stop="closeSource(t.path)"><Icon name="x" :size="11" /></button>
         </div>
       </div>
-      <div v-if="kind === 'md' || kind === 'svg'" class="seg layouts" role="group" aria-label="Modo de exibição">
+      <div v-if="kind === 'md' || kind === 'svg'" class="seg layouts" role="group" :aria-label="$t('Modo de exibição')">
         <button v-for="l in LAYOUTS" :key="l.id" :class="{ on: layout === l.id }" :title="l.title" @click="setLayout(l.id)">
           <Icon :name="l.icon" :size="13" />
         </button>
@@ -667,65 +667,65 @@ const project = computed(() => state.repo?.root.split(/[\\/]/).pop() ?? '')
       <button
         class="ghost icon tree-btn"
         :class="{ on: narrowQuery.matches ? state.listOverlay : !state.hideTree }"
-        :title="state.hideTree ? 'Mostrar o explorador' : 'Ocultar o explorador'"
+        :title="state.hideTree ? $t('Mostrar o explorador') : $t('Ocultar o explorador')"
         @click="narrowQuery.matches ? toggleListOverlay() : setHideTree(!state.hideTree)"
       >
         <Icon name="panelLeft" :size="14" />
       </button>
-      <button class="ghost icon small close-pane" title="Fechar o painel" @click="setShowDiff(false)"><Icon name="x" :size="14" /></button>
+      <button class="ghost icon small close-pane" :title="$t('Fechar o painel')" @click="setShowDiff(false)"><Icon name="x" :size="14" /></button>
     </div>
 
-    <nav v-if="path" class="crumbs" aria-label="Caminho do arquivo">
+    <nav v-if="path" class="crumbs" :aria-label="$t('Caminho do arquivo')">
       <span class="crumb root">{{ project }}</span>
       <template v-for="c in crumbs" :key="c.path">
         <Icon name="chevron" :size="10" class="sep" />
-        <button v-if="!c.file" class="crumb" :title="`Mostrar ${c.path} na árvore`" @click="revealSource(c.path, true)">{{ c.name }}</button>
+        <button v-if="!c.file" class="crumb" :title="$t('Mostrar {value1} na árvore', { value1: (c.path) })" @click="revealSource(c.path, true)">{{ c.name }}</button>
         <span v-else class="crumb file"><FileIcon :path="c.path" :size="13" /> {{ c.name }}</span>
       </template>
     </nav>
 
     <div v-if="conflict" class="conflict">
       <Icon name="alert" :size="14" />
-      <span>O arquivo foi alterado fora do editor enquanto você editava. O salvamento automático está pausado.</span>
-      <button class="small" @click="useDisk">Usar a versão do disco</button>
-      <button class="small" :disabled="saving" @click="keepMine">Manter a minha</button>
+      <span>{{ $t('O arquivo foi alterado fora do editor enquanto você editava. O salvamento automático está pausado.') }}</span>
+      <button class="small" @click="useDisk">{{ $t('Usar a versão do disco') }}</button>
+      <button class="small" :disabled="saving" @click="keepMine">{{ $t('Manter a minha') }}</button>
     </div>
 
     <!-- .env: aviso sobre o git e o botão que mostra/oculta os valores -->
     <div v-if="isEnv && path && !loading && !reason" class="env-bar">
       <Icon :name="envIgnored ? 'lock' : 'alert'" :size="14" />
-      <span class="env-note"><strong v-if="envIgnored">Arquivo ignorado pelo Git.</strong><template v-else><strong>{{ nameOf(path) }} não está no .gitignore.</strong> Ele pode ir para o repositório no próximo commit.</template> {{ valuesShown ? 'Valores visíveis.' : 'Os valores estão ocultos.' }}</span>
-      <button v-if="!envIgnored && state.sourceList.includes('.gitignore')" class="small primary" @click="openSource('.gitignore', true)">Abrir .gitignore</button>
-      <button class="small" @click="toggleValues">{{ valuesShown ? 'Ocultar valores' : 'Mostrar valores' }}</button>
+      <span class="env-note"><strong v-if="envIgnored">{{ $t('Arquivo ignorado pelo Git.') }}</strong><template v-else><strong>{{ nameOf(path) }} {{ $t('não está no .gitignore.') }}</strong> {{ $t('Ele pode ir para o repositório no próximo commit.') }}</template> {{ valuesShown ? $t('Valores visíveis.') : $t('Os valores estão ocultos.') }}</span>
+      <button v-if="!envIgnored && state.sourceList.includes('.gitignore')" class="small primary" @click="openSource('.gitignore', true)">{{ $t('Abrir .gitignore') }}</button>
+      <button class="small" @click="toggleValues">{{ valuesShown ? $t('Ocultar valores') : $t('Mostrar valores') }}</button>
     </div>
 
-    <div v-if="!path" class="placeholder faint">Clique num arquivo para abrir.</div>
+    <div v-if="!path" class="placeholder faint">{{ $t('Clique num arquivo para abrir.') }}</div>
     <div v-else-if="loading" class="placeholder"><span class="spinner" /></div>
     <div v-else-if="reason" class="placeholder faint">{{ reason }}</div>
     <div v-show="path && !loading && !reason" class="body" :class="layout">
       <div v-show="kind !== 'image' && layout !== 'preview'" ref="host" class="cm-host" />
       <div v-if="kind === 'md' && layout !== 'code'" ref="previewEl" class="md-preview" @click="onPreviewClick" v-html="mdHtml" />
       <div v-if="kind === 'svg' && layout !== 'code'" ref="svgEl" class="img-preview"><img :src="svgUrl" alt="" /></div>
-      <div v-if="kind === 'image' && image" class="img-preview" :class="{ real: zoomReal }" :title="zoomReal ? 'Clique para caber no painel' : 'Clique para ver em 100%'" @click="zoomReal = !zoomReal">
+      <div v-if="kind === 'image' && image" class="img-preview" :class="{ real: zoomReal }" :title="zoomReal ? $t('Clique para caber no painel') : $t('Clique para ver em 100%')" @click="zoomReal = !zoomReal">
         <img :src="image.dataUrl" alt="" @load="onImageLoad" />
       </div>
     </div>
 
     <footer class="status">
-      <span v-if="state.repo" class="branch-info" title="Branch atual"><Icon name="branch" :size="12" />{{ state.repo.branch ?? 'HEAD' }}</span>
-      <span v-if="state.repo && (state.repo.ahead || state.repo.behind)" class="sync-info" title="Commits para receber e enviar">{{ state.repo.behind }}<Icon name="down" :size="11" />{{ state.repo.ahead }}<Icon name="up" :size="11" /></span>
+      <span v-if="state.repo" class="branch-info" :title="$t('Branch atual')"><Icon name="branch" :size="12" />{{ state.repo.branch ?? 'HEAD' }}</span>
+      <span v-if="state.repo && (state.repo.ahead || state.repo.behind)" class="sync-info" :title="$t('Commits para receber e enviar')">{{ state.repo.behind }}<Icon name="down" :size="11" />{{ state.repo.ahead }}<Icon name="up" :size="11" /></span>
       <span class="status-spacer" />
-      <span v-if="saving" class="st faint">Salvando…</span>
+      <span v-if="saving" class="st faint">{{ $t('Salvando…') }}</span>
       <template v-if="kind === 'image' && image">
-        <span v-if="image.w" class="st" title="Dimensões">{{ image.w }} × {{ image.h }}</span>
-        <span class="st" title="Tamanho do arquivo">{{ fmtBytes(image.bytes) }}</span>
-        <button class="crumb st" :title="zoomReal ? 'Caber no painel' : 'Ver em 100%'" @click="zoomReal = !zoomReal">{{ zoomReal ? '100%' : 'Ajustar' }}</button>
+        <span v-if="image.w" class="st" :title="$t('Dimensões')">{{ image.w }} × {{ image.h }}</span>
+        <span class="st" :title="$t('Tamanho do arquivo')">{{ fmtBytes(image.bytes) }}</span>
+        <button class="crumb st" :title="zoomReal ? $t('Caber no painel') : $t('Ver em 100%')" @click="zoomReal = !zoomReal">{{ zoomReal ? '100%' : $t('Ajustar') }}</button>
       </template>
       <template v-if="path && info && !loading && !reason">
-        <span class="st" title="Linha e coluna">Ln {{ cursor.line }}, Col {{ cursor.col }}<template v-if="cursor.sel"> ({{ cursor.sel }} car.)</template></span>
-        <span class="st" title="Indentação">{{ info.indent }}</span>
-        <span class="st" title="Codificação">UTF-8</span>
-        <span class="st" title="Fim de linha">{{ info.eol }}</span>
+        <span class="st" :title="$t('Linha e coluna')">{{ $t('Ln') }} {{ cursor.line }}{{ $t(', Col') }} {{ cursor.col }}<template v-if="cursor.sel"> ({{ cursor.sel }} {{ $t('car.)') }}</template></span>
+        <span class="st" :title="$t('Indentação')">{{ info.indent }}</span>
+        <span class="st" :title="$t('Codificação')">UTF-8</span>
+        <span class="st" :title="$t('Fim de linha')">{{ info.eol }}</span>
         <span class="st">{{ info.lang }}</span>
       </template>
     </footer>

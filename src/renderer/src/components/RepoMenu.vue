@@ -254,14 +254,14 @@ onUnmounted(() => {
         <span class="repo more" :class="{ static: !extensible }" :title="p">
           <RepoIcon :icon="custom(p)" :favicon="icons.get(p)" :size="big ? 18 : 13" />
           <span class="ellipsis">{{ base(p) }}</span>
-          <button v-if="extensible" type="button" class="rm" title="Tirar este repositório da conversa" @click.stop="emit('remove', p)"><Icon name="x" :size="big ? 11 : 9" /></button>
+          <button v-if="extensible" type="button" class="rm" :title="$t('Tirar este repositório da conversa')" @click.stop="emit('remove', p)"><Icon name="x" :size="big ? 11 : 9" /></button>
         </span>
       </span>
       <!-- no cabeçalho, muitos juntados viram um só chip; a lista mostra e tira cada um -->
       <span v-if="hiddenExtra" class="pair">
         <span class="plus" aria-hidden="true">+</span>
-        <button type="button" class="repo more count" :class="{ on: open, static: !canOpen() }" :disabled="!canOpen()" :title="`${extras.join('\n')}\nClique para ver ou tirar`" @click="toggle">
-          <span class="ellipsis">{{ hiddenExtra }} outros</span>
+        <button type="button" class="repo more count" :class="{ on: open, static: !canOpen() }" :disabled="!canOpen()" :title="$t('{value1} Clique para ver ou tirar', { value1: (extras.join('\n')) })" @click="toggle">
+          <span class="ellipsis">{{ hiddenExtra }} {{ $t('outros') }}</span>
         </button>
       </span>
     </template>
@@ -271,12 +271,12 @@ onUnmounted(() => {
       <div v-if="open" ref="popEl" class="pop" :class="{ big }" role="menu" :style="popStyle">
       <label class="search">
         <Icon name="search" :size="13" />
-        <input ref="searchInput" v-model="query" type="text" :placeholder="groups.length && extensible ? 'Buscar repositório ou grupo' : 'Buscar repositório'" spellcheck="false" @keydown.esc.stop="onSearchEsc" @keydown.enter.prevent="chooseFirst" />
-        <button v-if="query" type="button" class="ghost clear" title="Limpar" @click="query = ''"><Icon name="x" :size="12" /></button>
+        <input ref="searchInput" v-model="query" type="text" :placeholder="groups.length &amp;&amp; extensible ? $t('Buscar repositório ou grupo') : $t('Buscar repositório')" spellcheck="false" @keydown.esc.stop="onSearchEsc" @keydown.enter.prevent="chooseFirst" />
+        <button v-if="query" type="button" class="ghost clear" :title="$t('Limpar')" @click="query = ''"><Icon name="x" :size="12" /></button>
       </label>
       <div class="results">
       <template v-if="shownGroups.length">
-        <h6>Grupos</h6>
+        <h6>{{ $t('Grupos') }}</h6>
         <div class="list groups">
           <button v-for="g in shownGroups" :key="g.id" type="button" class="ghost opt grp-opt" :class="{ cur: isCur(g) }" :title="g.dirs.join('\n')" @click="apply(g)">
             <RepoIcon :icon="g.icon" group :size="17" />
@@ -284,14 +284,14 @@ onUnmounted(() => {
               <strong class="ellipsis">{{ g.name }}</strong>
               <small class="ellipsis">{{ groupMembers(g) }}</small>
             </span>
-            <span class="add edit" role="button" tabindex="0" :title="g.icon ? 'Trocar ícone do grupo' : 'Escolher ícone do grupo'" @click.stop="editIcon('group', g.id, g.name)" @keydown.enter.stop.prevent="editIcon('group', g.id, g.name)"><Icon name="sparkles" :size="12" /></span>
-            <span class="add del" title="Tirar o grupo da lista" @click.stop="removeGroup(g)"><Icon name="trash" :size="12" /></span>
+            <span class="add edit" role="button" tabindex="0" :title="g.icon ? $t('Trocar ícone do grupo') : $t('Escolher ícone do grupo')" @click.stop="editIcon('group', g.id, g.name)" @keydown.enter.stop.prevent="editIcon('group', g.id, g.name)"><Icon name="sparkles" :size="12" /></span>
+            <span class="add del" :title="$t('Tirar o grupo da lista')" @click.stop="removeGroup(g)"><Icon name="trash" :size="12" /></span>
             <Icon v-if="isCur(g)" name="check" :size="14" class="ok" />
           </button>
         </div>
         <hr class="sep" />
       </template>
-      <h6>{{ switchable ? 'Repositório principal' : 'Repositórios da conversa' }}</h6>
+      <h6>{{ switchable ? $t('Repositório principal') : $t('Repositórios da conversa') }}</h6>
       <div class="list">
         <button v-for="p in shownProjects" :key="p" type="button" class="ghost opt" :class="{ cur: p === cwd, in: inExtra(p) }" :title="p" @click="choose(p)">
           <RepoIcon :icon="custom(p)" :favicon="icons.get(p)" :size="17" />
@@ -299,27 +299,27 @@ onUnmounted(() => {
             <strong class="ellipsis">{{ base(p) }}</strong>
             <small class="ellipsis">{{ dir(p) }}</small>
           </span>
-          <span class="add edit" role="button" tabindex="0" :title="custom(p) ? 'Trocar ícone' : 'Escolher ícone'" @click.stop="editIcon('repo', p, base(p))" @keydown.enter.stop.prevent="editIcon('repo', p, base(p))"><Icon name="sparkles" :size="12" /></span>
+          <span class="add edit" role="button" tabindex="0" :title="custom(p) ? $t('Trocar ícone') : $t('Escolher ícone')" @click.stop="editIcon('repo', p, base(p))" @keydown.enter.stop.prevent="editIcon('repo', p, base(p))"><Icon name="sparkles" :size="12" /></span>
           <Icon v-if="p === cwd" name="check" :size="14" class="ok" />
-          <span v-else-if="extensible" class="add" :class="{ on: inExtra(p) }" :title="inExtra(p) ? 'Tirar da conversa' : 'Juntar à conversa'" @click.stop="toggleExtra(p)">
+          <span v-else-if="extensible" class="add" :class="{ on: inExtra(p) }" :title="inExtra(p) ? $t('Tirar da conversa') : $t('Juntar à conversa')" @click.stop="toggleExtra(p)">
             <Icon :name="inExtra(p) ? 'check' : 'plus'" :size="12" />
           </span>
         </button>
-        <p v-if="!projects.length" class="faint none">Nenhum repositório recente.</p>
-        <p v-else-if="!shownProjects.length" class="faint none">Nenhum repositório com “{{ query.trim() }}”.</p>
+        <p v-if="!projects.length" class="faint none">{{ $t('Nenhum repositório recente.') }}</p>
+        <p v-else-if="!shownProjects.length" class="faint none">{{ $t('Nenhum repositório com “') }}{{ query.trim() }}”.</p>
       </div>
       </div>
       <template v-if="!query.trim()">
       <hr class="sep" />
-      <button v-if="switchable" type="button" class="ghost opt" @click="pick"><Icon name="folder" :size="14" class="faint" /><strong>Outra pasta como principal…</strong></button>
-      <button v-if="extensible" type="button" class="ghost opt" @click="pickExtra"><Icon name="plus" :size="14" class="faint" /><strong>Juntar outra pasta…</strong></button>
+      <button v-if="switchable" type="button" class="ghost opt" @click="pick"><Icon name="folder" :size="14" class="faint" /><strong>{{ $t('Outra pasta como principal…') }}</strong></button>
+      <button v-if="extensible" type="button" class="ghost opt" @click="pickExtra"><Icon name="plus" :size="14" class="faint" /><strong>{{ $t('Juntar outra pasta…') }}</strong></button>
       <!-- o conjunto atual vira um grupo com nome; da próxima vez, um clique junta todos -->
       <template v-if="canSave">
-        <button v-if="!naming" type="button" class="ghost opt" @click="startNaming"><Icon name="layers" :size="14" class="faint" /><strong>Salvar estes {{ extras.length + 1 }} repositórios como grupo…</strong></button>
+        <button v-if="!naming" type="button" class="ghost opt" @click="startNaming"><Icon name="layers" :size="14" class="faint" /><strong>{{ $t('Salvar estes') }} {{ extras.length + 1 }} {{ $t('repositórios como grupo…') }}</strong></button>
         <form v-else class="naming" @submit.prevent="saveAsGroup">
           <Icon name="layers" :size="14" class="faint" />
-          <input ref="nameInput" v-model="nameDraft" type="text" maxlength="60" placeholder="Nome do grupo" @keydown.esc.stop="naming = false" />
-          <button type="submit" class="primary small" :disabled="!nameDraft.trim()">Salvar</button>
+          <input ref="nameInput" v-model="nameDraft" type="text" maxlength="60" :placeholder="$t('Nome do grupo')" @keydown.esc.stop="naming = false" />
+          <button type="submit" class="primary small" :disabled="!nameDraft.trim()">{{ $t('Salvar') }}</button>
         </form>
       </template>
       </template>

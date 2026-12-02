@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { count } from '@shared/plural'
+import { count } from '../i18n'
 import { computed, ref } from 'vue'
 import type { FileChange } from '@shared/types'
 import {
@@ -165,27 +165,27 @@ function split(path: string) {
     <div class="toolbar">
       <label class="search">
         <Icon name="search" :size="13" />
-        <input v-model="query" type="text" placeholder="Buscar" spellcheck="false" @keydown.esc="query = ''" />
-        <button v-if="query" class="ghost clear" title="Limpar" @click="query = ''"><Icon name="x" :size="12" /></button>
+        <input v-model="query" type="text" :placeholder="$t('Buscar')" spellcheck="false" @keydown.esc="query = ''" />
+        <button v-if="query" class="ghost clear" :title="$t('Limpar')" @click="query = ''"><Icon name="x" :size="12" /></button>
       </label>
       <span class="spacer" />
       <button
         v-if="state.selected.size && !state.repo?.operation"
         class="ghost icon small discard-sel"
-        :title="`Descartar as alterações ${state.selected.size === 1 ? 'do' : 'dos'} ${count(state.selected.size, 'arquivo marcado', 'arquivos marcados')}. Dá para recuperar depois.`"
+        :title="$t('Descartar as alterações {value1} {value2}. Dá para recuperar depois.', { value1: (state.selected.size === 1 ? 'do' : 'dos'), value2: (count(state.selected.size, 'arquivo marcado', 'arquivos marcados')) })"
         @click="discardFiles([...state.selected])"
       >
         <Icon name="trash" :size="14" />
       </button>
-      <div class="seg" role="group" aria-label="Modo de exibição">
-        <button :class="{ on: state.viewMode === 'tree' }" title="Agrupar por pasta" @click="setViewMode('tree')">
+      <div class="seg" role="group" :aria-label="$t('Modo de exibição')">
+        <button :class="{ on: state.viewMode === 'tree' }" :title="$t('Agrupar por pasta')" @click="setViewMode('tree')">
           <Icon name="folder" :size="14" />
         </button>
-        <button :class="{ on: state.viewMode === 'list' }" title="Lista única" @click="setViewMode('list')">
+        <button :class="{ on: state.viewMode === 'list' }" :title="$t('Lista única')" @click="setViewMode('list')">
           <Icon name="list" :size="14" />
         </button>
       </div>
-      <button class="ghost icon small reload" title="Atualizar (Ctrl/⌘+R)" :disabled="state.busy === 'load'" @click="refresh()">
+      <button class="ghost icon small reload" :title="$t('Atualizar (Ctrl/⌘+R)')" :disabled="state.busy === 'load'" @click="refresh()">
         <Icon name="refresh" :size="14" />
       </button>
 
@@ -193,23 +193,23 @@ function split(path: string) {
         v-if="hasPlan && state.busy !== 'analyze'"
         class="small plan"
         :class="{ stale: state.planStale }"
-        :title="state.planStale ? 'Versões sugeridas pela IA (os arquivos mudaram desde a análise)' : 'Ver as versões sugeridas pela IA'"
+        :title="state.planStale ? $t('Versões sugeridas pela IA (os arquivos mudaram desde a análise)') : $t('Ver as versões sugeridas pela IA')"
         @click="openPlan"
       >
-        <Icon name="layers" :size="14" /> {{ state.groups.length }} {{ state.groups.length === 1 ? 'versão' : 'versões' }}
+        <Icon name="layers" :size="14" /> {{ state.groups.length }} {{ state.groups.length === 1 ? $t('versão') : $t('versões') }}
       </button>
 
     </div>
     <!-- resumo e filtro: linha própria abaixo da barra -->
     <div v-if="total" class="summary">
-      <label class="all" :title="allChecked ? 'Desmarcar tudo' : 'Marcar tudo'">
+      <label class="all" :title="allChecked ? $t('Desmarcar tudo') : $t('Marcar tudo')">
         <input type="checkbox" :checked="allChecked" :indeterminate="someChecked" @change="toggleAll" />
-        <strong>{{ state.selected.size }} de {{ total }}</strong>
-        <span class="muted label-long">arquivo{{ total === 1 ? '' : 's' }}</span>
+        <strong>{{ state.selected.size }} {{ $t('de') }} {{ total }}</strong>
+        <span class="muted label-long">{{ $t('arquivo') }}{{ total === 1 ? '' : 's' }}</span>
         <span v-if="totals.add || totals.del" class="totals label-long"><b class="add">+{{ totals.add }}</b> <b class="del">−{{ totals.del }}</b></span>
       </label>
-      <div v-if="testCount && codeCount" class="seg filters" role="group" aria-label="Filtro">
-        <button v-for="f in FILTERS" :key="f.id" :class="{ on: filter === f.id }" :title="f.id === 'all' ? 'Todos os arquivos' : f.id === 'code' ? 'Só os arquivos de código' : 'Só os arquivos de teste'" @click="setFilter(f.id)">
+      <div v-if="testCount && codeCount" class="seg filters" role="group" :aria-label="$t('Filtro')">
+        <button v-for="f in FILTERS" :key="f.id" :class="{ on: filter === f.id }" :title="f.id === 'all' ? $t('Todos os arquivos') : f.id === 'code' ? $t('Só os arquivos de código') : $t('Só os arquivos de teste')" @click="setFilter(f.id)">
           {{ f.label }}<span v-if="f.n !== null" class="fn">{{ f.n }}</span>
         </button>
       </div>
@@ -218,12 +218,12 @@ function split(path: string) {
 
     <div v-if="!total" class="empty">
       <Icon name="check" :size="28" />
-      <p>Nenhuma alteração pendente.</p>
-      <p v-if="state.repo?.ahead" class="faint">{{ count(state.repo.ahead, 'versão salva', 'versões salvas') }} esperando você Enviar.</p>
+      <p>{{ $t('Nenhuma alteração pendente.') }}</p>
+      <p v-if="state.repo?.ahead" class="faint">{{ count(state.repo.ahead, 'versão salva', 'versões salvas') }} {{ $t('esperando você Enviar.') }}</p>
     </div>
 
     <div class="scroll">
-      <p v-if="total && !files.length" class="faint none">Nenhum arquivo com esse nome.</p>
+      <p v-if="total && !files.length" class="faint none">{{ $t('Nenhum arquivo com esse nome.') }}</p>
       <template v-for="r in rows" :key="r.key">
         <div
           v-if="r.kind === 'dir'"
@@ -243,7 +243,7 @@ function split(path: string) {
           <button
             v-if="!state.repo?.operation"
             class="ghost row-act"
-            :title="`Descartar as alterações desta pasta (${count(r.files.length, 'arquivo', 'arquivos')}). Dá para recuperar depois.`"
+            :title="$t('Descartar as alterações desta pasta ({value1}). Dá para recuperar depois.', { value1: (count(r.files.length, 'arquivo', 'arquivos')) })"
             @click.stop="discardFiles(r.files)"
           >
             <Icon name="trash" :size="13" />
@@ -267,7 +267,7 @@ function split(path: string) {
             type="checkbox"
             :checked="state.selected.has(r.file.path)"
             :indeterminate="isPartial(r.file.path)"
-            :title="isPartial(r.file.path) ? 'Só alguns trechos deste arquivo vão para a versão (veja no diff)' : undefined"
+            :title="isPartial(r.file.path) ? $t('Só alguns trechos deste arquivo vão para a versão (veja no diff)') : undefined"
             @click.stop
             @change="toggleFile(r.file.path)"
           />
@@ -275,7 +275,7 @@ function split(path: string) {
           <span class="path ellipsis">
             <template v-if="state.viewMode === 'list'"><span class="faint">{{ split(r.file.path).dir }}</span></template>{{ split(r.file.path).name }}
           </span>
-          <span v-if="isTestFile(r.file.path)" class="tbadge" title="Arquivo de teste">T</span>
+          <span v-if="isTestFile(r.file.path)" class="tbadge" :title="$t('Arquivo de teste')">T</span>
           <span v-if="r.file.stats && r.file.kind !== 'conflict'" class="stats" :title="`${count(r.file.stats.add, 'linha adicionada', 'linhas adicionadas')}, ${count(r.file.stats.del, 'removida', 'removidas')}`">
             <b class="add">+{{ r.file.stats.add }}</b><b class="del">−{{ r.file.stats.del }}</b>
             <span class="bar"><i v-for="(b, i) in blocks(r.file)" :key="i" :class="b" /></span>
@@ -283,16 +283,16 @@ function split(path: string) {
           <button
             v-if="r.file.kind !== 'conflict' && !state.repo?.operation"
             class="ghost row-act"
-            title="Descartar as alterações deste arquivo (volta a ficar como estava). Dá para recuperar depois."
+            :title="$t('Descartar as alterações deste arquivo (volta a ficar como estava). Dá para recuperar depois.')"
             @click.stop="discardFiles([r.file.path])"
           >
             <Icon name="trash" :size="13" />
           </button>
           <span v-if="r.file.kind === 'conflict'" class="resolve" @click.stop>
-            <button class="small" :disabled="!!state.busy" title="Ficar com a minha versão (local)" @click="resolveConflict(r.file.path, 'mine')">Minha</button>
-            <button class="small" :disabled="!!state.busy" title="Ficar com a versão que veio do remoto" @click="resolveConflict(r.file.path, 'theirs')">Remota</button>
-            <button class="small" :disabled="!!state.busy" title="Já editei o arquivo e resolvi os marcadores <<<<<<< / >>>>>>>" @click="resolveConflict(r.file.path, 'resolved')">Resolvido</button>
-            <button class="small ai-fix" :disabled="!!state.busy" title="A IA propõe como combinar as duas versões; você confere antes de usar" @click="resolveWithAi(r.file.path)"><Icon name="sparkles" :size="12" /> IA</button>
+            <button class="small" :disabled="!!state.busy" :title="$t('Ficar com a minha versão (local)')" @click="resolveConflict(r.file.path, 'mine')">{{ $t('Minha') }}</button>
+            <button class="small" :disabled="!!state.busy" :title="$t('Ficar com a versão que veio do remoto')" @click="resolveConflict(r.file.path, 'theirs')">{{ $t('Remota') }}</button>
+            <button class="small" :disabled="!!state.busy" :title="$t('Já editei o arquivo e resolvi os marcadores &lt;&lt;&lt;&lt;&lt;&lt;&lt; / >>>>>>>')" @click="resolveConflict(r.file.path, 'resolved')">{{ $t('Resolvido') }}</button>
+            <button class="small ai-fix" :disabled="!!state.busy" :title="$t('A IA propõe como combinar as duas versões; você confere antes de usar')" @click="resolveWithAi(r.file.path)"><Icon name="sparkles" :size="12" /> IA</button>
           </span>
         </div>
       </template>

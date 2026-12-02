@@ -1,4 +1,4 @@
-import { count } from '@shared/plural'
+import { count, t as translate } from './i18n'
 import { computed, reactive, watch } from 'vue'
 import type { DeployOverviewEntry } from '@shared/deploy'
 import { emptyDeploymentFeed, type DeploymentFeed } from '@shared/deploymentFeed'
@@ -607,7 +607,7 @@ export async function openProject() {
 export async function openCloned(repo: RepoStatus) {
   await openRepo(repo)
   state.settings = await api.getSettings()
-  toast(`${repo.name} copiado e aberto.`)
+  toast(translate('{value1} copiado e aberto.', { value1: repo.name }))
 }
 
 export async function loadProject(path: string) {
@@ -661,9 +661,9 @@ export async function selectFile(file: FileChange | null, silent = false) {
 
 export async function analyze(force = false) {
   if (!state.repo?.files.length) return
-  if (state.repo.operation) return toast('Conclua ou aborte o merge antes de analisar.')
+  if (state.repo.operation) return toast(translate('Conclua ou aborte o merge antes de analisar.'))
   if (state.settings?.provider === 'none') {
-    toast('Escolha uma IA nas Configurações.')
+    toast(translate('Escolha uma IA nas Configurações.'))
     state.showSettings = true
     return
   }
@@ -677,12 +677,12 @@ export async function analyze(force = false) {
         .map((t) => ({ key: t.key, title: t.title, status: t.statusLabel || t.status }))
       a = await api.analyze(force, hints)
     } catch (e) {
-      if (/CANCELADO/.test(String((e as Error).message))) return toast('Análise cancelada.')
+      if (/CANCELADO/.test(String((e as Error).message))) return toast(translate('Análise cancelada.'))
       throw e
     }
     if (a.source !== 'ai') {
       // a IA falhou: não inventa um plano, só avisa
-      state.error = a.warning?.replace(/ — agrupado por pasta\.$/, '') ?? 'A IA não respondeu.'
+      state.error = a.warning?.replace(/ — agrupado por pasta\.$/, '') ?? translate('A IA não respondeu.')
       if (/sem login|não encontrado/i.test(a.warning ?? '')) state.showSettings = true
       return
     }
@@ -721,8 +721,8 @@ export function togglePlanGroup(id: string) {
 /** Cria os commits do plano da IA, um por grupo (cada arquivo entra em um único commit). */
 export async function commitPlan() {
   const groups = planGroups.value.map((g) => ({ files: [...g.files], message: g.commit.trim() }))
-  if (!groups.length) return toast('Marque ao menos um commit.')
-  if (groups.some((g) => !g.message)) return toast('Todos os commits precisam de mensagem.')
+  if (!groups.length) return toast(translate('Marque ao menos um commit.'))
+  if (groups.some((g) => !g.message)) return toast(translate('Todos os commits precisam de mensagem.'))
   state.planOpen = false
   await guard('commit', async () => {
     const taskIds = planGroups.value.map((g) => state.planTasks[g.id] ?? null)
@@ -731,7 +731,7 @@ export async function commitPlan() {
     await linkToTasks(r, (i) => taskIds[i] ?? null)
     // deu certo: só um aviso curto (a lista de versões já mostra cada commit); a caixa fica para erros
     await afterOperation(`${groups.length} commit${groups.length === 1 ? '' : 's'}`, r, true)
-    if (r.ok) toast(`${groups.length} ${groups.length === 1 ? 'versão salva' : 'versões salvas'} no seu computador. Use Enviar para mandar ao servidor.`)
+    if (r.ok) toast(translate('{value1} {value2} no seu computador. Use Enviar para mandar ao servidor.', { value1: groups.length, value2: (groups.length === 1 ? 'versão salva' : 'versões salvas') }))
   })
 }
 
@@ -790,9 +790,9 @@ export function useSingleCommit() {
 export async function generateMessage() {
   if (state.busy === 'message') return api.cancelAnalysis()
   const files = [...state.selected]
-  if (!files.length) return toast('Selecione ao menos um arquivo.')
+  if (!files.length) return toast(translate('Selecione ao menos um arquivo.'))
   if (state.settings?.provider === 'none') {
-    toast('Escolha uma IA nas Configurações.')
+    toast(translate('Escolha uma IA nas Configurações.'))
     state.showSettings = true
     return
   }
@@ -803,7 +803,7 @@ export async function generateMessage() {
       state.messageEdited = true
     } catch (e) {
       const text = cleanError(e)
-      if (/CANCELADO/.test(text)) return toast('Geração cancelada.')
+      if (/CANCELADO/.test(text)) return toast(translate('Geração cancelada.'))
       if (/sem login|não encontrado/i.test(text)) state.showSettings = true
       throw new Error(text)
     }
@@ -880,8 +880,8 @@ async function afterOperation(title: string, r: OperationResult, quiet = false) 
 /** Salva a versão; com `andPush`, envia ao servidor logo em seguida (se salvou). */
 export async function commit(andPush = false) {
   const files = [...state.selected]
-  if (!files.length) return toast('Marque ao menos um arquivo.')
-  if (!state.message.trim()) return toast('Escreva o que você fez.')
+  if (!files.length) return toast(translate('Marque ao menos um arquivo.'))
+  if (!state.message.trim()) return toast(translate('Escreva o que você fez.'))
   const partial = files
     .filter((p) => isPartial(p))
     .map((p) => ({
@@ -903,7 +903,7 @@ export async function commit(andPush = false) {
     state.messageEdited = false
     if (r.ok) await linkToTasks(r, () => state.commitTaskId)
     await afterOperation('Salvar versão', r, true)
-    if (r.ok && !state.commitTaskId && !andPush) toast('Versão salva no seu computador. Use Enviar para mandar ao servidor.')
+    if (r.ok && !state.commitTaskId && !andPush) toast(translate('Versão salva no seu computador. Use Enviar para mandar ao servidor.'))
     return r.ok
   })
   if (saved && andPush) await push()
@@ -918,7 +918,7 @@ export async function pull(stash: boolean): Promise<'dirty' | void> {
       return
     }
     await afterOperation('Baixar', r, true)
-    if (r.ok) toast(r.steps.find((s) => s.label === 'Baixar')?.detail || 'Alterações baixadas.')
+    if (r.ok) toast(r.steps.find((s) => s.label === 'Baixar')?.detail || translate('Alterações baixadas.'))
   })
   if (dirty) return 'dirty'
 }
@@ -930,8 +930,8 @@ export async function push() {
     if (r.ok)
       toast(
         r.steps.some((s) => s.label.startsWith('O servidor tinha versões novas'))
-          ? 'O servidor tinha versões novas: baixamos, juntamos às suas e enviamos tudo.'
-          : (r.steps.at(-1)?.label ?? 'Enviado.')
+          ? translate('O servidor tinha versões novas: baixamos, juntamos às suas e enviamos tudo.')
+          : (r.steps.at(-1)?.label ?? translate('Enviado.'))
       )
   })
 }
@@ -976,7 +976,7 @@ export async function resolveConflict(file: string, choice: 'mine' | 'theirs' | 
   await guard('merge', async () => {
     const r = await api.resolveConflict(file, choice)
     await afterOperation('Resolver conflito', r, true)
-    if (r.ok) toast(r.steps[0]?.label ?? 'Resolvido.')
+    if (r.ok) toast(r.steps[0]?.label ?? translate('Resolvido.'))
   })
 }
 
@@ -984,10 +984,10 @@ export async function abortOperation() {
   const op = state.repo?.operation
   if (!op) return
   const ok = await ask({
-    title: 'Cancelar a junção das versões?',
+    title: translate('Cancelar a junção das versões?'),
     message:
-      'O projeto volta a ficar exatamente como estava antes de baixar as atualizações. As escolhas feitas nos arquivos com conflito até agora serão perdidas; suas alterações guardadas voltam para a lista.',
-    confirmLabel: 'Cancelar junção',
+      translate('O projeto volta a ficar exatamente como estava antes de baixar as atualizações. As escolhas feitas nos arquivos com conflito até agora serão perdidas; suas alterações guardadas voltam para a lista.'),
+    confirmLabel: translate('Cancelar junção'),
     danger: true
   })
   if (!ok) return
@@ -1002,7 +1002,7 @@ export async function continueOperation() {
 
 export async function openInEditor() {
   try {
-    toast(`Abrindo no ${await api.openInEditor()}…`)
+    toast(translate('Abrindo no {value1}…', { value1: await api.openInEditor() }))
   } catch (e) {
     state.error = cleanError(e)
   }
@@ -1187,15 +1187,15 @@ export async function setTaskStatus(task: { id: string; key: string }, status: '
   let ack = false
   if (status === 'doing' && guidance) {
     ack = await ask({
-      title: 'Orientação de quem aprovou',
+      title: translate('Orientação de quem aprovou'),
       message: guidance,
-      confirmLabel: 'Li e vou seguir'
+      confirmLabel: translate('Li e vou seguir')
     })
     if (!ack) return false
   }
   try {
     await api.ovseerSetStatus(task.id, status, ack)
-    toast(status === 'paused' ? `${task.key} pausada.` : `${task.key} em execução.`)
+    toast(status === 'paused' ? translate('{value1} pausada.', { value1: task.key }) : translate('{value1} em execução.', { value1: task.key }))
     await loadTasks(true)
     return true
   } catch (e) {
@@ -1229,7 +1229,7 @@ export async function beginTask(task: OvseerTask, detail?: { planReview: { statu
   const approved = detail ? detail.planReview.status === 'approved' : task.section !== 'plan_pending' && task.section !== 'plan_rejected'
   if (task.assignedToMe && approved && (task.status === 'todo' || task.status === 'paused')) {
     await setTaskStatus(task, 'doing', detail?.planReview.guidanceNeedsAck ? detail.planReview.note : null)
-  } else toast(`Linha de trabalho de ${task.key} pronta. Seus próximos commits vão para esta tarefa.`)
+  } else toast(translate('Linha de trabalho de {value1} pronta. Seus próximos commits vão para esta tarefa.', { value1: task.key }))
 }
 
 /** Tarefas em execução atribuídas a mim (ponto no botão de tarefas). */
@@ -1241,7 +1241,7 @@ export function ovseerTaskUrl(key: string) {
 
 /** Abre o diálogo "Novo agente" (precisa de um projeto aberto: o agente trabalha na pasta dele). */
 export function openNewAgent(task: OvseerTask | null = null, brief: { label: string; message: string } | null = null) {
-  if (!state.repo) return toast('Abra um projeto para iniciar um agente nele.')
+  if (!state.repo) return toast(translate('Abra um projeto para iniciar um agente nele.'))
   state.newAgentTask = task
   state.newAgentBrief = brief
   state.showNewAgent = true
@@ -1272,7 +1272,7 @@ export function taskBrief(task: { key: string; title: string }, plan: string): s
 
 export function openNewTask() {
   if (!ovseerReady.value) {
-    toast('Conecte o Ovseer para criar tarefas.')
+    toast(translate('Conecte o Ovseer para criar tarefas.'))
     state.showSettings = true
     return
   }
@@ -1318,11 +1318,11 @@ async function linkToTasks(r: OperationResult, taskFor: (index: number) => strin
     await api.ovseerLink(ws.id, links)
     const keys = [...new Set(links.map((l) => state.tasks.find((t) => t.id === l.taskId)?.key ?? 'tarefa'))]
     r.steps.push({ label: `Vinculado no Ovseer: ${keys.join(', ')}`, ok: true })
-    toast(`Versão vinculada a ${keys.join(', ')} no Ovseer.`)
+    toast(translate('Versão vinculada a {value1} no Ovseer.', { value1: keys.join(', ') }))
   } catch (e) {
     const msg = cleanError(e)
     r.steps.push({ label: 'Vincular no Ovseer', ok: false, detail: msg })
-    state.error = `Versão salva, mas não foi possível vincular no Ovseer: ${msg}`
+    state.error = translate('Versão salva, mas não foi possível vincular no Ovseer: {value1}', { value1: msg })
   }
 }
 
@@ -1345,31 +1345,31 @@ export async function discardFiles(files: string[]) {
   if (!files.length) return
   const one = files.length === 1
   const ok = await ask({
-    title: one ? 'Descartar alterações?' : `Descartar alterações em ${files.length} arquivos?`,
-    message: `${one ? `O arquivo ${files[0].split('/').pop()} volta` : 'Os arquivos voltam'} a ficar como na última versão salva. As alterações vão para a Lixeira: dá para recuperar depois em Histórico → Guardadas.`,
-    confirmLabel: 'Descartar',
+    title: one ? translate('Descartar alterações?') : translate('Descartar alterações em {value1} arquivos?', { value1: files.length }),
+    message: translate('{value1} a ficar como na última versão salva. As alterações vão para a Lixeira: dá para recuperar depois em Histórico → Guardadas.', { value1: (one ? `O arquivo ${files[0].split('/').pop()} volta` : 'Os arquivos voltam') }),
+    confirmLabel: translate('Descartar'),
     danger: true
   })
   if (!ok) return
   await guard('commit', async () => {
     const r = await api.discard(files)
     await afterOperation('Descartar', r, true)
-    if (r.ok) toast(one ? 'Alterações descartadas (estão na Lixeira).' : `${files.length} arquivos descartados (estão na Lixeira).`)
+    if (r.ok) toast(one ? translate('Alterações descartadas (estão na Lixeira).') : translate('{value1} arquivos descartados (estão na Lixeira).', { value1: files.length }))
     loadSaved()
   })
 }
 
 export async function undoLastCommit(subject: string) {
   const ok = await ask({
-    title: 'Desfazer a última versão?',
-    message: `"${subject}" deixa de ser uma versão salva. Nada é apagado: as alterações voltam para a lista, prontas para salvar de novo.`,
-    confirmLabel: 'Desfazer'
+    title: translate('Desfazer a última versão?'),
+    message: translate('"{value1}" deixa de ser uma versão salva. Nada é apagado: as alterações voltam para a lista, prontas para salvar de novo.', { value1: subject }),
+    confirmLabel: translate('Desfazer')
   })
   if (!ok) return
   await guard('commit', async () => {
     const r = await api.undoLastCommit()
     await afterOperation('Desfazer', r, true)
-    if (r.ok) toast('Versão desfeita. As alterações voltaram para a lista.')
+    if (r.ok) toast(translate('Versão desfeita. As alterações voltaram para a lista.'))
   })
 }
 
@@ -1377,7 +1377,7 @@ export async function editLastMessage(message: string) {
   await guard('commit', async () => {
     const r = await api.editLastMessage(message)
     await afterOperation('Editar mensagem', r, true)
-    if (r.ok) toast('Mensagem atualizada.')
+    if (r.ok) toast(translate('Mensagem atualizada.'))
   })
 }
 
@@ -1394,16 +1394,16 @@ export async function restoreSaved(item: SavedChanges) {
   await guard('commit', async () => {
     const r = await api.restoreSaved(item.ref)
     await afterOperation('Recuperar', r, true)
-    if (r.ok) toast('Alterações recuperadas: estão de volta na lista.')
+    if (r.ok) toast(translate('Alterações recuperadas: estão de volta na lista.'))
     loadSaved()
   })
 }
 
 export async function dropSaved(item: SavedChanges) {
   const ok = await ask({
-    title: 'Apagar de vez?',
-    message: `"${item.label}" (${count(item.files.length, 'arquivo', 'arquivos')}) será apagado definitivamente. Isso não pode ser desfeito.`,
-    confirmLabel: 'Apagar de vez',
+    title: translate('Apagar de vez?'),
+    message: translate('"{value1}" ({value2}) será apagado definitivamente. Isso não pode ser desfeito.', { value1: item.label, value2: count(item.files.length, 'arquivo', 'arquivos') }),
+    confirmLabel: translate('Apagar de vez'),
     danger: true
   })
   if (!ok) return
@@ -1423,9 +1423,9 @@ export function closeReview(proceed: boolean) {
 
 export async function reviewWithAi() {
   const files = [...state.selected]
-  if (!files.length) return toast('Marque os arquivos que quer revisar.')
+  if (!files.length) return toast(translate('Marque os arquivos que quer revisar.'))
   if (state.settings?.provider === 'none') {
-    toast('Escolha uma IA nas Configurações.')
+    toast(translate('Escolha uma IA nas Configurações.'))
     state.showSettings = true
     return
   }
@@ -1455,7 +1455,7 @@ export async function acceptResolution() {
   await guard('merge', async () => {
     const res = await api.applyResolution(r.file, r.content)
     await afterOperation('Resolver conflito', res, true)
-    if (res.ok) toast('Conflito resolvido com a proposta da IA.')
+    if (res.ok) toast(translate('Conflito resolvido com a proposta da IA.'))
   })
 }
 
@@ -1480,9 +1480,9 @@ export async function mergePr() {
   if (!pr) return
   const warn = pr.checks === 'failing' ? ' Atenção: as verificações automáticas estão falhando.' : pr.review !== 'approved' ? ' Ainda não há aprovação de revisão.' : ''
   const ok = await ask({
-    title: `Juntar o PR #${pr.number} na ${pr.base}?`,
-    message: `O trabalho desta linha passa a fazer parte da ${pr.base} no servidor, e você volta para a ${pr.base} já atualizada.${warn}`,
-    confirmLabel: 'Juntar',
+    title: translate('Juntar o PR #{value1} na {value2}?', { value1: pr.number, value2: pr.base }),
+    message: translate('O trabalho desta linha passa a fazer parte da {value1} no servidor, e você volta para a {value2} já atualizada.{value3}', { value1: pr.base, value2: pr.base, value3: warn }),
+    confirmLabel: translate('Juntar'),
     danger: pr.checks === 'failing'
   })
   if (!ok) return
@@ -1507,7 +1507,7 @@ export async function createBranchNamed(name: string) {
   await guard('load', async () => {
     const r = await api.createBranch(name)
     await afterOperation('Nova linha de trabalho', r, true)
-    if (r.ok) toast(`Linha "${name}" criada. Você já está nela.`)
+    if (r.ok) toast(translate('Linha "{value1}" criada. Você já está nela.', { value1: name }))
   })
 }
 

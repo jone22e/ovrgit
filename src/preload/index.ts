@@ -167,6 +167,7 @@ const api: OvseerApi = {
   captureDrag: () => ipcRenderer.send('capture:drag'),
   captureClose: () => ipcRenderer.send('capture:close'),
   getSettings: () => ipcRenderer.invoke('settings:get'),
+  getSystemInterfaceLanguage: () => ipcRenderer.invoke('settings:systemInterfaceLanguage'),
   chromeExtensionSetup: () => ipcRenderer.invoke('chrome-extension:setup'),
   onChromeExtensionOutdated: (cb) => {
     const h = () => cb()

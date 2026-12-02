@@ -66,37 +66,37 @@ const initials = (name: string) =>
 <template>
   <aside class="tasks">
     <header>
-      <strong>Tarefas</strong>
+      <strong>{{ $t('Tarefas') }}</strong>
       <span v-if="ovseerWorkspace" class="faint ws ellipsis">{{ ovseerWorkspace.name }}</span>
       <span class="spacer" />
-      <button v-if="ovseerReady" class="ghost icon small" title="Nova tarefa" @click="openNewTask"><Icon name="plus" :size="15" /></button>
-      <button v-if="ovseerReady" class="ghost icon small" title="Atualizar" @click="loadTasks(true)">
+      <button v-if="ovseerReady" class="ghost icon small" :title="$t('Nova tarefa')" @click="openNewTask"><Icon name="plus" :size="15" /></button>
+      <button v-if="ovseerReady" class="ghost icon small" :title="$t('Atualizar')" @click="loadTasks(true)">
         <span v-if="state.tasksLoading" class="spinner" />
         <Icon v-else name="refresh" :size="13" />
       </button>
-      <button class="ghost icon small" title="Fechar" @click="setShowTasks(false)"><Icon name="x" :size="14" /></button>
+      <button class="ghost icon small" :title="$t('Fechar')" @click="setShowTasks(false)"><Icon name="x" :size="14" /></button>
     </header>
 
     <div v-if="!ovseerReady" class="empty">
-      <p class="muted">Conecte sua conta do Ovseer para ver e criar tarefas aqui.</p>
-      <button class="small primary" @click="state.showSettings = true">Conectar</button>
+      <p class="muted">{{ $t('Conecte sua conta do Ovseer para ver e criar tarefas aqui.') }}</p>
+      <button class="small primary" @click="state.showSettings = true">{{ $t('Conectar') }}</button>
     </div>
 
     <template v-else>
       <div class="search">
         <Icon name="search" :size="14" class="faint" />
-        <input v-model="query" type="text" placeholder="Buscar tarefas" spellcheck="false" />
+        <input v-model="query" type="text" :placeholder="$t('Buscar tarefas')" spellcheck="false" />
       </div>
       <p v-if="state.tasksError" class="bad">{{ state.tasksError }}</p>
 
       <div class="scroll">
-        <p v-if="!state.tasks.length && !state.tasksLoading" class="faint none">Nenhuma tarefa ativa.</p>
+        <p v-if="!state.tasks.length && !state.tasksLoading" class="faint none">{{ $t('Nenhuma tarefa ativa.') }}</p>
         <section v-for="g in groups" :key="g.id" class="group">
           <div class="g-head">
             <span class="g-dot" :style="{ background: g.tone }" />
             <div class="g-text">
-              <h4>{{ g.title }} <span class="g-count mono">{{ g.tasks.length }}</span></h4>
-              <p>{{ g.description }}</p>
+              <h4>{{ $t(g.title) }} <span class="g-count mono">{{ g.tasks.length }}</span></h4>
+              <p>{{ $t(g.description) }}</p>
             </div>
           </div>
 
@@ -105,13 +105,13 @@ const initials = (name: string) =>
             :key="t.id"
             class="card"
             :class="{ selected: state.commitTaskId === t.id }"
-            :title="state.commitTaskId === t.id ? 'Vinculada aos próximos commits. Clique para ver os detalhes' : 'Ver os detalhes da tarefa'"
+            :title="state.commitTaskId === t.id ? $t('Vinculada aos próximos commits. Clique para ver os detalhes') : $t('Ver os detalhes da tarefa')"
             @click="openTaskDetail(t.id)"
           >
             <div class="c-body">
               <div class="c-top">
                 <span class="key mono">{{ t.key }}</span>
-                <span class="pill status" :class="badgeTone(t)" :title="t.statusLabel">{{ t.statusLabel }}</span>
+                <span class="pill status" :class="badgeTone(t)" :title="$t(t.statusLabel)">{{ $t(t.statusLabel) }}</span>
                 <Icon v-if="state.commitTaskId === t.id" name="commit" :size="14" class="using" />
               </div>
               <div class="c-title">{{ t.title }}</div>
@@ -124,7 +124,7 @@ const initials = (name: string) =>
                 <span v-if="agentByTask.get(t.id)!.running" class="apulse" />
                 <Icon v-else name="check" :size="11" />
                 <AgentLogo :source="agentByTask.get(t.id)!.source" :size="11" />
-                <span class="ellipsis">{{ agentName(agentByTask.get(t.id)!) }} {{ agentByTask.get(t.id)!.running ? 'trabalhando' : 'terminou' }} · {{ agentByTask.get(t.id)!.title }}</span>
+                <span class="ellipsis">{{ agentName(agentByTask.get(t.id)!) }} {{ agentByTask.get(t.id)!.running ? $t('trabalhando') : $t('terminou') }} · {{ agentByTask.get(t.id)!.title }}</span>
               </div>
               <div class="c-foot">
                 <template v-if="ownerOf(t)">
@@ -137,17 +137,17 @@ const initials = (name: string) =>
                 <button
                   v-if="sectionOf(t) === 'waiting_execution' || sectionOf(t) === 'paused'"
                   class="ghost deliver start"
-                  title="Iniciar com agente: cria a linha de trabalho da tarefa e abre um agente de IA com o plano aprovado"
+                  :title="$t('Iniciar com agente: cria a linha de trabalho da tarefa e abre um agente de IA com o plano aprovado')"
                   @click.stop="openNewAgent(t)"
                 >
                   <Icon name="squarePen" :size="13" />
                 </button>
-                <button v-if="t.canDeliver" class="ghost deliver" title="Preparar entrega" @click.stop="state.deliveryTask = t">
-                  Entregar
+                <button v-if="t.canDeliver" class="ghost deliver" :title="$t('Preparar entrega')" @click.stop="state.deliveryTask = t">
+                  {{ $t('Entregar') }}
                 </button>
               </div>
             </div>
-            <button class="ghost chev" title="Ver os detalhes" @click.stop="openTaskDetail(t.id)">
+            <button class="ghost chev" :title="$t('Ver os detalhes')" @click.stop="openTaskDetail(t.id)">
               <Icon name="chevron" :size="16" />
             </button>
           </article>

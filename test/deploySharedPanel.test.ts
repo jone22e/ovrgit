@@ -9,6 +9,7 @@ import * as rows from '../src/shared/deployOverviewRows'
 import { emptyDeploymentFeed } from '../src/shared/deploymentFeed'
 import * as feed from '../src/shared/deploymentFeed'
 import type { DeploymentRecord } from '../src/shared/deployments'
+import * as i18n from '../src/renderer/src/i18n'
 
 const source = readFileSync(new URL('../src/renderer/src/components/DeployOverviewPanel.vue', import.meta.url), 'utf8')
 const script = compileScript(parse(source).descriptor, { id: 'shared-deploy-panel', inlineTemplate: true })
@@ -32,11 +33,14 @@ async function panel(live: boolean) {
     if (name === '@shared/deployOverviewRows') return rows
     if (name === '@shared/deploymentFeed') return feed
     if (name === '../store') return { state, api: {}, loadProject: () => {}, refreshAllDeploys: () => {}, setShowDeploys: () => {} }
+    if (name === '../i18n') return i18n
     if (name === './Icon.vue') return { __esModule: true, default: { render: () => null } }
     throw new Error(`Import inesperado: ${name}`)
   }
   new Function('require', 'module', 'exports', compiled)(imports, module, module.exports)
-  return renderToString(vue.createSSRApp(module.exports.default!))
+  const app = vue.createSSRApp(module.exports.default!)
+  await i18n.setupInterfaceLanguage(app)
+  return renderToString(app)
 }
 
 describe('painel real com deploy recebido de outro computador', () => {

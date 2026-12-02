@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t as translate } from '../i18n'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { loadSourceFiles, openSource, state, toast } from '../store'
 import FileIcon from './FileIcon.vue'
@@ -66,8 +67,8 @@ async function create(name: string, content: string) {
     // .env com senhas indo para o repositório: avisa (o .env.example é para ir mesmo)
     const base = rel.slice(rel.lastIndexOf('/') + 1)
     if (/^\.env/.test(base) && !/\.(example|sample|dist)$/.test(base) && !r.ignored)
-      state.error = `${rel} não está no .gitignore: se tiver senhas, elas podem acabar indo para o repositório. Adicione ".env*" ao .gitignore.`
-    else toast(`${rel} criado.`)
+      state.error = translate('{value1} não está no .gitignore: se tiver senhas, elas podem acabar indo para o repositório. Adicione ".env*" ao .gitignore.', { value1: rel })
+    else toast(translate('{value1} criado.', { value1: rel }))
   } catch (e) {
     state.error = String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
   }
@@ -88,13 +89,13 @@ async function ask() {
 function submit() {
   const n = fileName.value.trim()
   if (!n) return
-  if (exists(n)) return void (state.error = `${join(n)} já existe.`)
+  if (exists(n)) return void (state.error = translate('{value1} já existe.', { value1: join(n) }))
   create(n, '')
 }
 
 function copyPath() {
   if (props.target) navigator.clipboard.writeText(props.target)
-  toast('Caminho copiado.')
+  toast(translate('Caminho copiado.'))
   emit('close')
 }
 
@@ -132,21 +133,21 @@ const onEsc = (e: KeyboardEvent) => {
 
 <template>
   <div ref="el" class="ctx" :style="{ left: `${pos.left}px`, top: `${pos.top}px` }" @contextmenu.prevent>
-    <p class="where faint"><Icon name="folder" :size="12" /> {{ dir || 'raiz do projeto' }}</p>
+    <p class="where faint"><Icon name="folder" :size="12" /> {{ dir || $t('raiz do projeto') }}</p>
     <form v-if="asking" class="ask" @submit.prevent="submit">
-      <input ref="input" v-model="fileName" type="text" placeholder="nome.ext (ou pasta/nome.ext)" spellcheck="false" />
-      <button class="small primary" :disabled="!fileName.trim()">Criar</button>
+      <input ref="input" v-model="fileName" type="text" :placeholder="$t('nome.ext (ou pasta/nome.ext)')" spellcheck="false" />
+      <button class="small primary" :disabled="!fileName.trim()">{{ $t('Criar') }}</button>
     </form>
     <template v-else>
       <button v-for="t in available" :key="t.name" class="item" @click="pick(t)">
         <FileIcon :path="t.name" :size="15" />
-        <span class="nm">Criar {{ t.name }}</span>
+        <span class="nm">{{ $t('Criar') }} {{ t.name }}</span>
         <small class="faint">{{ t.hint }}</small>
       </button>
       <div v-if="available.length" class="sep" />
-      <button class="item" @click="ask"><Icon name="plus" :size="14" /> <span class="nm">Novo arquivo…</span></button>
+      <button class="item" @click="ask"><Icon name="plus" :size="14" /> <span class="nm">{{ $t('Novo arquivo…') }}</span></button>
       <button class="item" @click="reveal"><Icon name="folder" :size="14" /> <span class="nm">{{ revealLabel }}</span></button>
-      <button v-if="target" class="item" @click="copyPath"><Icon name="clipboard" :size="14" /> <span class="nm">Copiar caminho</span></button>
+      <button v-if="target" class="item" @click="copyPath"><Icon name="clipboard" :size="14" /> <span class="nm">{{ $t('Copiar caminho') }}</span></button>
     </template>
   </div>
 </template>

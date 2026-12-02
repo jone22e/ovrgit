@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { count } from '@shared/plural'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { CLAUDE_ALIASES, CLAUDE_EXACT, CLAUDE_FAMILIES } from '@shared/models'
 import { THEMES } from '@shared/themes'
+import { INTERFACE_LANGUAGES, isInterfaceLanguage } from '@shared/interfaceLanguage'
 import { applyTheme } from '../theme'
+import { count, systemLanguage, t } from '../i18n'
 import type { AgentEffort, AiProvider, KnownModels, ProviderStatus } from '@shared/types'
 import { api, saveSettings, state } from '../store'
 import AccountPanel from './AccountPanel.vue'
@@ -19,6 +20,24 @@ const emit = defineEmits<{ close: [] }>()
 const s = state.settings!
 /** Vozes locais existem no macOS e no Linux */
 const voicePlatform = window.ovseer.platform === 'darwin' || window.ovseer.platform === 'linux'
+const languagePreference = computed(() => {
+  const value = state.settings?.interfaceLanguage
+  return isInterfaceLanguage(value) ? value : 'system'
+})
+const savingLanguage = ref(false)
+const languageError = ref(false)
+async function pickInterfaceLanguage(value: string) {
+  if (value !== 'system' && !isInterfaceLanguage(value)) return
+  savingLanguage.value = true
+  languageError.value = false
+  try {
+    await saveSettings({ interfaceLanguage: value })
+  } catch {
+    languageError.value = true
+  } finally {
+    savingLanguage.value = false
+  }
+}
 
 type Section = 'general' | 'commits' | 'agents' | 'terminal' | 'tasks' | 'aws' | 'deploy'
 const SECTIONS: { id: Section; label: string; icon: 'settings' | 'sparkles' | 'bot' | 'terminal' | 'task' | 'cloud' | 'shield' }[] = [
@@ -51,13 +70,15 @@ const update = computed(() => state.update)
 const updateText = computed(() => {
   const u = update.value
   if (!u) return ''
-  if (u.status === 'unsupported') return 'Disponível só no app instalado.'
-  if (u.status === 'checking') return 'Procurando versão nova…'
-  if (u.status === 'available') return `Versão ${u.version} disponível.`
-  if (u.status === 'downloading') return `Baixando a versão ${u.version ?? 'nova'}… ${u.percent ?? 0}%`
-  if (u.status === 'ready') return `Versão ${u.version} pronta para instalar.`
-  if (u.status === 'error') return u.error ?? 'Não foi possível verificar.'
-  return u.checkedAt ? 'Você está na versão mais recente.' : ''
+  if (u.status === 'unsupported') return t('Disponível só no app instalado.')
+  if (u.status === 'checking') return t('Procurando versão nova…')
+  if (u.status === 'available') return t('Versão {value1} disponível.', { value1: u.version })
+  if (u.status === 'downloading') return u.version
+    ? t('Baixando a versão {value1}… {value2}%', { value1: u.version, value2: u.percent ?? 0 })
+    : t('Baixando a versão nova… {value1}%', { value1: u.percent ?? 0 })
+  if (u.status === 'ready') return t('Versão {value1} pronta para instalar.', { value1: u.version })
+  if (u.status === 'error') return u.error ?? t('Não foi possível verificar.')
+  return u.checkedAt ? t('Você está na versão mais recente.') : ''
 })
 async function checkUpdate() {
   state.update = await api.updateCheck()
@@ -190,25 +211,38 @@ async function save() {
   <div class="backdrop" @mousedown.self="emit('close')">
     <div class="dialog" role="dialog" aria-modal="true">
       <aside class="nav">
-        <div class="nav-title">Configurações</div>
+        <div class="nav-title">{{ $t('Configurações') }}</div>
         <button v-for="sec in SECTIONS" :key="sec.id" type="button" class="nav-item" :class="{ on: section === sec.id }" @click="go(sec.id)">
           <Icon :name="sec.icon" :size="15" />
-          {{ sec.label }}
+          {{ $t(sec.label) }}
         </button>
       </aside>
 
       <div class="main">
-        <button class="ghost icon close" title="Fechar (Esc)" @click="emit('close')"><Icon name="x" :size="16" /></button>
+        <button class="ghost icon close" :title="$t('Fechar (Esc)')" @click="emit('close')"><Icon name="x" :size="16" /></button>
 
         <div class="content">
           <!-- Geral -->
           <template v-if="section === 'general'">
-            <h2>Aparência</h2>
+            <h2>{{ $t('Aparência') }}</h2>
             <div class="block">
+              <div class="field">
+                <label for="interface-language">{{ $t('Idioma da interface') }}</label>
+                <select
+                  id="interface-language"
+                  :value="languagePreference"
+                  :disabled="savingLanguage"
+                  @change="pickInterfaceLanguage(($event.target as HTMLSelectElement).value)"
+                >
+                  <option value="system">{{ $t('Idioma do sistema ({value1})', { value1: INTERFACE_LANGUAGES[systemLanguage].name }) }}</option>
+                  <option v-for="(language, id) in INTERFACE_LANGUAGES" :key="id" :value="id" :lang="language.locale">{{ language.name }}</option>
+                </select>
+                <p v-if="languageError" class="bad" role="alert">{{ $t('Não foi possível salvar o idioma da interface.') }}</p>
+              </div>
               <div class="row-head">
                 <div>
-                  <strong>Tema</strong>
-                  <p>O padrão segue o modo claro/escuro do sistema. Os demais fixam a paleta e as cores do terminal.</p>
+                  <strong>{{ $t('Tema') }}</strong>
+                  <p>{{ $t('O padrão segue o modo claro/escuro do sistema. Os demais fixam a paleta e as cores do terminal.') }}</p>
                 </div>
               </div>
               <div class="themes">
@@ -218,7 +252,7 @@ async function save() {
                   type="button"
                   class="theme"
                   :class="{ active: theme === t.id }"
-                  :title="t.id === 'ovseer' ? 'Segue o modo claro/escuro do sistema' : t.name"
+                  :title="t.id === 'ovseer' ? $t('Segue o modo claro/escuro do sistema') : $t(t.name)"
                   @click="pickTheme(t.id)"
                 >
                   <span v-if="t.colors" class="swatch" :style="{ background: t.colors.bg, borderColor: t.colors.border }">
@@ -234,47 +268,47 @@ async function save() {
                     <span class="half light"><span class="pill" /></span>
                     <span class="half dark"><span class="pill" /></span>
                   </span>
-                  <span class="theme-name">{{ t.name }}</span>
+                  <span class="theme-name">{{ $t(t.name) }}</span>
                 </button>
               </div>
             </div>
 
-            <h2>Atalhos</h2>
+            <h2>{{ $t('Atalhos') }}</h2>
             <div class="block">
               <div class="field">
-                <label for="capture-shortcut-key">Captura de tela (macOS)</label>
+                <label for="capture-shortcut-key">{{ $t('Captura de tela (macOS)') }}</label>
                 <select id="capture-shortcut-key" :value="state.settings?.captureShortcutKey ?? 'shift'" @change="setCaptureShortcutKey(($event.target as HTMLSelectElement).value)">
-                  <option value="shift">Shift ⇧ — 3 toques</option>
-                  <option value="control">Control ⌃ — 3 toques</option>
-                  <option value="option">Option ⌥ — 3 toques</option>
-                  <option value="command">Command ⌘ — 3 toques</option>
+                  <option value="shift">{{ $t('Shift ⇧ — 3 toques') }}</option>
+                  <option value="control">{{ $t('Control ⌃ — 3 toques') }}</option>
+                  <option value="option">{{ $t('Option ⌥ — 3 toques') }}</option>
+                  <option value="command">{{ $t('Command ⌘ — 3 toques') }}</option>
                 </select>
-                <p class="faint">Pressione a tecla escolhida três vezes rapidamente para selecionar uma área da tela, mesmo em outro aplicativo. Salva e aplica na hora.</p>
+                <p class="faint">{{ $t('Pressione a tecla escolhida três vezes rapidamente para selecionar uma área da tela, mesmo em outro aplicativo. Salva e aplica na hora.') }}</p>
               </div>
             </div>
 
-            <h2>Atualização</h2>
+            <h2>{{ $t('Atualização') }}</h2>
             <div class="block">
               <div class="row-head">
                 <div>
                   <strong>Ovseer {{ update?.current }}</strong>
                   <p :class="{ bad: update?.status === 'error' }">{{ updateText }}</p>
                 </div>
-                <button v-if="update?.status === 'ready'" type="button" class="primary" @click="api.updateInstall()">Reiniciar e atualizar</button>
-                <button v-else-if="update?.status === 'available'" type="button" @click="api.updateDownload()">Baixar</button>
+                <button v-if="update?.status === 'ready'" type="button" class="primary" @click="api.updateInstall()">{{ $t('Reiniciar e atualizar') }}</button>
+                <button v-else-if="update?.status === 'available'" type="button" @click="api.updateDownload()">{{ $t('Baixar') }}</button>
                 <button
                   v-else
                   type="button"
                   :disabled="!update || ['unsupported', 'checking', 'downloading'].includes(update.status)"
                   @click="checkUpdate"
                 >
-                  Verificar agora
+                  {{ $t('Verificar agora') }}
                 </button>
               </div>
               <label class="switch-row">
                 <div>
-                  <strong>Atualizar automaticamente</strong>
-                  <p>Procura versões novas ao abrir o app, a cada 30 minutos e ao voltar a ele, e baixa em segundo plano. A instalação acontece ao reiniciar.</p>
+                  <strong>{{ $t('Atualizar automaticamente') }}</strong>
+                  <p>{{ $t('Procura versões novas ao abrir o app, a cada 30 minutos e ao voltar a ele, e baixa em segundo plano. A instalação acontece ao reiniciar.') }}</p>
                 </div>
                 <input type="checkbox" class="switch" :checked="state.settings?.autoUpdate !== false" @change="saveSettings({ autoUpdate: ($event.target as HTMLInputElement).checked })" />
               </label>
@@ -283,29 +317,28 @@ async function save() {
 
           <!-- IA dos commits -->
           <template v-else-if="section === 'commits'">
-            <h2>IA dos commits</h2>
+            <h2>{{ $t('IA dos commits') }}</h2>
             <div class="block">
               <div class="row-head">
                 <div>
-                  <strong>Qual IA agrupa as alterações e escreve as mensagens</strong>
-                  <p>Só para "Analisar com IA", a mensagem de commit, a revisão e a resolução de conflitos. Não afeta os agentes.</p>
+                  <strong>{{ $t('Qual IA agrupa as alterações e escreve as mensagens') }}</strong>
+                  <p>{{ $t('Só para "Analisar com IA", a mensagem de commit, a revisão e a resolução de conflitos. Não afeta os agentes.') }}</p>
                 </div>
               </div>
               <div class="providers">
                 <button v-for="o in OPTIONS" :key="o.id" type="button" class="provider" :class="{ active: provider === o.id }" @click="provider = o.id">
                   <span class="name">
-                    {{ o.label }}
-                    <span v-if="available(o.id) === true" class="dot ok" title="Encontrado" />
-                    <span v-else-if="available(o.id) === false" class="dot off" title="Não encontrado" />
+                    {{ $t(o.label) }}
+                    <span v-if="available(o.id) === true" class="dot ok" :title="$t('Encontrado')" />
+                    <span v-else-if="available(o.id) === false" class="dot off" :title="$t('Não encontrado')" />
                   </span>
-                  <span class="hint">{{ o.hint }}</span>
+                  <span class="hint">{{ $t(o.hint) }}</span>
                 </button>
               </div>
               <p class="tip">
                 <Icon name="zap" :size="14" />
                 <span>
-                  Aqui um modelo rápido e barato costuma bastar: agrupar arquivos e escrever mensagens de commit não pede muito
-                  raciocínio, e a resposta chega em segundos. Guarde os modelos mais fortes para os agentes.
+                  {{ $t('Aqui um modelo rápido e barato costuma bastar: agrupar arquivos e escrever mensagens de commit não pede muito raciocínio, e a resposta chega em segundos. Guarde os modelos mais fortes para os agentes.') }}
                 </span>
               </p>
             </div>
@@ -313,19 +346,19 @@ async function save() {
             <div v-if="provider === 'claude'" class="block">
               <AccountPanel provider="claude" />
               <div class="field">
-                <label for="claude-model">Modelo</label>
+                <label for="claude-model">{{ $t('Modelo') }}</label>
                 <select id="claude-model" v-model="claudeChoice">
-                  <optgroup label="Sempre a versão mais recente">
-                    <option v-for="m in CLAUDE_ALIASES" :key="m.id" :value="m.id">{{ m.label }}</option>
+                  <optgroup :label="$t('Sempre a versão mais recente')">
+                    <option v-for="m in CLAUDE_ALIASES" :key="m.id" :value="m.id">{{ $t(m.label) }}</option>
                   </optgroup>
-                  <optgroup v-for="f in CLAUDE_FAMILIES" :key="f.family" :label="`${f.family} · versão fixa`">
+                  <optgroup v-for="f in CLAUDE_FAMILIES" :key="f.family" :label="$t('{value1} · versão fixa', { value1: (f.family) })">
                     <option v-for="m in f.models" :key="m.id" :value="m.id">{{ m.label }}</option>
                   </optgroup>
-                  <option value="">Padrão da conta</option>
-                  <option :value="CUSTOM">Outro (digitar o ID)…</option>
+                  <option value="">{{ $t('Padrão da conta') }}</option>
+                  <option :value="CUSTOM">{{ $t('Outro (digitar o ID)…') }}</option>
                 </select>
-                <input v-if="claudeChoice === CUSTOM" v-model="claudeCustom" type="text" class="mono" placeholder="ex.: claude-opus-5-5" spellcheck="false" />
-                <p v-if="isAlias" class="faint">O apelido acompanha as versões novas automaticamente.</p>
+                <input v-if="claudeChoice === CUSTOM" v-model="claudeCustom" type="text" class="mono" :placeholder="$t('ex.: claude-opus-5-5')" spellcheck="false" />
+                <p v-if="isAlias" class="faint">{{ $t('O apelido acompanha as versões novas automaticamente.') }}</p>
               </div>
             </div>
 
@@ -345,50 +378,50 @@ async function save() {
 
             <div v-else-if="provider === 'ollama'" class="block">
               <div class="field">
-                <label for="ollama-url">Endereço do Ollama</label>
+                <label for="ollama-url">{{ $t('Endereço do Ollama') }}</label>
                 <div class="row">
                   <input id="ollama-url" v-model="url" type="text" class="mono" spellcheck="false" @change="loadModels" />
-                  <button type="button" @click="loadModels">Testar</button>
+                  <button type="button" @click="loadModels">{{ $t('Testar') }}</button>
                 </div>
                 <p v-if="ollamaError" class="bad">
-                  Não foi possível conectar ({{ ollamaError }}). Instale em ollama.com e rode <span class="mono">ollama serve</span>.
+                  {{ $t('Não foi possível conectar (') }}{{ ollamaError }}{{ $t('). Instale em ollama.com e rode') }} <span class="mono">{{ $t('ollama serve') }}</span>.
                 </p>
-                <p v-else-if="models.length" class="ok">Conectado: {{ count(models.length, 'modelo', 'modelos') }}.</p>
+                <p v-else-if="models.length" class="ok">{{ $t('Conectado:') }} {{ count(models.length, 'modelo', 'modelos') }}.</p>
               </div>
               <div class="field">
-                <label for="model">Modelo</label>
+                <label for="model">{{ $t('Modelo') }}</label>
                 <select v-if="models.length" id="model" v-model="model">
                   <option v-for="m in models" :key="m" :value="m">{{ m }}</option>
                 </select>
-                <input v-else id="model" v-model="model" type="text" class="mono" placeholder="ex.: qwen2.5-coder:7b" spellcheck="false" />
+                <input v-else id="model" v-model="model" type="text" class="mono" :placeholder="$t('ex.: qwen2.5-coder:7b')" spellcheck="false" />
               </div>
             </div>
           </template>
 
           <!-- Agentes -->
           <template v-else-if="section === 'agents'">
-            <h2>Agentes</h2>
+            <h2>{{ $t('Agentes') }}</h2>
             <div class="block">
               <div class="row-head">
                 <div>
-                  <strong>Instruções personalizadas</strong>
-                  <p>Vale para toda janela de agente, no Claude, no ChatGPT e no Antigravity, em todos os projetos. Estilo, regras do time, o que evitar.</p>
+                  <strong>{{ $t('Instruções personalizadas') }}</strong>
+                  <p>{{ $t('Vale para toda janela de agente, no Claude, no ChatGPT e no Antigravity, em todos os projetos. Estilo, regras do time, o que evitar.') }}</p>
                 </div>
               </div>
               <textarea
                 v-model="agentInstructions"
                 rows="8"
-                placeholder="Ex.: Responda sempre em português. Antes de alterar código, rode os testes da pasta afetada. Nunca faça commit."
+                :placeholder="$t('Ex.: Responda sempre em português. Antes de alterar código, rode os testes da pasta afetada. Nunca faça commit.')"
                 spellcheck="true"
               />
             </div>
             <div class="block">
               <div class="field">
-                <label>Fonte da conversa</label>
+                <label>{{ $t('Fonte da conversa') }}</label>
                 <input
                   :value="state.settings?.agentFont"
                   type="text"
-                  placeholder="Padrão do sistema"
+                  :placeholder="$t('Padrão do sistema')"
                   spellcheck="false"
                   list="agent-fonts"
                   @change="saveSettings({ agentFont: ($event.target as HTMLInputElement).value.trim() })"
@@ -403,20 +436,20 @@ async function save() {
                 </datalist>
               </div>
               <div class="size-row">
-                <span>Tamanho do texto</span>
+                <span>{{ $t('Tamanho do texto') }}</span>
                 <span class="stepper">
                   <button type="button" class="icon" :disabled="agentSize <= 11" @click="setAgentSize(agentSize - 1)">−</button>
                   <span class="val">{{ agentSize }}</span>
                   <button type="button" class="icon" :disabled="agentSize >= 22" @click="setAgentSize(agentSize + 1)">+</button>
                 </span>
               </div>
-              <p class="faint">Vazio usa a fonte do sistema. Janelas de agente abertas aplicam ao receber o foco.</p>
+              <p class="faint">{{ $t('Vazio usa a fonte do sistema. Janelas de agente abertas aplicam ao receber o foco.') }}</p>
             </div>
             <div class="block">
               <label class="switch-row">
                 <div>
-                  <strong>Avisar quando um agente termina</strong>
-                  <p>Mostra um aviso quando um agente aberto pelo Ovseer termina a tarefa e atualiza a lista de alterações do projeto.</p>
+                  <strong>{{ $t('Avisar quando um agente termina') }}</strong>
+                  <p>{{ $t('Mostra um aviso quando um agente aberto pelo Ovseer termina a tarefa e atualiza a lista de alterações do projeto.') }}</p>
                 </div>
                 <input type="checkbox" class="switch" :checked="state.settings?.watchAgents !== false" @change="toggleAgents(($event.target as HTMLInputElement).checked)" />
               </label>
@@ -424,20 +457,20 @@ async function save() {
             <div class="block">
               <label class="switch-row">
                 <div>
-                  <strong>Reabrir os agentes ao iniciar</strong>
-                  <p>Ao abrir o app, as conversas que estavam abertas voltam retomadas de onde pararam, com os agentes em espera e a conversa que ocupava a área do orquestrador. Uma resposta que estava no meio é interrompida ao fechar.</p>
+                  <strong>{{ $t('Reabrir os agentes ao iniciar') }}</strong>
+                  <p>{{ $t('Ao abrir o app, as conversas que estavam abertas voltam retomadas de onde pararam, com os agentes em espera e a conversa que ocupava a área do orquestrador. Uma resposta que estava no meio é interrompida ao fechar.') }}</p>
                 </div>
                 <input type="checkbox" class="switch" :checked="state.settings?.restoreAgents !== false" @change="saveSettings({ restoreAgents: ($event.target as HTMLInputElement).checked })" />
               </label>
             </div>
             <div class="block">
               <div class="field">
-                <strong>Extensão do Chrome</strong>
-                <p>A extensão acompanha o Ovseer e seus arquivos são atualizados junto com o aplicativo. Instale uma vez no Chrome para os agentes abrirem e controlarem suas próprias abas automaticamente.</p>
+                <strong>{{ $t('Extensão do Chrome') }}</strong>
+                <p>{{ $t('A extensão acompanha o Ovseer e seus arquivos são atualizados junto com o aplicativo. Instale uma vez no Chrome para os agentes abrirem e controlarem suas próprias abas automaticamente.') }}</p>
                 <div class="row">
-                  <button type="button" @click="state.showChromeExtensionGuide = true">Instalar / ver instruções</button>
+                  <button type="button" @click="state.showChromeExtensionGuide = true">{{ $t('Instalar / ver instruções') }}</button>
                 </div>
-                <p class="faint">O guia explica a instalação, a conexão e como recarregar a extensão após uma atualização. Você pode interromper o controle a qualquer momento.</p>
+                <p class="faint">{{ $t('O guia explica a instalação, a conexão e como recarregar a extensão após uma atualização. Você pode interromper o controle a qualquer momento.') }}</p>
               </div>
             </div>
             <div v-if="voicePlatform" class="block">
@@ -446,8 +479,8 @@ async function save() {
             <div class="block">
               <div class="row-head">
                 <div>
-                  <strong>Contas</strong>
-                  <p>Login dos CLIs usados pelos agentes: Claude Code, Codex e Antigravity.</p>
+                  <strong>{{ $t('Contas') }}</strong>
+                  <p>{{ $t('Login dos CLIs usados pelos agentes: Claude Code, Codex e Antigravity.') }}</p>
                 </div>
               </div>
               <AccountPanel provider="claude" />
@@ -461,11 +494,11 @@ async function save() {
             <h2>Terminal</h2>
             <div class="block">
               <div class="field">
-                <label>Fonte</label>
+                <label>{{ $t('Fonte') }}</label>
                 <input
                   :value="state.settings?.terminalFont"
                   type="text"
-                  placeholder="Source Code Pro"
+                  :placeholder="$t('Source Code Pro')"
                   spellcheck="false"
                   list="terminal-fonts"
                   @change="setTerminalFont(($event.target as HTMLInputElement).value)"
@@ -481,22 +514,22 @@ async function save() {
                 </datalist>
               </div>
               <div class="size-row">
-                <span>Peso</span>
+                <span>{{ $t('Peso') }}</span>
                 <span class="weights">
                   <button v-for="w in WEIGHTS" :key="w.value" type="button" :class="{ on: termWeight === w.value }" :style="{ fontWeight: w.value }" @click="saveSettings({ terminalFontWeight: w.value })">
-                    {{ w.label }}
+                    {{ $t(w.label) }}
                   </button>
                 </span>
               </div>
               <div class="size-row">
-                <span>Tamanho do texto</span>
+                <span>{{ $t('Tamanho do texto') }}</span>
                 <span class="stepper">
                   <button type="button" class="icon" :disabled="termSize <= 9" @click="setTerminalSize(termSize - 1)">−</button>
                   <span class="val">{{ termSize }}</span>
                   <button type="button" class="icon" :disabled="termSize >= 28" @click="setTerminalSize(termSize + 1)">+</button>
                 </span>
               </div>
-              <p class="faint">Aplica na hora em todas as abas do terminal.</p>
+              <p class="faint">{{ $t('Aplica na hora em todas as abas do terminal.') }}</p>
             </div>
           </template>
 
@@ -514,16 +547,16 @@ async function save() {
 
           <!-- Tarefas -->
           <template v-else>
-            <h2>Tarefas</h2>
+            <h2>{{ $t('Tarefas') }}</h2>
             <div class="block"><OvseerPanel /></div>
           </template>
         </div>
 
         <footer class="foot">
-          <span v-if="dirty" class="faint pending-note">Há alterações não salvas.</span>
+          <span v-if="dirty" class="faint pending-note">{{ $t('Há alterações não salvas.') }}</span>
           <span class="spacer" />
-          <button @click="emit('close')">Cancelar</button>
-          <button class="primary" @click="save">Salvar</button>
+          <button @click="emit('close')">{{ $t('Cancelar') }}</button>
+          <button class="primary" @click="save">{{ $t('Salvar') }}</button>
         </footer>
       </div>
     </div>

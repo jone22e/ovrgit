@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { count } from '@shared/plural'
+import { count } from '../i18n'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { analyze, cancelAnalysis, commit, generateMessage, hasPlan, ovseerReady, reviewWithAi, setMessage, state } from '../store'
 import PrStatus from './PrStatus.vue'
@@ -62,7 +62,7 @@ function onKey(e: KeyboardEvent) {
 <template>
   <footer class="bar">
     <div class="msg">
-      <label for="commit-msg">O que você fez?</label>
+      <label for="commit-msg">{{ $t('O que você fez?') }}</label>
       <div class="msg-box">
       <textarea
         id="commit-msg"
@@ -70,7 +70,7 @@ function onKey(e: KeyboardEvent) {
         :value="state.message"
         rows="2"
         spellcheck="false"
-        :placeholder="nSelected ? 'Descreva as alterações… (ou use a IA ao lado)' : 'Marque os arquivos que quer salvar'"
+        :placeholder="nSelected ? $t('Descreva as alterações… (ou use a IA ao lado)') : $t('Marque os arquivos que quer salvar')"
         @input="setMessage(($event.target as HTMLTextAreaElement).value)"
         @keydown="onKey"
       />
@@ -78,7 +78,7 @@ function onKey(e: KeyboardEvent) {
         <button
           class="ghost icon ai-msg"
           :disabled="(!!state.busy && state.busy !== 'message') || !nSelected"
-          :title="state.busy === 'message' ? 'Escrevendo… clique para cancelar' : `Análise rápida: a IA escreve a descrição para ${nSelected === 1 ? 'o' : 'os'} ${count(nSelected, 'arquivo marcado', 'arquivos marcados')}`"
+          :title="state.busy === 'message' ? $t('Escrevendo… clique para cancelar') : $t('Análise rápida: a IA escreve a descrição para {value1} {value2}', { value1: (nSelected === 1 ? 'o' : 'os'), value2: (count(nSelected, 'arquivo marcado', 'arquivos marcados')) })"
           @click="generateMessage"
         >
           <span v-if="state.busy === 'message'" class="spinner" />
@@ -98,17 +98,17 @@ function onKey(e: KeyboardEvent) {
     </div>
     <div class="actions">
       <span v-if="state.repo?.operation" class="op-hint muted">
-        Resolva a faixa acima (juntar versões) para voltar a salvar.
+        {{ $t('Resolva a faixa acima (juntar versões) para voltar a salvar.') }}
       </span>
       <template v-else>
       <TaskPicker v-if="ovseerReady" v-model="state.commitTaskId" up />
       <button
         class="ghost review"
         :disabled="!nSelected || !!state.busy"
-        title="A IA revisa as alterações marcadas e aponta possíveis problemas antes de salvar"
+        :title="$t('A IA revisa as alterações marcadas e aponta possíveis problemas antes de salvar')"
         @click="reviewWithAi"
       >
-        <Icon name="sparkles" :size="14" /> Revisar
+        <Icon name="sparkles" :size="14" /> {{ $t('Revisar') }}
       </button>
       </template>
       <span class="gap" />
@@ -117,12 +117,12 @@ function onKey(e: KeyboardEvent) {
         v-if="nSelected && !state.repo?.hasRemote"
         class="primary"
         :disabled="!canCommit"
-        :title="`Salva uma versão com ${nSelected === 1 ? 'o' : 'os'} ${count(nSelected, 'arquivo marcado', 'arquivos marcados')}, no seu computador (commit · ${mod}+Enter)`"
+        :title="$t('Salva uma versão com {value1} {value2}, no seu computador (commit · {value3}+Enter)', { value1: (nSelected === 1 ? 'o' : 'os'), value2: (count(nSelected, 'arquivo marcado', 'arquivos marcados')), value3: (mod) })"
         @click="commit()"
       >
         <span v-if="state.busy === 'commit'" class="spinner" />
         <Icon v-else name="commit" />
-        Salvar versão<span class="n">{{ nSelected }}</span>
+        {{ $t('Salvar versão') }}<span class="n">{{ nSelected }}</span>
       </button>
       <GitSyncActions @feature="emit('feature')" @pull="emit('pull')" @publish="emit('publish')" />
     </div>

@@ -146,8 +146,8 @@ function onKey(e: KeyboardEvent) {
 <template>
   <div class="list">
     <header class="explorer-head">
-      <span>EXPLORADOR</span>
-      <button class="ghost icon small" title="Ações de arquivos" aria-label="Ações de arquivos" @click="onMenu($event, '')"><Icon name="ellipsis" :size="16" /></button>
+      <span>{{ $t('EXPLORADOR') }}</span>
+      <button class="ghost icon small" :title="$t('Ações de arquivos')" :aria-label="$t('Ações de arquivos')" @click="onMenu($event, '')"><Icon name="ellipsis" :size="16" /></button>
     </header>
     <div class="project-bar">
       <button class="project-name" :aria-expanded="rootOpen" :title="state.repo?.root" @click="rootOpen = !rootOpen">
@@ -155,21 +155,21 @@ function onKey(e: KeyboardEvent) {
         <strong class="ellipsis">{{ project }}</strong>
       </button>
       <div class="project-actions">
-        <button class="ghost icon small" title="Novo arquivo…" aria-label="Novo arquivo" @click="onMenu($event, '')"><Icon name="compose" :size="14" /></button>
-        <button class="ghost icon small" title="Recarregar arquivos" aria-label="Recarregar arquivos" @click="loadSourceFiles()"><span v-if="state.sourceLoading" class="spinner" /><Icon v-else name="refresh" :size="14" /></button>
-        <button class="ghost icon small" title="Recolher pastas" aria-label="Recolher pastas" @click="collapseAll"><Icon name="layers" :size="14" /></button>
+        <button class="ghost icon small" :title="$t('Novo arquivo…')" :aria-label="$t('Novo arquivo')" @click="onMenu($event, '')"><Icon name="compose" :size="14" /></button>
+        <button class="ghost icon small" :title="$t('Recarregar arquivos')" :aria-label="$t('Recarregar arquivos')" @click="loadSourceFiles()"><span v-if="state.sourceLoading" class="spinner" /><Icon v-else name="refresh" :size="14" /></button>
+        <button class="ghost icon small" :title="$t('Recolher pastas')" :aria-label="$t('Recolher pastas')" @click="collapseAll"><Icon name="layers" :size="14" /></button>
       </div>
     </div>
     <div v-show="rootOpen" class="toolbar">
       <label class="filter">
         <Icon name="search" :size="13" />
-        <input v-model="filter" type="text" placeholder="Filtrar arquivos" spellcheck="false" @keydown="onKey" />
-        <button v-if="filter" class="ghost clear" title="Limpar" @click="filter = ''"><Icon name="x" :size="12" /></button>
+        <input v-model="filter" type="text" :placeholder="$t('Filtrar arquivos')" spellcheck="false" @keydown="onKey" />
+        <button v-if="filter" class="ghost clear" :title="$t('Limpar')" @click="filter = ''"><Icon name="x" :size="12" /></button>
       </label>
     </div>
 
     <div v-if="rootOpen && !state.sourceLoading && !rows.length && !direct" class="empty faint">
-      {{ matches ? 'Nenhum arquivo com esse nome.' : 'Nenhum arquivo no projeto.' }}
+      {{ matches ? $t('Nenhum arquivo com esse nome.') : $t('Nenhum arquivo no projeto.') }}
     </div>
 
     <div v-show="rootOpen" ref="scroller" class="scroll" @contextmenu.prevent="onMenu($event, '')">
@@ -197,11 +197,11 @@ function onKey(e: KeyboardEvent) {
           <span class="path ellipsis" :class="changeOf(r.path)">
             <span v-if="matches" class="faint">{{ dir(r.path) }}</span>{{ name(r.path) }}
           </span>
-          <span v-if="r.path in state.sourceDrafts" class="dirty" title="Alterações não salvas" />
+          <span v-if="r.path in state.sourceDrafts" class="dirty" :title="$t('Alterações não salvas')" />
           <span v-if="changeOf(r.path)" class="change-mark" :class="changeOf(r.path)">{{ changeMark[changeOf(r.path) ?? ''] }}</span>
         </div>
       </template>
-      <p v-if="matches && matches.length > MAX_MATCHES" class="more faint">Mostrando os primeiros {{ MAX_MATCHES }}. Refine o filtro.</p>
+      <p v-if="matches && matches.length > MAX_MATCHES" class="more faint">{{ $t('Mostrando os primeiros') }} {{ MAX_MATCHES }}{{ $t('. Refine o filtro.') }}</p>
     </div>
     <NewFileMenu v-if="menu" v-bind="menu" @close="menu = null" />
   </div>

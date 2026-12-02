@@ -27,7 +27,7 @@ const otherDeploys = computed(() => state.deployOverview.filter(({ root, snapsho
     <img :src="logo" class="logo" alt="Ovseer" title="Ovseer" />
     <!-- as tarefas do Ovseer ficam na barra lateral de ícones -->
     <span class="task-btns">
-      <button class="ghost icon" title="Novo agente de IA (Claude ou ChatGPT) neste projeto" @click="openNewAgent()">
+      <button class="ghost icon" :title="$t('Novo agente de IA (Claude ou ChatGPT) neste projeto')" @click="openNewAgent()">
         <Icon name="squarePen" />
       </button>
       <AgentHistoryMenu />
@@ -38,23 +38,23 @@ const otherDeploys = computed(() => state.deployOverview.filter(({ root, snapsho
       <BranchSwitcher />
       <GitSyncActions compact @pull="emit('pull')" @publish="emit('publish')" />
       <DeployMenu />
-      <span v-if="state.repo.ahead" class="badge wide-only" title="Versões salvas no seu computador que ainda não foram enviadas">
+      <span v-if="state.repo.ahead" class="badge wide-only" :title="$t('Versões salvas no seu computador que ainda não foram enviadas')">
         <Icon name="up" :size="12" />{{ state.repo.ahead }}
       </span>
-      <span v-if="state.repo.behind" class="badge wide-only" title="Versões novas no servidor que você ainda não baixou">
+      <span v-if="state.repo.behind" class="badge wide-only" :title="$t('Versões novas no servidor que você ainda não baixou')">
         <Icon name="down" :size="12" />{{ state.repo.behind }}
       </span>
-      <span v-if="!state.repo.hasRemote" class="badge wide-only" title="Este projeto ainda não está em nenhum servidor">só no computador</span>
+      <span v-if="!state.repo.hasRemote" class="badge wide-only" :title="$t('Este projeto ainda não está em nenhum servidor')">{{ $t('só no computador') }}</span>
     </template>
 
     <span class="spacer" />
-    <div v-if="otherDeploys.length" class="deploy-activity" aria-label="Deploys de outros projetos em execução">
+    <div v-if="otherDeploys.length" class="deploy-activity" :aria-label="$t('Deploys de outros projetos em execução')">
       <DeployActivity v-for="deploy in otherDeploys" :key="deploy.root" :deploy="deploy" @click="setShowDeploys(true)" />
     </div>
     <UsageChip />
     <ServicesMenu />
     <RecordMenu />
-    <button type="button" class="ghost icon" :class="{ on: simulatorOpen }" :aria-pressed="simulatorOpen" title="Simuladores iOS e Android" @click="simulatorOpen = !simulatorOpen"><Icon name="smartphone" /></button>
+    <button type="button" class="ghost icon" :class="{ on: simulatorOpen }" :aria-pressed="simulatorOpen" :title="$t('Simuladores iOS e Android')" @click="simulatorOpen = !simulatorOpen"><Icon name="smartphone" /></button>
 
     <template v-if="state.repo">
       <span class="layout">
@@ -63,7 +63,7 @@ const otherDeploys = computed(() => state.deployOverview.filter(({ root, snapsho
           v-if="state.tab === 'agents'"
           class="ghost icon"
           :class="{ on: state.showDock }"
-          :title="state.showDock ? 'Esconder a conversa ao lado dos cartões' : 'Mostrar a conversa ao lado dos cartões'"
+          :title="state.showDock ? $t('Esconder a conversa ao lado dos cartões') : $t('Mostrar a conversa ao lado dos cartões')"
           @click="setShowDock(!state.showDock)"
         >
           <Icon name="panel" />
@@ -72,7 +72,7 @@ const otherDeploys = computed(() => state.deployOverview.filter(({ root, snapsho
           v-else
           class="ghost icon"
           :class="{ on: state.showDiff }"
-          :title="`${state.showDiff ? 'Fechar' : 'Abrir'} o diff (${mod}D)`"
+          :title="state.showDiff ? $t('Fechar o diff ({value1}D)', { value1: mod }) : $t('Abrir o diff ({value1}D)', { value1: mod })"
           @click="setShowDiff(!state.showDiff)"
         >
           <Icon name="panel" />
@@ -80,7 +80,7 @@ const otherDeploys = computed(() => state.deployOverview.filter(({ root, snapsho
         <button
           class="ghost icon"
           :class="{ on: state.showTerminal }"
-          :title="`${state.showTerminal ? 'Fechar' : 'Abrir'} o terminal (Ctrl+\`)`"
+          :title="state.showTerminal ? $t('Fechar o terminal (Ctrl+`)') : $t('Abrir o terminal (Ctrl+`)')"
           @click="setShowTerminal(!state.showTerminal)"
         >
           <Icon name="panelBottom" />

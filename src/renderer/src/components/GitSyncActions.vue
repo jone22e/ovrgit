@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { count } from '@shared/plural'
+import { count } from '../i18n'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { commit, push, state } from '../store'
 import Icon from './Icon.vue'
@@ -93,15 +93,15 @@ const sendStyle = computed(() => ({ '--p': sendP.value.toFixed(4) }))
   <div class="sync-actions" :class="{ compact }">
     <button
       :disabled="!!state.busy || !!state.repo?.operation || !state.repo?.published"
-      :title="state.repo?.published ? 'Receber: traz para o seu computador o que outras pessoas enviaram ao servidor (pull)' : 'Esta linha de trabalho ainda não existe no servidor: envie primeiro'"
+      :title="state.repo?.published ? $t('Receber: traz para o seu computador o que outras pessoas enviaram ao servidor (pull)') : $t('Esta linha de trabalho ainda não existe no servidor: envie primeiro')"
       @click="$emit('pull')"
       class="sync-button"
       :class="{ 'ghost icon': compact }"
-      :aria-label="compact ? 'Baixar' : 'Receber'"
+      :aria-label="compact ? $t('Baixar') : $t('Receber')"
     >
       <span v-if="state.busy === 'pull'" class="spinner" />
       <Icon v-else name="down" />
-      <template v-if="!compact">Receber<span v-if="state.repo?.behind" class="n">{{ state.repo.behind }}</span></template>
+      <template v-if="!compact">{{ $t('Receber') }}<span v-if="state.repo?.behind" class="n">{{ state.repo.behind }}</span></template>
     </button>
     <div v-if="saveAndSend" ref="split" class="split">
       <button
@@ -109,28 +109,28 @@ const sendStyle = computed(() => ({ '--p': sendP.value.toFixed(4) }))
         :class="sendClass"
         :style="sendStyle"
         :disabled="!canCommit"
-        :aria-label="sendMode === 'send' ? 'Salvar e enviar' : 'Salvar e publicar'"
-        :title="`Salva uma versão com ${nSelected === 1 ? 'o' : 'os'} ${count(nSelected, 'arquivo marcado', 'arquivos marcados')} e já manda para o servidor (commit + push)`"
+        :aria-label="sendMode === 'send' ? $t('Salvar e enviar') : $t('Salvar e publicar')"
+        :title="$t('Salva uma versão com {value1} {value2} e já manda para o servidor (commit + push)', { value1: (nSelected === 1 ? 'o' : 'os'), value2: (count(nSelected, 'arquivo marcado', 'arquivos marcados')) })"
         @click="commit(true)"
       >
         <span v-if="sendPhase !== 'idle'" class="fill" />
         <span v-if="state.busy === 'commit' || state.busy === 'push'" class="spinner" />
         <Icon v-else name="up" />
-        {{ sendMode === 'send' ? 'Salvar e enviar' : 'Salvar e publicar' }}<span class="n">{{ nSelected }}</span>
+        {{ sendMode === 'send' ? $t('Salvar e enviar') : $t('Salvar e publicar') }}<span class="n">{{ nSelected }}</span>
       </button>
-      <button class="primary icon more" :disabled="!!state.busy" title="Outras opções" @click="menuOpen = !menuOpen">
+      <button class="primary icon more" :disabled="!!state.busy" :title="$t('Outras opções')" @click="menuOpen = !menuOpen">
         <Icon name="chevron" :size="14" class="caret" />
       </button>
       <div v-if="menuOpen" class="menu">
-        <button class="ghost item" :disabled="!canCommit" title="Guarda a versão só no seu computador, sem enviar" @click="saveOnly">
+        <button class="ghost item" :disabled="!canCommit" :title="$t('Guarda a versão só no seu computador, sem enviar')" @click="saveOnly">
           <Icon name="commit" :size="14" />
-          <span>Apenas salvar</span>
-          <kbd class="faint">{{ mod }}+Enter</kbd>
+          <span>{{ $t('Apenas salvar') }}</span>
+          <kbd class="faint">{{ mod }}{{ $t('+Enter') }}</kbd>
         </button>
-        <button class="ghost item" :disabled="!canFeature" title="Separa o seu trabalho numa branch própria, atualizada com o servidor, e envia" @click="feature">
+        <button class="ghost item" :disabled="!canFeature" :title="$t('Separa o seu trabalho numa branch própria, atualizada com o servidor, e envia')" @click="feature">
           <Icon name="feature" :size="14" />
-          <span>Criar Feature…</span>
-          <kbd class="faint">{{ mod }}+⇧F</kbd>
+          <span>{{ $t('Criar Feature…') }}</span>
+          <kbd class="faint">{{ mod }}{{ $t('+⇧F') }}</kbd>
         </button>
       </div>
     </div>
@@ -141,44 +141,44 @@ const sendStyle = computed(() => ({ '--p': sendP.value.toFixed(4) }))
         :class="[sendClass, { 'ghost icon': compact }]"
         :style="sendStyle"
         :disabled="!!state.busy || !!state.repo?.operation"
-        aria-label="Enviar"
-        title="Enviar: manda as versões salvas no seu computador para o servidor, onde a equipe vê (push)"
+        :aria-label="$t('Enviar')"
+        :title="$t('Enviar: manda as versões salvas no seu computador para o servidor, onde a equipe vê (push)')"
         @click="push"
       >
         <span v-if="sendPhase !== 'idle'" class="fill" />
         <span v-if="state.busy === 'push'" class="spinner" />
         <Icon v-else name="up" />
-        <template v-if="!compact">Enviar<span v-if="state.repo?.ahead" class="n">{{ state.repo.ahead }}</span></template>
+        <template v-if="!compact">{{ $t('Enviar') }}<span v-if="state.repo?.ahead" class="n">{{ state.repo.ahead }}</span></template>
       </button>
-      <button v-if="!compact" class="icon more plain" :disabled="!!state.busy" title="Outras opções" @click="menuOpen = !menuOpen">
+      <button v-if="!compact" class="icon more plain" :disabled="!!state.busy" :title="$t('Outras opções')" @click="menuOpen = !menuOpen">
         <Icon name="chevron" :size="14" class="caret" />
       </button>
       <div v-if="!compact && menuOpen" class="menu">
-        <button class="ghost item" :disabled="!canFeature" title="Separa o seu trabalho numa branch própria, atualizada com o servidor, e envia" @click="feature">
+        <button class="ghost item" :disabled="!canFeature" :title="$t('Separa o seu trabalho numa branch própria, atualizada com o servidor, e envia')" @click="feature">
           <Icon name="feature" :size="14" />
-          <span>Criar Feature…</span>
-          <kbd class="faint">{{ mod }}+⇧F</kbd>
+          <span>{{ $t('Criar Feature…') }}</span>
+          <kbd class="faint">{{ mod }}{{ $t('+⇧F') }}</kbd>
         </button>
       </div>
     </div>
     <button
       v-else
       class="publish sync-button"
-      :aria-label="sendMode === 'publishRepo' ? 'Publicar' : 'Publicar branch'"
+      :aria-label="sendMode === 'publishRepo' ? $t('Publicar') : $t('Publicar branch')"
       :class="[sendClass, { icon: compact }]"
       :style="sendStyle"
       :disabled="!!state.busy || !!state.repo?.operation || !state.repo?.hasCommits"
       :title="
         sendMode === 'publishRepo'
-          ? 'Este projeto ainda não está em nenhum servidor: publicar no GitHub ou em outro endereço'
-          : `A linha de trabalho ${state.repo?.branch} ainda não está no servidor: enviar pela primeira vez (git push -u)`
+          ? $t('Este projeto ainda não está em nenhum servidor: publicar no GitHub ou em outro endereço')
+          : $t('A linha de trabalho {value1} ainda não está no servidor: enviar pela primeira vez (git push -u)', { value1: (state.repo?.branch) })
       "
       @click="sendMode === 'publishRepo' ? $emit('publish') : push()"
     >
       <span v-if="sendPhase !== 'idle'" class="fill" />
       <span v-if="state.busy === 'push'" class="spinner" />
       <Icon v-else name="cloudUp" />
-      <template v-if="!compact">{{ sendMode === 'publishRepo' ? 'Publicar' : 'Publicar branch' }}<span v-if="state.repo?.unpublished" class="n">{{ state.repo.unpublished }}</span></template>
+      <template v-if="!compact">{{ sendMode === 'publishRepo' ? $t('Publicar') : $t('Publicar branch') }}<span v-if="state.repo?.unpublished" class="n">{{ state.repo.unpublished }}</span></template>
     </button>
     </template>
   </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t as translate } from '../i18n'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type { AwsInstallProgress, AwsStatus } from '@shared/types'
 import { api, openTerminalTab, saveSettings, state, toast } from '../store'
@@ -28,7 +29,7 @@ async function install() {
   installing.value = { step: 'Preparando…', percent: null }
   try {
     await api.awsInstall()
-    toast('AWS CLI instalado.')
+    toast(translate('AWS CLI instalado.'))
     await load()
   } catch (e) {
     toast(clean(e))
@@ -48,7 +49,7 @@ async function login() {
   loginLines.value = []
   try {
     status.value = await api.awsLogin(profile)
-    if (status.value.session?.ok) toast(`Conectado à AWS como ${status.value.session.arn.split('/').pop()}.`)
+    if (status.value.session?.ok) toast(translate('Conectado à AWS como {value1}.', { value1: status.value.session.arn.split('/').pop() }))
   } catch (e) {
     toast(clean(e))
   } finally {
@@ -110,19 +111,19 @@ onUnmounted(() => {
     <div class="row-head">
       <div>
         <strong>AWS CLI</strong>
-        <p v-if="loading">Procurando o AWS CLI…</p>
+        <p v-if="loading">{{ $t('Procurando o AWS CLI…') }}</p>
         <p v-else-if="status?.installed">
-          <span class="ok">Instalado</span> · versão {{ status.installed }}
-          <template v-if="status.sessionManager"> · Session Manager <span class="ok">ok</span></template>
-          <template v-else> · <span class="bad">plugin do Session Manager não encontrado</span></template>
+          <span class="ok">{{ $t('Instalado') }}</span> {{ $t('· versão') }} {{ status.installed }}
+          <template v-if="status.sessionManager"> {{ $t('· Session Manager') }} <span class="ok">{{ $t('ok') }}</span></template>
+          <template v-else> · <span class="bad">{{ $t('plugin do Session Manager não encontrado') }}</span></template>
         </p>
-        <p v-else>Não encontrado. O instalador oficial da AWS baixa o CLI e o plugin do Session Manager; o sistema pede sua senha para instalar.</p>
+        <p v-else>{{ $t('Não encontrado. O instalador oficial da AWS baixa o CLI e o plugin do Session Manager; o sistema pede sua senha para instalar.') }}</p>
       </div>
       <button v-if="!loading && (!status?.installed || !status.sessionManager)" type="button" class="primary" :disabled="!!installing" @click="install">
         <span v-if="installing" class="spinner" />
-        {{ status?.installed ? 'Instalar o Session Manager' : 'Instalar AWS CLI' }}
+        {{ status?.installed ? $t('Instalar o Session Manager') : $t('Instalar AWS CLI') }}
       </button>
-      <button v-else-if="!loading" type="button" :disabled="loading" @click="load">Verificar</button>
+      <button v-else-if="!loading" type="button" :disabled="loading" @click="load">{{ $t('Verificar') }}</button>
     </div>
     <p v-if="installing" class="progress faint">
       {{ installing.step }}<template v-if="installing.percent !== null"> · {{ installing.percent }}%</template>
@@ -131,52 +132,52 @@ onUnmounted(() => {
     <template v-if="status?.installed">
       <!-- perfil -->
       <div class="field">
-        <label for="aws-profile">Perfil</label>
+        <label for="aws-profile">{{ $t('Perfil') }}</label>
         <div class="row">
           <select v-if="status.profiles.length" id="aws-profile" :value="status.profile" @change="setProfile(($event.target as HTMLSelectElement).value)">
-            <option v-for="p in status.profiles" :key="p" :value="p">{{ p }}{{ p === 'default' ? ' (padrão)' : '' }}</option>
+            <option v-for="p in status.profiles" :key="p" :value="p">{{ p }}{{ p === 'default' ? ' ' + $t('(padrão)') : '' }}</option>
           </select>
-          <input v-else id="aws-profile" type="text" class="mono" disabled placeholder="nenhum perfil ainda" />
-          <button type="button" title="Abre o terminal com 'aws configure sso' para criar um perfil por SSO (IAM Identity Center)" @click="configure">Perfil por SSO…</button>
+          <input v-else id="aws-profile" type="text" class="mono" disabled :placeholder="$t('nenhum perfil ainda')" />
+          <button type="button" :title="$t('Abre o terminal com \'aws configure sso\' para criar um perfil por SSO (IAM Identity Center)')" @click="configure">{{ $t('Perfil por SSO…') }}</button>
         </div>
-        <p v-if="!status.profiles.length" class="faint">Sem perfil, "Entrar na AWS" usa a conta do console (<span class="mono">aws login</span>) e cria o perfil padrão.</p>
-        <p v-if="status.profile && status.auth === 'static'" class="faint">Este perfil usa chaves fixas: não há login a fazer, só a chave no ~/.aws/credentials.</p>
-        <p v-else-if="status.profile" class="faint">Entra pelo navegador com <span class="mono">{{ status.auth === 'sso' ? 'aws sso login' : 'aws login' }}</span>.</p>
+        <p v-if="!status.profiles.length" class="faint">{{ $t('Sem perfil, "Entrar na AWS" usa a conta do console (') }}<span class="mono">{{ $t('aws login') }}</span>{{ $t(') e cria o perfil padrão.') }}</p>
+        <p v-if="status.profile && status.auth === 'static'" class="faint">{{ $t('Este perfil usa chaves fixas: não há login a fazer, só a chave no ~/.aws/credentials.') }}</p>
+        <p v-else-if="status.profile" class="faint">{{ $t('Entra pelo navegador com') }} <span class="mono">{{ status.auth === 'sso' ? $t('aws sso login') : $t('aws login') }}</span>.</p>
       </div>
 
       <!-- sessão -->
       <div class="row-head">
         <div>
-          <strong>Sessão</strong>
-          <p v-if="!status.profile">Entre com a conta do console da AWS pelo navegador.</p>
+          <strong>{{ $t('Sessão') }}</strong>
+          <p v-if="!status.profile">{{ $t('Entre com a conta do console da AWS pelo navegador.') }}</p>
           <p v-else-if="status.session?.ok">
-            <span class="ok">Conectado</span> · {{ who }} · conta {{ status.session.account }}<template v-if="expiresIn"> · {{ expiresIn }}</template>
+            <span class="ok">{{ $t('Conectado') }}</span> · {{ who }} {{ $t('· conta') }} {{ status.session.account }}<template v-if="expiresIn"> · {{ expiresIn }}</template>
           </p>
           <p v-else-if="status.session" class="bad">{{ status.session.error }}</p>
-          <p v-else>Sem informação da sessão.</p>
+          <p v-else>{{ $t('Sem informação da sessão.') }}</p>
         </div>
         <div class="acts">
           <template v-if="!status.profile || status.auth !== 'static'">
-            <button v-if="loggingIn" type="button" @click="api.awsCancelLogin()"><span class="spinner" /> Esperando o navegador… cancelar</button>
-            <button v-else-if="!status.session?.ok" type="button" class="primary" @click="login"><Icon name="external" :size="13" /> Entrar na AWS</button>
+            <button v-if="loggingIn" type="button" @click="api.awsCancelLogin()"><span class="spinner" /> {{ $t('Esperando o navegador… cancelar') }}</button>
+            <button v-else-if="!status.session?.ok" type="button" class="primary" @click="login"><Icon name="external" :size="13" /> {{ $t('Entrar na AWS') }}</button>
             <template v-else>
-              <button type="button" :disabled="busy" @click="login">Entrar de novo</button>
-              <button type="button" :disabled="busy" @click="logout">Sair</button>
+              <button type="button" :disabled="busy" @click="login">{{ $t('Entrar de novo') }}</button>
+              <button type="button" :disabled="busy" @click="logout">{{ $t('Sair') }}</button>
             </template>
           </template>
-          <button v-else-if="status.profile" type="button" :disabled="loading" @click="load">Verificar</button>
+          <button v-else-if="status.profile" type="button" :disabled="loading" @click="load">{{ $t('Verificar') }}</button>
         </div>
       </div>
       <p v-if="loggingIn && (loginHint.code || loginHint.url)" class="login-hint">
-        O navegador abriu para você entrar.
-        <template v-if="loginHint.code"> Confira o código <kbd>{{ loginHint.code }}</kbd> na página.</template>
-        <template v-if="loginHint.url"> Se não abriu: <a @click.prevent="api.openExternal(loginHint.url!)">{{ loginHint.url }}</a></template>
+        {{ $t('O navegador abriu para você entrar.') }}
+        <template v-if="loginHint.code"> {{ $t('Confira o código') }} <kbd>{{ loginHint.code }}</kbd> {{ $t('na página.') }}</template>
+        <template v-if="loginHint.url"> {{ $t('Se não abriu:') }} <a @click.prevent="api.openExternal(loginHint.url!)">{{ loginHint.url }}</a></template>
       </p>
 
       <label class="switch-row">
         <div>
-          <strong>Avisar quando a sessão cair</strong>
-          <p>Confere a sessão a cada 5 minutos. Se ela expirar, ou estiver a 15 minutos de expirar, você recebe um aviso para entrar de novo.</p>
+          <strong>{{ $t('Avisar quando a sessão cair') }}</strong>
+          <p>{{ $t('Confere a sessão a cada 5 minutos. Se ela expirar, ou estiver a 15 minutos de expirar, você recebe um aviso para entrar de novo.') }}</p>
         </div>
         <input type="checkbox" class="switch" :checked="state.settings?.awsWatch !== false" @change="saveSettings({ awsWatch: ($event.target as HTMLInputElement).checked })" />
       </label>

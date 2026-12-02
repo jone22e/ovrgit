@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { interfaceLocale, t as translate } from '../i18n'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { DeployLock, DeployManifest, DeployPlanResult, DeploySnapshot, DeployStepView } from '@shared/deploy'
 import { buildDeploySteps, formatDuration, isLiveRelease, isSuccessfulRelease, lockLine, preserveDeployHistory, releaseFailure, releaseStatusLabel, remoteReleaseResult } from '@shared/deploy'
@@ -97,7 +98,7 @@ const finishedAt = computed(() => {
   const release = current.value
   const iso = isScript.value ? release?.updated_at : release?.phases?.conclusion?.completed_at
   const date = Date.parse(iso ?? '')
-  return Number.isFinite(date) ? new Date(date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''
+  return Number.isFinite(date) ? new Date(date).toLocaleTimeString(interfaceLocale.value, { hour: '2-digit', minute: '2-digit' }) : ''
 })
 const failedTests = computed(() => {
   const count = current.value?.phases?.tests?.result?.failed
@@ -132,7 +133,7 @@ const elapsed = computed(() => {
   const end = executing.value ? now.value : Date.parse(c?.updated_at ?? '')
   return Number.isFinite(start) && Number.isFinite(end) ? formatDuration(end - start) : ''
 })
-const date = (iso?: string) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '')
+const date = (iso?: string) => (iso ? new Date(iso).toLocaleString(interfaceLocale.value, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '')
 const stepTime = (s: DeployStepView) => {
   if (!s.startedAt) return ''
   const end = s.endedAt ? Date.parse(s.endedAt) : s.status === 'running' ? now.value : NaN
@@ -233,7 +234,7 @@ async function startConsole() {
   try {
     const registered = snap.value?.service?.registered !== false
     await api.deployStartConsole(repoRoot.value)
-    if (!registered) toast('Serviço cadastrado em Serviços.')
+    if (!registered) toast(translate('Serviço cadastrado em Serviços.'))
     snap.value = { ...(snap.value ?? emptySnap()), console: 'starting' }
   } catch (e) {
     toast(cleanErr(e))
@@ -292,7 +293,7 @@ async function runDeploy() {
     await api.deployRun(repoRoot.value, plan.value.plan_id, codeArg())
     authCode.value = ''
     stopPlanning()
-    toast(`Deploy ${tag} iniciado.`)
+    toast(translate('Deploy {value1} iniciado.', { value1: tag }))
     await refresh()
   } catch (e) {
     toast(cleanErr(e))
@@ -309,7 +310,7 @@ async function cancelDeploy() {
   try {
     await api.deployCancel(repoRoot.value, op.operation_id, op.release_tag)
     confirmCancel.value = false
-    toast('Cancelamento solicitado.')
+    toast(translate('Cancelamento solicitado.'))
     await refresh()
   } catch (e) {
     toast(cleanErr(e))
@@ -326,7 +327,7 @@ async function resumeDeploy() {
     await api.deployResume(repoRoot.value, c.tag, codeArg())
     authCode.value = ''
     confirmResume.value = false
-    toast(`Solicitação de retomada de ${c.tag} enviada. Aguarde o resultado no painel.`)
+    toast(translate('Solicitação de retomada de {value1} enviada. Aguarde o resultado no painel.', { value1: c.tag }))
     await refresh()
   } catch (e) {
     toast(cleanErr(e))
@@ -342,7 +343,7 @@ async function unlock() {
     lock.value = await api.deployReleaseLock(repoRoot.value, authCode.value.replace(/\s/g, ''))
     authCode.value = ''
     confirmUnlock.value = false
-    toast('Trava liberada.')
+    toast(translate('Trava liberada.'))
   } catch (e) {
     toast(cleanErr(e))
   } finally {
@@ -373,9 +374,9 @@ async function copyStepError(s: DeployStepView) {
   const text = [s.error, !logLoading.value ? logText.value : ''].filter(Boolean).join('\n\n')
   try {
     await navigator.clipboard.writeText(text)
-    toast('Erro copiado.')
+    toast(translate('Erro copiado.'))
   } catch {
-    toast('Não foi possível copiar o erro.')
+    toast(translate('Não foi possível copiar o erro.'))
   }
 }
 
@@ -413,7 +414,7 @@ watch(repoRoot, () => void loadManifest())
       type="button"
       class="deploy"
       :class="[triggerState.tone, { on: open, failed: !!manifestError }]"
-      :title="manifestError || `${manifest?.name}: deploy deste projeto pelo Ovseer`"
+      :title="manifestError || $t('{value1}: deploy deste projeto pelo Ovseer', { value1: (manifest?.name) })"
       :aria-expanded="open"
       @click="toggle"
     >
@@ -423,64 +424,64 @@ watch(repoRoot, () => void loadManifest())
       <span>{{ triggerState.label }}</span>
     </button>
     <section v-if="open" class="pop" aria-label="Deploy" :style="{ '--deploy-trigger-left': menuLeft + 'px' }">
-      <button type="button" class="ghost icon close" aria-label="Fechar deploy" title="Fechar" @click="closeMenu()"><Icon name="x" :size="14" /></button>
+      <button type="button" class="ghost icon close" :aria-label="$t('Fechar deploy')" :title="$t('Fechar')" @click="closeMenu()"><Icon name="x" :size="14" /></button>
 
       <p v-if="manifestError" class="msg err" role="alert">{{ manifestError }}</p>
       <template v-else>
-        <p v-if="!snap" class="msg"><span class="spinner" /> Consultando o console de deploy…</p>
+        <p v-if="!snap" class="msg"><span class="spinner" /> {{ $t('Consultando o console de deploy…') }}</p>
         <div v-else-if="consoleState === 'stopped'" class="console-off">
           <template v-if="snap.service && !snap.service.registered">
-            <p>O console de deploy ainda não está nos seus Serviços.</p>
+            <p>{{ $t('O console de deploy ainda não está nos seus Serviços.') }}</p>
             <p class="proposal"><strong>{{ snap.service.name }}</strong><span class="mono">{{ snap.service.command }}</span><span class="ellipsis">{{ snap.service.cwd }}</span></p>
-            <button class="small primary" :disabled="busy === 'console'" @click="startConsole">Cadastrar e ligar</button>
+            <button class="small primary" :disabled="busy === 'console'" @click="startConsole">{{ $t('Cadastrar e ligar') }}</button>
           </template>
           <template v-else>
-            <p>O console de deploy está parado.</p>
-            <button class="small primary" :disabled="busy === 'console'" @click="startConsole">Ligar console</button>
+            <p>{{ $t('O console de deploy está parado.') }}</p>
+            <button class="small primary" :disabled="busy === 'console'" @click="startConsole">{{ $t('Ligar console') }}</button>
           </template>
         </div>
-        <p v-else-if="consoleState === 'starting' && !current" class="msg"><span class="spinner" /> Aguardando resposta do console de deploy…</p>
+        <p v-else-if="consoleState === 'starting' && !current" class="msg"><span class="spinner" /> {{ $t('Aguardando resposta do console de deploy…') }}</p>
         <p v-else-if="consoleState === 'error' && !current" class="msg err" role="alert">{{ snap.error }}</p>
         <div v-if="consoleState === 'ready' && lockSupported && lockError" class="lockbar broken">
           <Icon name="alert" :size="14" />
-          <span class="txt">Não consegui consultar a trava compartilhada: {{ lockError }}</span>
+          <span class="txt">{{ $t('Não consegui consultar a trava compartilhada:') }} {{ lockError }}</span>
         </div>
 
         <div v-else-if="consoleState === 'ready' && lockSupported && lockedWithoutOperation && lock" class="lockbar" :class="{ stale: lock.stale }">
           <Icon name="lock" :size="14" />
-          <span class="txt">{{ lockLine(lock, now) }}<small v-if="lock.shared" class="shared-lock">Reserva no Ovseer: {{ lock.shared.publisherName }} · {{ lock.shared.machine }} · {{ lock.shared.environment }}. {{ lock.shared.stale ? 'Sem sinal recente; o bloqueio permanece.' : 'Bloqueio ativo.' }}</small></span>
+          <span class="txt">{{ lockLine(lock, now) }}<small v-if="lock.shared" class="shared-lock">{{ $t('Reserva no Ovseer:') }} {{ lock.shared.publisherName }} · {{ lock.shared.machine }} · {{ lock.shared.environment }}. {{ lock.shared.stale ? $t('Sem sinal recente; o bloqueio permanece.') : $t('Bloqueio ativo.') }}</small></span>
           <template v-if="lock.stale">
-            <button v-if="!confirmUnlock" class="ghost small" title="Só depois de confirmar com o outro operador que o deploy foi abandonado" @click="confirmUnlock = true; authCode = ''">Liberar trava</button>
+            <button v-if="!confirmUnlock" class="ghost small" :title="$t('Só depois de confirmar com o outro operador que o deploy foi abandonado')" @click="confirmUnlock = true; authCode = ''">{{ $t('Liberar trava') }}</button>
             <template v-else>
-              <input v-if="totp" v-model="authCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="mono code" placeholder="código" spellcheck="false" />
-              <button v-if="totp" class="small danger" :disabled="busy === 'unlock' || !unlockCodeOk" @click="unlock">Confirmar liberação</button>
-              <button v-else class="small" @click="openDeploySettings">Ativar verificação</button>
+              <input v-if="totp" v-model="authCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="mono code" :placeholder="$t('código')" spellcheck="false" />
+              <button v-if="totp" class="small danger" :disabled="busy === 'unlock' || !unlockCodeOk" @click="unlock">{{ $t('Confirmar liberação') }}</button>
+              <button v-else class="small" @click="openDeploySettings">{{ $t('Ativar verificação') }}</button>
             </template>
           </template>
         </div>
 
-        <p v-if="lockedWithoutOperation" class="msg">As etapas são do histórico local. A trava indica uma reserva, e a execução ainda precisa ser confirmada.</p>
+        <p v-if="lockedWithoutOperation" class="msg">{{ $t('As etapas são do histórico local. A trava indica uma reserva, e a execução ainda precisa ser confirmada.') }}</p>
         <p v-else-if="remoteResult" class="msg">{{ remoteResult }}</p>
 
         <template v-if="planning && consoleState === 'ready' && !operation">
           <template v-if="targets.length">
-            <h3 class="heading">Novo deploy</h3>
-            <div class="targets" aria-label="Alvo do deploy">
+            <h3 class="heading">{{ $t('Novo deploy') }}</h3>
+            <div class="targets" :aria-label="$t('Alvo do deploy')">
               <button v-for="t in targets" :key="t.id" class="small" :class="{ primary: target === t.id }" :aria-pressed="target === t.id" :disabled="busy === 'run'" @click="target = t.id">{{ t.title }}</button>
             </div>
           </template>
           <template v-if="targets.length && !target">
-            <p class="meta">Escolha o alvo para gerar o plano.</p>
-            <button type="button" class="ghost small" @click="stopPlanning">Cancelar</button>
+            <p class="meta">{{ $t('Escolha o alvo para gerar o plano.') }}</p>
+            <button type="button" class="ghost small" @click="stopPlanning">{{ $t('Cancelar') }}</button>
           </template>
 
           <template v-else-if="busy === 'plan'">
             <div role="status">
-              <h3 class="heading">Preparando o plano</h3>
-              <p class="meta">{{ isScript ? 'Conferindo a branch e as alterações locais.' : 'Conferindo Git, AWS e a trava de deploy.' }} Nada é enviado.</p>
+              <h3 class="heading">{{ $t('Preparando o plano') }}</h3>
+              <p class="meta">{{ isScript ? $t('Conferindo a branch e as alterações locais.') : $t('Conferindo Git, AWS e a trava de deploy.') }} {{ $t('Nada é enviado.') }}</p>
             </div>
             <div class="progress planning-progress" aria-hidden="true"><span /></div>
-            <button type="button" class="small" @click="stopPlanning">Cancelar</button>
+            <button type="button" class="small" @click="stopPlanning">{{ $t('Cancelar') }}</button>
           </template>
 
           <template v-else-if="plan">
@@ -488,9 +489,9 @@ watch(repoRoot, () => void loadManifest())
               <h3 class="heading mono">{{ plan.plan.tag }}</h3>
               <span v-if="plan.plan.target" class="status target">{{ targetTitle(plan.plan.target) }}</span>
             </div>
-            <p class="meta">{{ isScript ? 'Aguardando aprovação' : buildLine(plan) }}</p>
-            <label v-if="!isScript" class="check" title="Loja virtual antes de Sistemas">
-              Typesense primeiro
+            <p class="meta">{{ isScript ? $t('Aguardando aprovação') : buildLine(plan) }}</p>
+            <label v-if="!isScript" class="check" :title="$t('Loja virtual antes de Sistemas')">
+              {{ $t('Typesense primeiro') }}
               <input v-model="typesenseFirst" type="checkbox" class="switch" role="switch" :disabled="busy === 'run'" />
             </label>
             <ul v-if="plan.plan.plan?.warnings?.length" class="warnings">
@@ -498,22 +499,22 @@ watch(repoRoot, () => void loadManifest())
             </ul>
 
             <div v-if="totp === false" class="auth-off">
-              <p><Icon name="lock" :size="13" /> Ative a verificação em duas etapas para aprovar o deploy.</p>
-              <button class="small primary" @click="openDeploySettings">Abrir Configurações de Deploy</button>
+              <p><Icon name="lock" :size="13" /> {{ $t('Ative a verificação em duas etapas para aprovar o deploy.') }}</p>
+              <button class="small primary" @click="openDeploySettings">{{ $t('Abrir Configurações de Deploy') }}</button>
             </div>
             <form v-else class="auth" @submit.prevent="runDeploy">
-              <input v-if="!authenticated" v-model="authCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="mono code" placeholder="Código 2FA" aria-label="Código do aplicativo autenticador" spellcheck="false" :disabled="busy === 'run'" />
-              <button type="submit" class="approve-btn" :disabled="busy === 'run' || !codeOk" :aria-label="`Aprovar e iniciar o deploy ${plan.plan.tag}`">{{ busy === 'run' ? 'Iniciando…' : 'Aprovar' }}</button>
+              <input v-if="!authenticated" v-model="authCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="mono code" :placeholder="$t('Código 2FA')" :aria-label="$t('Código do aplicativo autenticador')" spellcheck="false" :disabled="busy === 'run'" />
+              <button type="submit" class="approve-btn" :disabled="busy === 'run' || !codeOk" :aria-label="$t('Aprovar e iniciar o deploy {value1}', { value1: (plan.plan.tag) })">{{ busy === 'run' ? $t('Iniciando…') : $t('Aprovar') }}</button>
             </form>
 
             <div class="actions">
-              <button type="button" class="ghost small" :disabled="busy === 'run'" @click="stopPlanning">Descartar</button>
+              <button type="button" class="ghost small" :disabled="busy === 'run'" @click="stopPlanning">{{ $t('Descartar') }}</button>
               <span class="spacer" />
-              <button type="button" class="ghost small disclosure" :aria-expanded="planDetailsOpen" @click="planDetailsOpen = !planDetailsOpen">Detalhes <Icon name="chevron" :size="11" /></button>
+              <button type="button" class="ghost small disclosure" :aria-expanded="planDetailsOpen" @click="planDetailsOpen = !planDetailsOpen">{{ $t('Detalhes') }} <Icon name="chevron" :size="11" /></button>
             </div>
             <div v-if="planDetailsOpen" class="plan-details">
-              <p class="meta">Commit <span class="mono">{{ plan.plan.commit.slice(0, 8) }}</span> · anterior <span class="mono">{{ plan.plan.previous_tag || '—' }}</span></p>
-              <p class="meta">{{ isScript ? 'Comando' : 'Ordem' }} · {{ plan.plan.order }}</p>
+              <p class="meta">Commit <span class="mono">{{ plan.plan.commit.slice(0, 8) }}</span> {{ $t('· anterior') }} <span class="mono">{{ plan.plan.previous_tag || '—' }}</span></p>
+              <p class="meta">{{ isScript ? $t('Comando') : $t('Ordem') }} · {{ plan.plan.order }}</p>
               <ul v-if="changeReasons.length" class="reasons">
                 <li v-for="r in changeReasons" :key="r">{{ r }}</li>
               </ul>
@@ -521,11 +522,11 @@ watch(repoRoot, () => void loadManifest())
           </template>
 
           <template v-else>
-            <h3 class="heading err">Falha ao preparar o plano</h3>
-            <p class="meta err" role="alert">{{ planError || 'Não foi possível gerar o plano.' }}</p>
+            <h3 class="heading err">{{ $t('Falha ao preparar o plano') }}</h3>
+            <p class="meta err" role="alert">{{ planError || $t('Não foi possível gerar o plano.') }}</p>
             <div class="actions">
-              <button class="small primary" @click="makePlan">Planejar novamente</button>
-              <button class="ghost small" @click="stopPlanning">Voltar</button>
+              <button class="small primary" @click="makePlan">{{ $t('Planejar novamente') }}</button>
+              <button class="ghost small" @click="stopPlanning">{{ $t('Voltar') }}</button>
             </div>
           </template>
         </template>
@@ -534,56 +535,56 @@ watch(repoRoot, () => void loadManifest())
             <div class="summary">
               <div class="tagline">
                 <Icon v-if="!operation && !failed && isSuccessfulRelease(current)" class="success-icon" name="check" :size="15" />
-                <h3 v-if="operation" class="heading">{{ runningStep?.title || 'Deploy em execução' }}</h3>
+                <h3 v-if="operation" class="heading">{{ runningStep?.title ? $t(runningStep.title) : $t('Deploy em execução') }}</h3>
                 <h3 v-else-if="failed" class="heading err">{{ failureTitle }}</h3>
-                <h3 v-else-if="current?.status === 'completed'" class="heading">Concluído{{ finishedAt ? ` em ${finishedAt}` : '' }}</h3>
-                <h3 v-else-if="isLiveRelease(current)" class="heading">Release marcada como em andamento</h3>
-                <h3 v-else-if="current" class="heading">{{ releaseStatusLabel(current.status) }}</h3>
-                <span v-if="operation && elapsed" class="elapsed mono" title="Tempo decorrido">{{ elapsed }}</span>
+                <h3 v-else-if="current?.status === 'completed'" class="heading">{{ $t('Concluído') }}{{ finishedAt ? ' ' + $t('em {value1}', { value1: (finishedAt) }) : '' }}</h3>
+                <h3 v-else-if="isLiveRelease(current)" class="heading">{{ $t('Release marcada como em andamento') }}</h3>
+                <h3 v-else-if="current" class="heading">{{ $t(releaseStatusLabel(current.status)) }}</h3>
+                <span v-if="operation && elapsed" class="elapsed mono" :title="$t('Tempo decorrido')">{{ elapsed }}</span>
               </div>
-              <p v-if="operation" class="meta">{{ runningStep ? `Etapa ${runningStep.index} de ${steps.length}` : operation.name }}</p>
-              <p v-else-if="attemptRejected && current?.last_attempt" class="meta">Retomada de {{ date(current.last_attempt.finished_at) }} · {{ current.last_attempt.host }} ({{ current.last_attempt.user }})</p>
-              <p v-else-if="failed" class="meta">Parou em {{ failure?.title }}.</p>
+              <p v-if="operation" class="meta">{{ runningStep ? $t('Etapa {value1} de {value2}', { value1: (runningStep.index), value2: (steps.length) }) : operation.name }}</p>
+              <p v-else-if="attemptRejected && current?.last_attempt" class="meta">{{ $t('Retomada de') }} {{ date(current.last_attempt.finished_at) }} · {{ current.last_attempt.host }} ({{ current.last_attempt.user }})</p>
+              <p v-else-if="failed" class="meta">{{ $t('Parou em') }} {{ failure?.title }}.</p>
               <p v-else-if="current" class="meta">
-                <span class="mono">{{ current.tag }}</span><template v-if="current.target"> · {{ targetTitle(current.target) }}</template><template v-if="failedTests !== null"> · {{ failedTests }} {{ failedTests === 1 ? 'falha' : 'falhas' }} nos testes</template>
-                <template v-if="isLiveRelease(current) && consoleState === 'ready'"> · sem operação local</template>
+                <span class="mono">{{ current.tag }}</span><template v-if="current.target"> · {{ targetTitle(current.target) }}</template><template v-if="failedTests !== null"> · {{ failedTests }} {{ failedTests === 1 ? $t('falha') : $t('falhas') }} {{ $t('nos testes') }}</template>
+                <template v-if="isLiveRelease(current) && consoleState === 'ready'"> {{ $t('· sem operação local') }}</template>
               </p>
             </div>
             <div v-if="operation || failed" class="progress" aria-hidden="true"><span v-for="s in steps" :key="s.id" :class="s.status" /></div>
             <pre v-if="failed && failure && failure.detail !== failureTitle" class="failure-detail">{{ failure.detail }}</pre>
             <div v-if="consoleState !== 'ready' && current" class="console-notice" :title="snap?.error">
-              <span>Console sem resposta{{ snapshotAge }}</span>
-              <button v-if="consoleState !== 'stopped'" type="button" class="ghost small retry" @click="refresh">Tentar agora</button>
+              <span>{{ $t('Console sem resposta') }}{{ snapshotAge }}</span>
+              <button v-if="consoleState !== 'stopped'" type="button" class="ghost small retry" @click="refresh">{{ $t('Tentar agora') }}</button>
             </div>
           </template>
-          <p v-else-if="consoleState === 'ready'" class="msg">Nenhuma release registrada neste computador.</p>
+          <p v-else-if="consoleState === 'ready'" class="msg">{{ $t('Nenhuma release registrada neste computador.') }}</p>
 
           <div class="actions">
             <template v-if="consoleState === 'ready' && operation">
-              <button v-if="steps.length" type="button" class="ghost small disclosure" :aria-expanded="stepsOpen" @click="stepsOpen = !stepsOpen">Ver etapas <Icon name="chevron" :size="11" /></button>
+              <button v-if="steps.length" type="button" class="ghost small disclosure" :aria-expanded="stepsOpen" @click="stepsOpen = !stepsOpen">{{ $t('Ver etapas') }} <Icon name="chevron" :size="11" /></button>
               <span class="spacer" />
               <button v-if="operation.cancellable && !confirmCancel" class="ghost small interrupt" :disabled="!!operation.cancel_requested_at" @click="confirmCancel = true">
-                {{ operation.cancel_requested_at ? 'Interrompendo…' : 'Interromper…' }}
+                {{ operation.cancel_requested_at ? $t('Interrompendo…') : $t('Interromper…') }}
               </button>
               <template v-else-if="operation.cancellable">
-                <button class="ghost small" @click="confirmCancel = false">Voltar</button>
-                <button class="small danger" :disabled="busy === 'cancel' || !!operation.cancel_requested_at" @click="cancelDeploy">Confirmar interrupção</button>
+                <button class="ghost small" @click="confirmCancel = false">{{ $t('Voltar') }}</button>
+                <button class="small danger" :disabled="busy === 'cancel' || !!operation.cancel_requested_at" @click="cancelDeploy">{{ $t('Confirmar interrupção') }}</button>
               </template>
             </template>
             <template v-else-if="consoleState === 'ready' || (current && isSuccessfulRelease(current))">
-              <button v-if="!confirmResume" class="small primary new-action" :disabled="consoleState !== 'ready' || lockedWithoutOperation || !!lockError || lockLoading || busy !== ''" :title="consoleState !== 'ready' ? 'Aguarde o console responder' : lockedWithoutOperation && lock ? lockLine(lock, now) : 'Gera o plano para aprovação'" @click="startPlanning">{{ failed ? 'Planejar novamente' : 'Novo deploy' }}</button>
+              <button v-if="!confirmResume" class="small primary new-action" :disabled="consoleState !== 'ready' || lockedWithoutOperation || !!lockError || lockLoading || busy !== ''" :title="consoleState !== 'ready' ? $t('Aguarde o console responder') : lockedWithoutOperation &amp;&amp; lock ? lockLine(lock, now) : $t('Gera o plano para aprovação')" @click="startPlanning">{{ failed ? $t('Planejar novamente') : $t('Novo deploy') }}</button>
               <template v-if="consoleState === 'ready' && !isScript && current?.status === 'failed' && !remoteSucceeded">
-                <button v-if="!confirmResume" class="ghost small" :disabled="lockedWithoutOperation || busy !== ''" :title="`Retoma ${current.tag} de onde parou`" @click="totp ? (confirmResume = true, authCode = '') : openDeploySettings()">Retomar</button>
+                <button v-if="!confirmResume" class="ghost small" :disabled="lockedWithoutOperation || busy !== ''" :title="$t('Retoma {value1} de onde parou', { value1: (current.tag) })" @click="totp ? (confirmResume = true, authCode = '') : openDeploySettings()">{{ $t('Retomar') }}</button>
                 <template v-else>
-                  <input v-if="!authenticated" v-model="authCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="mono code" placeholder="Código 2FA" aria-label="Código do aplicativo autenticador" spellcheck="false" @keydown.enter.prevent="codeOk && busy !== 'resume' && resumeDeploy()" />
-                  <button class="small primary" :disabled="busy === 'resume' || !codeOk" @click="resumeDeploy">Retomar</button>
-                  <button class="ghost small" @click="confirmResume = false">Voltar</button>
+                  <input v-if="!authenticated" v-model="authCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="mono code" :placeholder="$t('Código 2FA')" :aria-label="$t('Código do aplicativo autenticador')" spellcheck="false" @keydown.enter.prevent="codeOk && busy !== 'resume' && resumeDeploy()" />
+                  <button class="small primary" :disabled="busy === 'resume' || !codeOk" @click="resumeDeploy">{{ $t('Retomar') }}</button>
+                  <button class="ghost small" @click="confirmResume = false">{{ $t('Voltar') }}</button>
                 </template>
               </template>
             </template>
             <template v-if="!operation && steps.length">
               <span class="spacer" />
-              <button type="button" class="ghost small disclosure" :aria-expanded="stepsOpen" @click="stepsOpen = !stepsOpen">Ver etapas <Icon name="chevron" :size="11" /></button>
+              <button type="button" class="ghost small disclosure" :aria-expanded="stepsOpen" @click="stepsOpen = !stepsOpen">{{ $t('Ver etapas') }} <Icon name="chevron" :size="11" /></button>
             </template>
           </div>
           <ol v-if="stepsOpen" class="steps">
@@ -596,7 +597,7 @@ watch(repoRoot, () => void loadManifest())
                   <span v-else-if="s.status === 'skipped'" class="skip">–</span>
                 </span>
                 <span class="num">{{ s.index }}.</span>
-                <span class="title ellipsis">{{ s.title }}</span>
+                <span class="title ellipsis">{{ $t(s.title) }}</span>
                 <span class="detail faint ellipsis">{{ s.detail }}</span>
                 <span class="time mono faint">{{ stepTime(s) }}</span>
               </button>
@@ -615,29 +616,29 @@ watch(repoRoot, () => void loadManifest())
               <div v-if="expanded === s.id" class="more">
                 <div v-if="s.error" class="step-error">
                   <p class="err">{{ s.error }}</p>
-                  <button type="button" class="ghost small" title="Copiar mensagem e log do erro" @click="copyStepError(s)"><Icon name="clipboard" :size="13" /> Copiar erro</button>
+                  <button type="button" class="ghost small" :title="$t('Copiar mensagem e log do erro')" @click="copyStepError(s)"><Icon name="clipboard" :size="13" /> {{ $t('Copiar erro') }}</button>
                 </div>
-                <p v-if="logLoading" class="faint"><span class="spinner" /> Carregando log…</p>
+                <p v-if="logLoading" class="faint"><span class="spinner" /> {{ $t('Carregando log…') }}</p>
                 <pre v-else-if="logText" class="log mono">{{ logText }}</pre>
-                <p v-else-if="s.phases.length" class="faint">Sem log para esta etapa.</p>
-                <p v-else class="faint">Etapa ainda não começou.</p>
+                <p v-else-if="s.phases.length" class="faint">{{ $t('Sem log para esta etapa.') }}</p>
+                <p v-else class="faint">{{ $t('Etapa ainda não começou.') }}</p>
               </div>
             </li>
           </ol>
           <div class="tools">
-            <button class="ghost small icon" :class="{ on: historyOpen }" :aria-expanded="historyOpen" title="Releases anteriores" aria-label="Releases anteriores" @click="historyOpen = !historyOpen"><Icon name="history" :size="13" /></button>
-            <button v-if="!isScript" class="ghost small icon" title="Abrir o console no navegador" aria-label="Abrir o console no navegador" @click="api.deployOpenConsole(repoRoot)"><Icon name="external" :size="13" /></button>
-            <button class="ghost small icon" title="Atualizar" aria-label="Atualizar" @click="refresh(); refreshLock()"><Icon name="refresh" :size="13" /></button>
+            <button class="ghost small icon" :class="{ on: historyOpen }" :aria-expanded="historyOpen" :title="$t('Releases anteriores')" :aria-label="$t('Releases anteriores')" @click="historyOpen = !historyOpen"><Icon name="history" :size="13" /></button>
+            <button v-if="!isScript" class="ghost small icon" :title="$t('Abrir o console no navegador')" :aria-label="$t('Abrir o console no navegador')" @click="api.deployOpenConsole(repoRoot)"><Icon name="external" :size="13" /></button>
+            <button class="ghost small icon" :title="$t('Atualizar')" :aria-label="$t('Atualizar')" @click="refresh(); refreshLock()"><Icon name="refresh" :size="13" /></button>
           </div>
           <div v-if="historyOpen && !planning" class="history">
-            <h6>Releases anteriores</h6>
+            <h6>{{ $t('Releases anteriores') }}</h6>
             <div v-for="r in history" :key="r.tag" class="hrow">
               <span class="mono">{{ r.tag }}</span>
               <span v-if="r.target" class="status target">{{ targetTitle(r.target) }}</span>
-              <span class="status" :class="r.status">{{ releaseStatusLabel(r.status) }}</span>
+              <span class="status" :class="r.status">{{ $t(releaseStatusLabel(r.status)) }}</span>
               <span class="faint">{{ date(r.created_at) }}</span>
             </div>
-            <p v-if="!history.length" class="faint msg">Nenhuma release neste computador.</p>
+            <p v-if="!history.length" class="faint msg">{{ $t('Nenhuma release neste computador.') }}</p>
           </div>
         </template>
       </template>

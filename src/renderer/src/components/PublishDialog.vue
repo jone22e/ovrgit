@@ -26,13 +26,13 @@ async function submit() {
 </script>
 
 <template>
-  <Modal title="Publicar repositório" :width="500" @close="emit('close')">
+  <Modal :title="$t('Publicar repositório')" :width="500" @close="emit('close')">
     <p class="muted intro">
-      Este repositório ainda não está ligado a nenhum servidor. Escolha onde publicar a branch
+      {{ $t('Este repositório ainda não está ligado a nenhum servidor. Escolha onde publicar a branch') }}
       <span class="mono">{{ state.repo?.branch }}</span>.
     </p>
 
-    <div v-if="!info" class="faint loading"><span class="spinner" /> Verificando o GitHub CLI…</div>
+    <div v-if="!info" class="faint loading"><span class="spinner" /> {{ $t('Verificando o GitHub CLI…') }}</div>
     <template v-else>
       <div class="options">
         <button
@@ -42,30 +42,30 @@ async function submit() {
           :disabled="!info.ghUser"
           @click="mode = 'github'"
         >
-          <strong>Criar no GitHub</strong>
-          <span v-if="info.ghUser" class="hint">como <span class="mono">{{ info.ghUser }}</span></span>
-          <span v-else class="hint">Instale o GitHub CLI (gh) e rode "gh auth login"</span>
+          <strong>{{ $t('Criar no GitHub') }}</strong>
+          <span v-if="info.ghUser" class="hint">{{ $t('como') }} <span class="mono">{{ info.ghUser }}</span></span>
+          <span v-else class="hint">{{ $t('Instale o GitHub CLI (gh) e rode "gh auth login"') }}</span>
         </button>
         <button type="button" class="option" :class="{ active: mode === 'url' }" @click="mode = 'url'">
-          <strong>Repositório existente</strong>
-          <span class="hint">GitHub, GitLab, Bitbucket, Azure…</span>
+          <strong>{{ $t('Repositório existente') }}</strong>
+          <span class="hint">{{ $t('GitHub, GitLab, Bitbucket, Azure…') }}</span>
         </button>
       </div>
 
       <form v-if="mode === 'github'" class="fields" @submit.prevent="submit">
-        <label for="repo-name">Nome do repositório</label>
+        <label for="repo-name">{{ $t('Nome do repositório') }}</label>
         <div class="name">
           <span class="prefix mono">{{ info.ghUser }}/</span>
           <input id="repo-name" v-model="name" type="text" class="mono" spellcheck="false" />
         </div>
         <div class="visibility">
-          <label><input v-model="isPrivate" type="radio" :value="true" /> Privado</label>
-          <label><input v-model="isPrivate" type="radio" :value="false" /> Público</label>
+          <label><input v-model="isPrivate" type="radio" :value="true" /> {{ $t('Privado') }}</label>
+          <label><input v-model="isPrivate" type="radio" :value="false" /> {{ $t('Público') }}</label>
         </div>
       </form>
 
       <form v-else class="fields" @submit.prevent="submit">
-        <label for="repo-url">URL do repositório</label>
+        <label for="repo-url">{{ $t('URL do repositório') }}</label>
         <input
           id="repo-url"
           v-model="url"
@@ -74,18 +74,18 @@ async function submit() {
           placeholder="https://github.com/empresa/projeto.git"
           spellcheck="false"
         />
-        <p class="faint">Crie o repositório vazio no site do servidor e cole a URL aqui.</p>
+        <p class="faint">{{ $t('Crie o repositório vazio no site do servidor e cole a URL aqui.') }}</p>
       </form>
     </template>
 
     <template #footer>
-      <button @click="emit('close')">Cancelar</button>
+      <button @click="emit('close')">{{ $t('Cancelar') }}</button>
       <button
         class="primary"
         :disabled="!info || (mode === 'github' ? !name.trim() : !url.trim())"
         @click="submit"
       >
-        <Icon name="cloudUp" :size="15" /> Publicar
+        <Icon name="cloudUp" :size="15" /> {{ $t('Publicar') }}
       </button>
     </template>
   </Modal>

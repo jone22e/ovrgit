@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { interfaceLocale } from '../i18n'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -19,7 +20,7 @@ const planHtml = computed(() => DOMPurify.sanitize(marked.parse(detail.value?.pl
 const clean = (e: unknown) => String((e as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 const using = computed(() => state.commitTaskId === detail.value?.id)
 const size = (n: number | null) => (!n ? '' : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(interfaceLocale.value, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
 
 async function load() {
   if (!state.detailTaskId) return
@@ -74,9 +75,9 @@ function openFile(index: number) {
 </script>
 
 <template>
-  <Modal :title="detail ? `${detail.key} · ${detail.title}` : 'Tarefa'" :width="680" @close="emit('close')">
+  <Modal :title="detail ? `${detail.key} · ${detail.title}` : $t('Tarefa')" :width="680" @close="emit('close')">
     <p v-if="error" class="bad">{{ error }}</p>
-    <p v-else-if="!detail" class="faint"><span class="spinner" /> Carregando…</p>
+    <p v-else-if="!detail" class="faint"><span class="spinner" /> {{ $t('Carregando…') }}</p>
     <template v-else>
       <div class="top">
         <span class="pill">{{ task?.statusLabel ?? detail.status }}</span>
@@ -84,63 +85,63 @@ function openFile(index: number) {
           <img v-if="detail.owner.avatarUrl" :src="detail.owner.avatarUrl" class="av" alt="" />
           {{ detail.owner.name }}
         </span>
-        <span v-if="detail.dueDate" class="faint">prazo {{ new Date(detail.dueDate).toLocaleDateString('pt-BR') }}</span>
+        <span v-if="detail.dueDate" class="faint">{{ $t('prazo') }} {{ new Date(detail.dueDate).toLocaleDateString(interfaceLocale) }}</span>
         <span class="grow" />
-        <button class="small ghost" @click="api.openExternal(ovseerTaskUrl(detail.key))"><Icon name="external" :size="13" /> Abrir no Ovseer</button>
+        <button class="small ghost" @click="api.openExternal(ovseerTaskUrl(detail.key))"><Icon name="external" :size="13" /> {{ $t('Abrir no Ovseer') }}</button>
       </div>
 
       <div class="actions">
         <button
           class="small primary"
-          title="Cria a linha de trabalho desta tarefa, vincula os próximos commits a ela e marca como em execução"
+          :title="$t('Cria a linha de trabalho desta tarefa, vincula os próximos commits a ela e marca como em execução')"
           :disabled="!!state.busy || !state.repo"
           @click="begin"
         >
-          <Icon name="branch" :size="13" /> Começar a trabalhar
+          <Icon name="branch" :size="13" /> {{ $t('Começar a trabalhar') }}
         </button>
         <button v-if="canStart" class="small" @click="start">
-          <Icon name="play" :size="13" /> {{ detail.status === 'paused' ? 'Retomar' : 'Iniciar' }}
+          <Icon name="play" :size="13" /> {{ detail.status === 'paused' ? $t('Retomar') : $t('Iniciar') }}
         </button>
-        <button v-if="canPause" class="small" @click="pause"><Icon name="pause" :size="13" /> Pausar</button>
+        <button v-if="canPause" class="small" @click="pause"><Icon name="pause" :size="13" /> {{ $t('Pausar') }}</button>
         <button class="small" :class="{ on: using }" @click="toggleUse">
-          <Icon name="commit" :size="13" /> {{ using ? 'Vinculada aos commits' : 'Usar nos commits' }}
+          <Icon name="commit" :size="13" /> {{ using ? $t('Vinculada aos commits') : $t('Usar nos commits') }}
         </button>
-        <button v-if="task?.canDeliver" class="small" @click="openDelivery">Entregar</button>
+        <button v-if="task?.canDeliver" class="small" @click="openDelivery">{{ $t('Entregar') }}</button>
       </div>
 
       <div v-if="detail.planReview.status === 'rejected' && detail.planReview.rejectionReason" class="note bad-note">
-        <strong>Plano recusado:</strong> {{ detail.planReview.rejectionReason }}
+        <strong>{{ $t('Plano recusado:') }}</strong> {{ detail.planReview.rejectionReason }}
       </div>
       <div v-if="detail.completion.status === 'rejected' && detail.completion.rejectionReason" class="note bad-note">
-        <strong>Entrega devolvida:</strong> {{ detail.completion.rejectionReason }}
+        <strong>{{ $t('Entrega devolvida:') }}</strong> {{ detail.completion.rejectionReason }}
       </div>
       <div v-if="detail.planReview.note || guidanceAudio" class="note">
-        <strong>Orientação de quem aprovou</strong>
+        <strong>{{ $t('Orientação de quem aprovou') }}</strong>
         <p v-if="detail.planReview.note">{{ detail.planReview.note }}</p>
         <audio v-if="guidanceAudio" :src="guidanceAudio" controls />
       </div>
 
       <section>
-        <h5>Plano</h5>
+        <h5>{{ $t('Plano') }}</h5>
         <audio v-if="audioUrl" :src="audioUrl" controls class="plan-audio" />
         <!-- eslint-disable-next-line vue/no-v-html -- HTML sanitizado com DOMPurify -->
         <div class="md" v-html="planHtml" />
       </section>
 
       <section v-if="detail.attachments.filter((a) => !a.audio).length">
-        <h5>Anexos</h5>
+        <h5>{{ $t('Anexos') }}</h5>
         <ul class="files">
           <li v-for="a in detail.attachments.filter((x) => !x.audio)" :key="a.index">
             <Icon name="paperclip" :size="13" class="faint" />
             <span class="ellipsis">{{ a.name }}</span>
             <small class="faint">{{ size(a.size) }}</small>
-            <button class="small ghost" @click="openFile(a.index)">Abrir</button>
+            <button class="small ghost" @click="openFile(a.index)">{{ $t('Abrir') }}</button>
           </li>
         </ul>
       </section>
 
       <section v-if="comments.length">
-        <h5>Comentários</h5>
+        <h5>{{ $t('Comentários') }}</h5>
         <ul class="comments">
           <li v-for="c in comments" :key="c.id">
             <strong>{{ c.author }}</strong> <small class="faint">{{ when(c.date) }}</small>

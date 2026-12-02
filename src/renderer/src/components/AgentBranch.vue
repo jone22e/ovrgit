@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t as translate } from '../i18n'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
@@ -36,7 +37,7 @@ async function loadDetail() {
     const value = await api.agentSubagent(props.a.uid, id)
     if (request !== version) return
     detail.value = value
-    error.value = value ? '' : 'Esta execução não está disponível nesta conversa.'
+    error.value = value ? '' : translate('Esta execução não está disponível nesta conversa.')
   } catch (e) { if (request === version) error.value = String((e as Error).message ?? e) }
 }
 watch(selected, () => { clearTimeout(detailTimer); detailTimer = undefined; void loadDetail() })
@@ -54,14 +55,14 @@ const md = (text: string) => DOMPurify.sanitize(marked.parse(text, { async: fals
   <div class="agent-branch">
     <AgentCard :a="a" :n="n" :now="now" :selected="props.selected" :fresh="fresh" :stalled="stalled" :compact="compact" @pick="emit('pick')" @act="emit('act', $event)" @unread="emit('unread')">
       <template #children>
-        <button v-if="visibleChildren.length" type="button" class="sub-count" :aria-expanded="expanded" :title="`${visibleChildren.length} subagente(s) · ${expanded ? 'Recolher' : 'Expandir'}`" :aria-label="`${expanded ? 'Recolher' : 'Expandir'} ${visibleChildren.length} subagentes de ${a.title}`" @click.stop="expanded = !expanded">
+        <button v-if="visibleChildren.length" type="button" class="sub-count" :aria-expanded="expanded" :title="$t('{value1} subagente(s) · {value2}', { value1: (visibleChildren.length), value2: (expanded ? 'Recolher' : 'Expandir') })" :aria-label="$t('{value1} {value2} subagentes de {value3}', { value1: (expanded ? 'Recolher' : 'Expandir'), value2: (visibleChildren.length), value3: (a.title) })" @click.stop="expanded = !expanded">
           <Icon name="chevron" :size="11" :class="{ down: expanded }" /><Icon name="branch" :size="12" /><span>{{ visibleChildren.length }}</span>
         </button>
       </template>
     </AgentCard>
-    <ul v-if="expanded && visibleChildren.length" class="sub-tree" :aria-label="`Subagentes de ${a.title}`">
+    <ul v-if="expanded && visibleChildren.length" class="sub-tree" :aria-label="$t('Subagentes de {value1}', { value1: (a.title) })">
       <li v-for="row in rows" :key="row.agent.id" :style="{ marginLeft: `${row.depth * 16}px` }">
-        <button v-if="visibleChildren.some((c) => c.parentId === row.agent.id)" type="button" class="sub-toggle" :aria-expanded="!collapsed.has(row.agent.id)" :aria-label="`Expandir ou recolher filhos de ${subagentTitle(row.agent)}`" @click="toggle(row.agent.id)"><Icon name="chevron" :size="11" :class="{ down: !collapsed.has(row.agent.id) }" /></button>
+        <button v-if="visibleChildren.some((c) => c.parentId === row.agent.id)" type="button" class="sub-toggle" :aria-expanded="!collapsed.has(row.agent.id)" :aria-label="$t('Expandir ou recolher filhos de {value1}', { value1: (subagentTitle(row.agent)) })" @click="toggle(row.agent.id)"><Icon name="chevron" :size="11" :class="{ down: !collapsed.has(row.agent.id) }" /></button>
         <span v-else class="sub-toggle-spacer" />
         <button type="button" class="sub-row" :title="`${subagentTitle(row.agent)}\n${row.agent.name} · ${SUBAGENT_STATUS[row.agent.status]}`" @click="open(row.agent.id)">
           <span class="sub-dot" :class="row.agent.status" />
@@ -70,18 +71,18 @@ const md = (text: string) => DOMPurify.sanitize(marked.parse(text, { async: fals
         </button>
       </li>
     </ul>
-    <button v-if="expanded && finishedCount" type="button" class="ghost sub-history" :aria-expanded="showFinished" :title="showFinished ? 'Ocultar subagentes concluídos e interrompidos' : 'Consultar histórico dos subagentes concluídos e interrompidos'" @click="showFinished = !showFinished"><Icon name="history" :size="11" />{{ showFinished ? 'Ocultar encerrados' : 'Histórico' }} · {{ finishedCount }}</button>
+    <button v-if="expanded && finishedCount" type="button" class="ghost sub-history" :aria-expanded="showFinished" :title="showFinished ? $t('Ocultar subagentes concluídos e interrompidos') : $t('Consultar histórico dos subagentes concluídos e interrompidos')" @click="showFinished = !showFinished"><Icon name="history" :size="11" />{{ showFinished ? $t('Ocultar encerrados') : $t('Histórico') }} · {{ finishedCount }}</button>
     <Teleport to="body">
-    <Modal v-if="selected" :title="detail ? subagentTitle(detail) : 'Execução do subagente'" :width="760" @close="selected = null">
-      <p class="sub-parent">Subagente de <strong>{{ a.title }}</strong><template v-if="detail"> · {{ SUBAGENT_STATUS[detail.status] }} · {{ detail.provider === 'claude' ? 'Claude' : 'Codex' }}</template></p>
+    <Modal v-if="selected" :title="detail ? subagentTitle(detail) : $t('Execução do subagente')" :width="760" @close="selected = null">
+      <p class="sub-parent">{{ $t('Subagente de') }} <strong>{{ a.title }}</strong><template v-if="detail"> · {{ SUBAGENT_STATUS[detail.status] }} · {{ detail.provider === 'claude' ? 'Claude' : 'Codex' }}</template></p>
       <p v-if="error" class="error">{{ error }}</p>
-      <p v-else-if="!detail" class="faint">Carregando execução…</p>
+      <p v-else-if="!detail" class="faint">{{ $t('Carregando execução…') }}</p>
       <template v-if="detail">
-        <small class="faint">Nome técnico: {{ detail.name }}</small>
-        <section v-if="detail.prompt"><h4>Pedido do principal</h4><pre class="sub-prompt">{{ detail.prompt }}</pre></section>
-        <details v-if="detail.requests?.length"><summary>Outros pedidos do principal</summary><pre v-for="(text, index) in detail.requests" :key="index" class="sub-prompt">{{ text }}</pre></details>
+        <small class="faint">{{ $t('Nome técnico:') }} {{ detail.name }}</small>
+        <section v-if="detail.prompt"><h4>{{ $t('Pedido do principal') }}</h4><pre class="sub-prompt">{{ detail.prompt }}</pre></section>
+        <details v-if="detail.requests?.length"><summary>{{ $t('Outros pedidos do principal') }}</summary><pre v-for="(text, index) in detail.requests" :key="index" class="sub-prompt">{{ text }}</pre></details>
         <section class="sub-transcript">
-          <h4>Execução</h4>
+          <h4>{{ $t('Execução') }}</h4>
           <template v-for="(block, index) in detail.blocks" :key="index">
             <div v-if="block.kind === 'text'" class="md" v-html="md(block.text)" />
             <details v-else-if="block.kind === 'tool'" class="sub-tool">
@@ -89,12 +90,12 @@ const md = (text: string) => DOMPurify.sanitize(marked.parse(text, { async: fals
               <pre v-if="block.detail">{{ block.detail }}</pre><pre v-if="block.output">{{ block.output }}</pre>
             </details>
           </template>
-          <p v-if="!detail.blocks.length" class="faint">{{ detail.activity || 'O CLI ainda não enviou mensagens internas deste subagente.' }}</p>
+          <p v-if="!detail.blocks.length" class="faint">{{ detail.activity || $t('O CLI ainda não enviou mensagens internas deste subagente.') }}</p>
         </section>
-        <section v-if="detail.result"><h4>Resultado informado ao principal</h4><div class="md" v-html="md(detail.result)" /></section>
-        <small class="faint">Acompanhamento de leitura. A delegação e a integração dos resultados continuam com o agente principal.</small>
+        <section v-if="detail.result"><h4>{{ $t('Resultado informado ao principal') }}</h4><div class="md" v-html="md(detail.result)" /></section>
+        <small class="faint">{{ $t('Acompanhamento de leitura. A delegação e a integração dos resultados continuam com o agente principal.') }}</small>
       </template>
-      <template #footer><button type="button" class="ghost" @click="selected = null">Fechar</button></template>
+      <template #footer><button type="button" class="ghost" @click="selected = null">{{ $t('Fechar') }}</button></template>
     </Modal>
     </Teleport>
   </div>

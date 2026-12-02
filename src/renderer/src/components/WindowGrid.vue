@@ -132,17 +132,17 @@ const hint = computed(() => {
 <template>
   <div class="wgrid">
     <div class="wgrid-head">
-      <strong>{{ manage ? 'Grid das janelas' : 'Posição da janela' }}</strong>
+      <strong>{{ manage ? $t('Grid das janelas') : $t('Posição da janela') }}</strong>
       <!-- o gerenciador põe aqui o seletor de monitor, quando há mais de um -->
-      <slot name="where"><span class="faint">{{ manage ? 'nesta tela' : 'na tela onde ela está' }}</span></slot>
+      <slot name="where"><span class="faint">{{ manage ? $t('nesta tela') : $t('na tela onde ela está') }}</span></slot>
     </div>
     <div class="wgrid-size">
       <span v-for="k in (['cols', 'rows'] as const)" :key="k" class="stepper">
-        <span class="lbl">{{ k === 'cols' ? 'Colunas' : 'Linhas' }}</span>
+        <span class="lbl">{{ k === 'cols' ? $t('Colunas') : $t('Linhas') }}</span>
         <b class="mono">{{ size[k] }}</b>
         <span class="arrows">
-          <button type="button" class="ghost" :title="canInc(k) ? 'Mais' : 'Limite desta tela'" :disabled="!canInc(k)" @click="set(k, size[k] + 1)"><Icon name="chevron" :size="11" class="up" /></button>
-          <button type="button" class="ghost" title="Menos" :disabled="!canDec(k)" @click="set(k, size[k] - 1)"><Icon name="chevron" :size="11" class="down" /></button>
+          <button type="button" class="ghost" :title="canInc(k) ? $t('Mais') : $t('Limite desta tela')" :disabled="!canInc(k)" @click="set(k, size[k] + 1)"><Icon name="chevron" :size="11" class="up" /></button>
+          <button type="button" class="ghost" :title="$t('Menos')" :disabled="!canDec(k)" @click="set(k, size[k] - 1)"><Icon name="chevron" :size="11" class="down" /></button>
         </span>
       </span>
     </div>

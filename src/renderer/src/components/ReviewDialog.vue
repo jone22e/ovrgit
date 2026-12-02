@@ -21,29 +21,29 @@ function open(file: string) {
 <template>
   <Modal
     v-if="state.review"
-    :title="r.source === 'check' ? 'Antes de salvar, dê uma olhada' : r.findings.length ? 'Revisão da IA' : 'Revisão da IA: tudo certo'"
+    :title="r.source === 'check' ? $t('Antes de salvar, dê uma olhada') : r.findings.length ? $t('Revisão da IA') : $t('Revisão da IA: tudo certo')"
     :width="560"
     @close="closeReview(false)"
   >
-    <p v-if="!r.findings.length" class="ok"><Icon name="check" :size="16" /> Nenhum problema encontrado nas alterações marcadas.</p>
+    <p v-if="!r.findings.length" class="ok"><Icon name="check" :size="16" /> {{ $t('Nenhum problema encontrado nas alterações marcadas.') }}</p>
     <p v-else class="muted intro">
-      {{ r.source === 'check' ? 'Encontramos pontos que costumam dar dor de cabeça depois de salvos:' : 'Pontos que a IA sugere olhar antes de salvar:' }}
+      {{ r.source === 'check' ? $t('Encontramos pontos que costumam dar dor de cabeça depois de salvos:') : $t('Pontos que a IA sugere olhar antes de salvar:') }}
     </p>
     <ul class="list">
       <li v-for="(f, i) in sorted" :key="i" :class="f.severity">
         <span class="sev">{{ LABEL[f.severity] }}</span>
         <div class="txt">
-          <button class="file mono" :title="'Ver o arquivo'" @click="open(f.file)">{{ f.file }}<template v-if="f.line">:{{ f.line }}</template></button>
+          <button class="file mono" :title="$t('Ver o arquivo')" @click="open(f.file)">{{ f.file }}<template v-if="f.line">:{{ f.line }}</template></button>
           <p>{{ f.message }}</p>
         </div>
       </li>
     </ul>
     <template #footer>
       <template v-if="r.source === 'check'">
-        <button class="primary" @click="closeReview(false)">Voltar e corrigir</button>
-        <button :class="{ danger: hasHigh }" @click="closeReview(true)">Salvar mesmo assim</button>
+        <button class="primary" @click="closeReview(false)">{{ $t('Voltar e corrigir') }}</button>
+        <button :class="{ danger: hasHigh }" @click="closeReview(true)">{{ $t('Salvar mesmo assim') }}</button>
       </template>
-      <button v-else class="primary" @click="closeReview(false)">Fechar</button>
+      <button v-else class="primary" @click="closeReview(false)">{{ $t('Fechar') }}</button>
     </template>
   </Modal>
 </template>

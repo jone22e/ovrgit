@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t as translate } from './i18n'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import type { AgentAttachment, AgentEffort, CliProvider, KnownModels } from '@shared/types'
 import { designScreens, previewDocument, type DesignAction, type DesignWindowState } from '@shared/architect'
@@ -247,7 +248,7 @@ function onKey(e: KeyboardEvent) {
 /** "+" nas abas: uma página nova é um pedido ao agente */
 function newPage() {
   if (running.value || done.value) return
-  note.value = 'Crie também a tela: '
+  note.value = translate('Crie também a tela: ')
   nextTick(() => box.value?.focus())
 }
 const status = computed(() => (running.value ? 'Desenhando…' : approved.value ? 'Aprovado' : design.value?.approved === 'skipped' ? 'Pulado' : versions.value.length ? 'Pronto' : 'Aguardando'))
@@ -277,14 +278,14 @@ onUnmounted(() => {
     <aside class="chat">
       <header class="chat-head">
         <span class="mark"><AgentLogo :source="provider" :size="14" /></span>
-        <strong>Agente de design</strong>
-        <small class="status" :class="{ live: running }">{{ status }}</small>
+        <strong>{{ $t('Agente de design') }}</strong>
+        <small class="status" :class="{ live: running }">{{ $t(status) }}</small>
       </header>
 
       <div ref="log" class="log">
-        <p v-if="!state" class="faint empty">Abrindo o design…</p>
+        <p v-if="!state" class="faint empty">{{ $t('Abrindo o design…') }}</p>
         <template v-else>
-          <div class="bubble user">{{ state.request || 'Conceito visual do que foi pedido.' }}</div>
+          <div class="bubble user">{{ state.request || $t('Conceito visual do que foi pedido.') }}</div>
           <template v-for="(v, i) in versions" :key="i">
             <template v-if="i > 0">
               <small v-if="v.target" class="at">@{{ v.target }}</small>
@@ -296,12 +297,12 @@ onUnmounted(() => {
             <ul v-if="v.activity?.length" class="acts">
               <li v-for="(a, n) in v.activity" :key="n">{{ a }}</li>
             </ul>
-            <p class="say">{{ v.summary || (i ? 'Revisão aplicada.' : 'Primeira versão do conceito pronta. Clique em Selecionar e depois num elemento da tela para pedir mudanças nele.') }}</p>
+            <p class="say">{{ v.summary || (i ? $t('Revisão aplicada.') : $t('Primeira versão do conceito pronta. Clique em Selecionar e depois num elemento da tela para pedir mudanças nele.')) }}</p>
             <div v-if="i === 0 && designScreens(v.html).length > 1" class="pages">
               <button v-for="(s, n) in designScreens(v.html)" :key="s" type="button" class="ghost chip" @click="showVersion(i), (page = n)"><Icon name="panel" :size="11" /> {{ pageLabel(s) }}</button>
             </div>
             <button type="button" class="ghost chip see" :disabled="running || design?.current === i" @click="showVersion(i)">
-              {{ design?.current === i && !running ? (i === versions.length - 1 ? 'Versão atual' : 'Em exibição') : 'Ver esta versão' }}
+              {{ design?.current === i && !running ? (i === versions.length - 1 ? $t('Versão atual') : $t('Em exibição')) : $t('Ver esta versão') }}
             </button>
           </template>
           <!-- versão em andamento -->
@@ -316,49 +317,49 @@ onUnmounted(() => {
             <ul v-if="state.activity.length" class="acts">
               <li v-for="(a, n) in state.activity" :key="n">{{ a }}</li>
             </ul>
-            <p class="say working"><span class="ring" /> Desenhando{{ state.live ? ` · ${state.live.split('\n').length} linhas` : '…' }}</p>
+            <p class="say working"><span class="ring" /> {{ $t('Desenhando') }}{{ state.live ? ' ' + $t('· {value1} linhas', { value1: (state.live.split('\n').length) }) : '…' }}</p>
           </template>
-          <p v-if="error" class="err">{{ error }} <button type="button" class="ghost link" @click="(localError = null), act({ type: 'retry' })">Tentar de novo</button></p>
-          <p v-if="done" class="say ok"><Icon :name="approved ? 'check' : 'forward'" :size="12" /> {{ approved ? `Conceito aprovado (versão ${(design!.approved as number) + 1}). O plano completo segue na conversa.` : 'Conceito pulado.' }}</p>
+          <p v-if="error" class="err">{{ error }} <button type="button" class="ghost link" @click="(localError = null), act({ type: 'retry' })">{{ $t('Tentar de novo') }}</button></p>
+          <p v-if="done" class="say ok"><Icon :name="approved ? 'check' : 'forward'" :size="12" /> {{ approved ? $t('Conceito aprovado (versão {value1}). O plano completo segue na conversa.', { value1: ((design!.approved as number) + 1) }) : $t('Conceito pulado.') }}</p>
         </template>
       </div>
 
       <footer v-if="state && !done" class="chat-foot">
         <div v-if="versions.length && !running" class="sugs">
-          <button v-for="s in SUGGESTIONS" :key="s" type="button" class="ghost chip" @click="send(s)">{{ s }}</button>
+          <button v-for="s in SUGGESTIONS" :key="s" type="button" class="ghost chip" @click="send(s)">{{ $t(s) }}</button>
         </div>
         <div class="composer" :class="{ off: running || !versions.length, drop: dragging }" @dragover.prevent="dragging = true" @dragleave.self="dragging = false" @drop.prevent="onDrop">
-          <div v-if="dragging" class="drop-hint"><Icon name="paperclip" :size="13" /> Solte para anexar</div>
+          <div v-if="dragging" class="drop-hint"><Icon name="paperclip" :size="13" /> {{ $t('Solte para anexar') }}</div>
           <div v-if="pending.length" class="pending">
             <template v-for="(a, i) in pending" :key="a.path">
               <span v-if="a.preview" class="thumb" :title="a.name">
                 <img :src="a.preview" :alt="a.name" />
-                <button type="button" class="thumb-rm" title="Remover" @click.stop="removePending(i)"><Icon name="x" :size="10" /></button>
+                <button type="button" class="thumb-rm" :title="$t('Remover')" @click.stop="removePending(i)"><Icon name="x" :size="10" /></button>
               </span>
               <span v-else class="att" :title="a.path">
                 <Icon :name="a.kind === 'image' ? 'panel' : 'paperclip'" :size="11" /> <span class="ellipsis">{{ a.name }}</span>
-                <button type="button" class="ghost rm" title="Remover" @click="removePending(i)"><Icon name="x" :size="10" /></button>
+                <button type="button" class="ghost rm" :title="$t('Remover')" @click="removePending(i)"><Icon name="x" :size="10" /></button>
               </span>
             </template>
           </div>
           <p v-if="attachError" class="err small-err">{{ attachError }}</p>
-          <span v-if="target" class="tag" :title="target.ref">@ {{ target.label }} <button type="button" class="ghost rm" title="Tirar o elemento" @click="clearTarget"><Icon name="x" :size="10" /></button></span>
+          <span v-if="target" class="tag" :title="target.ref">@ {{ target.label }} <button type="button" class="ghost rm" :title="$t('Tirar o elemento')" @click="clearTarget"><Icon name="x" :size="10" /></button></span>
           <textarea
             ref="box"
             v-model="note"
             rows="1"
-            :placeholder="target ? `Peça uma mudança em ${target.label}…` : versions.length ? 'Peça uma mudança no design…' : 'As revisões ficam disponíveis depois da primeira versão'"
+            :placeholder="target ? $t('Peça uma mudança em {value1}…', { value1: (target.label) }) : versions.length ? $t('Peça uma mudança no design…') : $t('As revisões ficam disponíveis depois da primeira versão')"
             :disabled="running || !versions.length"
             maxlength="4000"
             @keydown="onKey"
             @paste="onPaste"
           />
           <div class="row">
-            <button type="button" class="ghost icon attach" title="Anexar arquivos (ou arraste/cole aqui)" :disabled="!canRevise" @click="pickFiles"><Icon name="paperclip" :size="14" /></button>
+            <button type="button" class="ghost icon attach" :title="$t('Anexar arquivos (ou arraste/cole aqui)')" :disabled="!canRevise" @click="pickFiles"><Icon name="paperclip" :size="14" /></button>
             <ModelPicker v-model:provider="provider" v-model:model="model" v-model:effort="effort" providers no-fast :disabled="running" :known="known" />
             <span class="spacer" />
-            <button v-if="running" type="button" class="icon send stop" title="Interromper" @click="act({ type: 'cancel' })"><Icon name="stop" :size="14" /></button>
-            <button v-else type="button" class="icon send primary" title="Enviar (Enter)" :disabled="(!note.trim() && !pending.length) || !versions.length" @click="send()"><Icon name="up" :size="15" /></button>
+            <button v-if="running" type="button" class="icon send stop" :title="$t('Interromper')" @click="act({ type: 'cancel' })"><Icon name="stop" :size="14" /></button>
+            <button v-else type="button" class="icon send primary" :title="$t('Enviar (Enter)')" :disabled="(!note.trim() && !pending.length) || !versions.length" @click="send()"><Icon name="up" :size="15" /></button>
           </div>
         </div>
       </footer>
@@ -370,23 +371,23 @@ onUnmounted(() => {
         <template v-if="screens.length">
           <button v-for="(s, i) in screens" :key="s" type="button" class="tab" :class="{ on: page === i }" @click="page = i">{{ pageLabel(s) }}</button>
         </template>
-        <span v-else class="tab on">Conceito</span>
-        <button v-if="!done" type="button" class="tab plus" title="Pedir uma tela nova ao agente" :disabled="running" @click="newPage"><Icon name="plus" :size="12" /></button>
+        <span v-else class="tab on">{{ $t('Conceito') }}</span>
+        <button v-if="!done" type="button" class="tab plus" :title="$t('Pedir uma tela nova ao agente')" :disabled="running" @click="newPage"><Icon name="plus" :size="12" /></button>
       </nav>
 
       <div class="tools">
-        <span class="seg" role="group" aria-label="Largura da tela">
-          <button type="button" :class="{ on: width === 'desktop' }" @click="width = 'desktop'"><Icon name="monitor" :size="13" /> Desktop</button>
-          <button type="button" :class="{ on: width === 'mobile' }" @click="width = 'mobile'"><Icon name="panel" :size="13" /> Mobile</button>
+        <span class="seg" role="group" :aria-label="$t('Largura da tela')">
+          <button type="button" :class="{ on: width === 'desktop' }" @click="width = 'desktop'"><Icon name="monitor" :size="13" /> {{ $t('Desktop') }}</button>
+          <button type="button" :class="{ on: width === 'mobile' }" @click="width = 'mobile'"><Icon name="panel" :size="13" /> {{ $t('Mobile') }}</button>
         </span>
-        <button v-if="!done" type="button" class="tool" :class="{ on: selecting }" :disabled="running || !version" title="Clique num elemento da tela para pedir uma mudança nele" @click="toggleSelect"><Icon name="compose" :size="13" /> Selecionar</button>
+        <button v-if="!done" type="button" class="tool" :class="{ on: selecting }" :disabled="running || !version" :title="$t('Clique num elemento da tela para pedir uma mudança nele')" @click="toggleSelect"><Icon name="compose" :size="13" /> {{ $t('Selecionar') }}</button>
         <span class="spacer" />
         <template v-if="state && !done">
-          <button type="button" class="ghost small" :disabled="running" title="Segue para o plano sem conceito visual" @click="act({ type: 'skip' })">Pular conceito</button>
-          <button type="button" class="small primary" :disabled="running || !version" title="Aprova a versão em exibição e segue para o plano completo" @click="act({ type: 'approve' })"><Icon name="check" :size="12" /> Aprovar conceito</button>
+          <button type="button" class="ghost small" :disabled="running" :title="$t('Segue para o plano sem conceito visual')" @click="act({ type: 'skip' })">{{ $t('Pular conceito') }}</button>
+          <button type="button" class="small primary" :disabled="running || !version" :title="$t('Aprova a versão em exibição e segue para o plano completo')" @click="act({ type: 'approve' })"><Icon name="check" :size="12" /> {{ $t('Aprovar conceito') }}</button>
         </template>
         <div ref="historyRoot" class="history">
-          <button type="button" class="tool" :class="{ on: historyOpen }" :disabled="!versions.length || running" @click="historyOpen = !historyOpen"><Icon name="history" :size="13" /> Histórico</button>
+          <button type="button" class="tool" :class="{ on: historyOpen }" :disabled="!versions.length || running" @click="historyOpen = !historyOpen"><Icon name="history" :size="13" /> {{ $t('Histórico') }}</button>
           <div v-if="historyOpen" class="menu">
             <button v-for="r in historyRows" :key="r.i" type="button" class="ghost item" :class="{ cur: design?.current === r.i }" @click="showVersion(r.i)">
               <span class="dot" />
@@ -398,13 +399,13 @@ onUnmounted(() => {
 
       <div class="stage" :class="width">
         <!-- isolado: sem scripts e sem cargas de fora (ver previewDocument); a janela só lê os cliques da seleção -->
-        <iframe v-if="doc" ref="frame" class="frame" sandbox="allow-same-origin" :srcdoc="doc" title="Conceito visual" @load="onFrameLoad" />
+        <iframe v-if="doc" ref="frame" class="frame" sandbox="allow-same-origin" :srcdoc="doc" :title="$t('Conceito visual')" @load="onFrameLoad" />
         <div v-else class="blank">
-          <template v-if="running"><span class="ring" /><strong>Desenhando o conceito…</strong><small class="faint">A tela aparece assim que o HTML começar a chegar.</small></template>
-          <template v-else-if="error"><strong>Não deu para desenhar</strong><small class="faint">{{ error }}</small><button type="button" class="small" @click="(localError = null), act({ type: 'retry' })">Tentar de novo</button></template>
-          <template v-else-if="state"><strong>Sem conceito ainda</strong><button type="button" class="small primary" @click="act({ type: 'retry' })">Desenhar o conceito</button></template>
+          <template v-if="running"><span class="ring" /><strong>{{ $t('Desenhando o conceito…') }}</strong><small class="faint">{{ $t('A tela aparece assim que o HTML começar a chegar.') }}</small></template>
+          <template v-else-if="error"><strong>{{ $t('Não deu para desenhar') }}</strong><small class="faint">{{ error }}</small><button type="button" class="small" @click="(localError = null), act({ type: 'retry' })">{{ $t('Tentar de novo') }}</button></template>
+          <template v-else-if="state"><strong>{{ $t('Sem conceito ainda') }}</strong><button type="button" class="small primary" @click="act({ type: 'retry' })">{{ $t('Desenhar o conceito') }}</button></template>
         </div>
-        <div v-if="selecting && !target" class="float"><Icon name="compose" :size="12" /> Clique no elemento que você quer mudar</div>
+        <div v-if="selecting && !target" class="float"><Icon name="compose" :size="12" /> {{ $t('Clique no elemento que você quer mudar') }}</div>
       </div>
     </main>
   </div>

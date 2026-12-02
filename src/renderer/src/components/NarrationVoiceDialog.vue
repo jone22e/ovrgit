@@ -41,33 +41,33 @@ onUnmounted(() => off?.())
 </script>
 
 <template>
-  <Modal :title="`Voz para narrar em ${name}`" :width="480" show-close @close="busy || emit('close')">
-    <p>Um agente pediu para narrar uma gravação de tela em {{ name }}, e a voz desse idioma ainda não está neste computador.</p>
-    <p v-if="voice?.ready" class="ready" role="status">✓ Voz em {{ name }} pronta{{ voice.voice ? ` (${voice.voice})` : '' }}. Peça ao agente para continuar.</p>
+  <Modal :title="$t('Voz para narrar em {value1}', { value1: (name) })" :width="480" show-close @close="busy || emit('close')">
+    <p>{{ $t('Um agente pediu para narrar uma gravação de tela em') }} {{ name }}{{ $t(', e a voz desse idioma ainda não está neste computador.') }}</p>
+    <p v-if="voice?.ready" class="ready" role="status">{{ $t('✓ Voz em') }} {{ name }} {{ $t('pronta') }}{{ voice.voice ? ` (${voice.voice})` : '' }}{{ $t('. Peça ao agente para continuar.') }}</p>
     <template v-else-if="voice?.missing === 'download'">
-      <p v-if="language === 'zh'">O Ovseer pode baixar o modelo de voz agora (cerca de {{ voice.sizeMb }} MB, do Hugging Face; ocupa uns 1,9 GB em disco e leva alguns minutos). A narração em {{ name }} usa a mesma voz do português, clonada; se a voz em português ainda não estiver aqui, ela é baixada junto. Depois disso a fala é gerada neste computador, sem enviar o texto para um serviço de voz.</p>
-      <p v-else>O Ovseer pode baixar o modelo de voz agora (cerca de {{ voice.sizeMb }} MB, do Hugging Face) e instalar o sintetizador Phonon, se ele ainda não estiver aqui. Depois disso a fala é gerada neste computador, sem enviar o texto para um serviço de voz.</p>
+      <p v-if="language === 'zh'">{{ $t('O Ovseer pode baixar o modelo de voz agora (cerca de') }} {{ voice.sizeMb }} {{ $t('MB, do Hugging Face; ocupa uns 1,9 GB em disco e leva alguns minutos). A narração em') }} {{ name }} {{ $t('usa a mesma voz do português, clonada; se a voz em português ainda não estiver aqui, ela é baixada junto. Depois disso a fala é gerada neste computador, sem enviar o texto para um serviço de voz.') }}</p>
+      <p v-else>{{ $t('O Ovseer pode baixar o modelo de voz agora (cerca de') }} {{ voice.sizeMb }} {{ $t('MB, do Hugging Face) e instalar o sintetizador Phonon, se ele ainda não estiver aqui. Depois disso a fala é gerada neste computador, sem enviar o texto para um serviço de voz.') }}</p>
       <template v-if="voice.needsToken">
-        <label for="narration-token">Token do Hugging Face</label>
+        <label for="narration-token">{{ $t('Token do Hugging Face') }}</label>
         <input id="narration-token" v-model="token" type="password" autocomplete="off" placeholder="HF_TOKEN" :disabled="busy" />
-        <small class="faint">{{ language === 'zh' ? 'A voz em português, que serve de referência,' : 'Este modelo' }} só baixa para quem aceitou os termos na <a href="#" @click.prevent="api.openExternal(language === 'zh' ? 'https://huggingface.co/gradium/phonon-40m-pt' : voice.modelUrl ?? '')">página do modelo</a>. Se HF_TOKEN já estiver no ambiente, deixe vazio. O token digitado é usado só no download e não é salvo pelo Ovseer.</small>
+        <small class="faint">{{ language === 'zh' ? $t('A voz em português, que serve de referência,') : $t('Este modelo') }} {{ $t('só baixa para quem aceitou os termos na') }} <a href="#" @click.prevent="api.openExternal(language === 'zh' ? 'https://huggingface.co/gradium/phonon-40m-pt' : voice.modelUrl ?? '')">{{ $t('página do modelo') }}</a>{{ $t('. Se HF_TOKEN já estiver no ambiente, deixe vazio. O token digitado é usado só no download e não é salvo pelo Ovseer.') }}</small>
       </template>
-      <small class="faint">{{ language === 'zh' ? `Modelo: ${voice.license}.` : `Licença do modelo: ${voice.license}. Voz ${voice.voice}, do catálogo Apache 2.0.` }}</small>
+      <small class="faint">{{ language === 'zh' ? $t('Modelo: {value1}.', { value1: (voice.license) }) : $t('Licença do modelo: {value1}. Voz {value2}, do catálogo Apache 2.0.', { value1: (voice.license), value2: (voice.voice) }) }}</small>
     </template>
     <template v-else-if="voice?.missing === 'system'">
-      <p>A narração em {{ name }} usa uma voz do próprio macOS, que o Ovseer não consegue baixar. Para adicioná-la:</p>
+      <p>{{ $t('A narração em') }} {{ name }} {{ $t('usa uma voz do próprio macOS, que o Ovseer não consegue baixar. Para adicioná-la:') }}</p>
       <ol>
-        <li>Abra <strong>Ajustes do Sistema</strong> e vá em <strong>Acessibilidade → Conteúdo Falado</strong>.</li>
-        <li>Em <strong>Voz do Sistema</strong>, escolha <strong>Gerenciar Vozes…</strong></li>
-        <li>Em <strong>Chinês (China continental)</strong>, baixe uma voz (por exemplo, Tingting).</li>
+        <li>{{ $t('Abra') }} <strong>{{ $t('Ajustes do Sistema') }}</strong> {{ $t('e vá em') }} <strong>{{ $t('Acessibilidade → Conteúdo Falado') }}</strong>.</li>
+        <li>{{ $t('Em') }} <strong>{{ $t('Voz do Sistema') }}</strong>{{ $t(', escolha') }} <strong>{{ $t('Gerenciar Vozes…') }}</strong></li>
+        <li>{{ $t('Em') }} <strong>{{ $t('Chinês (China continental)') }}</strong>{{ $t(', baixe uma voz (por exemplo, Tingting).') }}</li>
       </ol>
     </template>
     <p v-if="progress" class="progress" role="status">{{ progress }}</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <template #footer>
-      <button type="button" :disabled="busy" @click="emit('close')">{{ voice?.ready ? 'Fechar' : 'Agora não' }}</button>
-      <button v-if="voice?.missing === 'download'" type="button" class="primary" :disabled="busy" @click="install">{{ busy ? 'Baixando…' : 'Baixar e instalar' }}</button>
-      <button v-else-if="voice?.missing === 'system'" type="button" class="primary" :disabled="busy" @click="refresh">Já adicionei, verificar</button>
+      <button type="button" :disabled="busy" @click="emit('close')">{{ voice?.ready ? $t('Fechar') : $t('Agora não') }}</button>
+      <button v-if="voice?.missing === 'download'" type="button" class="primary" :disabled="busy" @click="install">{{ busy ? $t('Baixando…') : $t('Baixar e instalar') }}</button>
+      <button v-else-if="voice?.missing === 'system'" type="button" class="primary" :disabled="busy" @click="refresh">{{ $t('Já adicionei, verificar') }}</button>
     </template>
   </Modal>
 </template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { count } from '@shared/plural'
+import { count } from '../i18n'
 import { computed, onMounted, ref } from 'vue'
 import type { SshImportCandidate } from '@shared/types'
 import { api, saveSettings, state, toast } from '../store'
@@ -68,24 +68,23 @@ onMounted(loadConfig)
 </script>
 
 <template>
-  <Modal title="Importar conexões SSH" :width="600" @close="emit('close')">
+  <Modal :title="$t('Importar conexões SSH')" :width="600" @close="emit('close')">
     <div class="tabs">
-      <button :class="{ on: source === 'config' }" @click="loadConfig">Do ~/.ssh/config</button>
-      <button :class="{ on: source === 'csv' }" @click="(source = 'csv'), setItems([])">De planilha (CSV)</button>
+      <button :class="{ on: source === 'config' }" @click="loadConfig">{{ $t('Do ~/.ssh/config') }}</button>
+      <button :class="{ on: source === 'csv' }" @click="(source = 'csv'), setItems([])">{{ $t('De planilha (CSV)') }}</button>
     </div>
 
     <template v-if="source === 'csv'">
       <p class="muted hint">
-        Cole ou escolha um arquivo CSV/TSV com cabeçalho. Colunas reconhecidas: nome, host (ou Hostname/IP), usuário, porta,
-        grupo. O formato de importação do Termius também funciona.
+        {{ $t('Cole ou escolha um arquivo CSV/TSV com cabeçalho. Colunas reconhecidas: nome, host (ou Hostname/IP), usuário, porta, grupo. O formato de importação do Termius também funciona.') }}
       </p>
-      <textarea v-model="csv" rows="4" class="mono" placeholder="nome,host,usuario,porta&#10;Produção,10.20.4.200,ubuntu,22" @input="parseCsv" />
-      <button class="small" @click="pickFile">Escolher arquivo…</button>
+      <textarea v-model="csv" rows="4" class="mono" :placeholder="$t('nome,host,usuario,porta Produção,10.20.4.200,ubuntu,22')" @input="parseCsv" />
+      <button class="small" @click="pickFile">{{ $t('Escolher arquivo…') }}</button>
     </template>
 
-    <p v-if="loading" class="faint"><span class="spinner" /> Lendo…</p>
+    <p v-if="loading" class="faint"><span class="spinner" /> {{ $t('Lendo…') }}</p>
     <p v-else-if="!items.length" class="faint empty">
-      {{ source === 'config' ? 'Nenhuma conexão encontrada no ~/.ssh/config.' : 'Nada para importar ainda.' }}
+      {{ source === 'config' ? $t('Nenhuma conexão encontrada no ~/.ssh/config.') : $t('Nada para importar ainda.') }}
     </p>
     <ul v-else class="list">
       <li v-for="(c, i) in items" :key="i" :class="{ dup: isDup(c) }" @click="toggle(i)">
@@ -94,19 +93,19 @@ onMounted(loadConfig)
           <strong class="ellipsis">{{ c.name }}</strong>
           <small class="mono faint ellipsis">{{ c.user ? `${c.user}@` : '' }}{{ c.host }}{{ c.port !== 22 ? `:${c.port}` : '' }}<template v-if="c.group"> · {{ c.group }}</template></small>
         </span>
-        <span v-if="isDup(c)" class="tag">já existe</span>
+        <span v-if="isDup(c)" class="tag">{{ $t('já existe') }}</span>
       </li>
     </ul>
 
     <label v-if="items.length" class="field">
-      <span>Colocar no grupo (opcional)</span>
-      <input v-model="group" type="text" list="ssh-groups-imp" placeholder="ex.: Clientes" />
+      <span>{{ $t('Colocar no grupo (opcional)') }}</span>
+      <input v-model="group" type="text" list="ssh-groups-imp" :placeholder="$t('ex.: Clientes')" />
       <datalist id="ssh-groups-imp"><option v-for="g in groups" :key="g" :value="g" /></datalist>
     </label>
 
     <template #footer>
-      <button @click="emit('close')">Cancelar</button>
-      <button class="primary" :disabled="!picked.size" @click="importSelected">Importar {{ picked.size }}</button>
+      <button @click="emit('close')">{{ $t('Cancelar') }}</button>
+      <button class="primary" :disabled="!picked.size" @click="importSelected">{{ $t('Importar') }} {{ picked.size }}</button>
     </template>
   </Modal>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t as translate } from '../i18n'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api, refreshOvseer, state, toast } from '../store'
 import Icon from './Icon.vue'
@@ -40,14 +41,14 @@ async function checkUpdate() {
   try {
     const update = await api.updateCheck()
     state.update = update
-    if (update.status === 'unsupported') toast('Atualizações disponíveis apenas no app instalado.')
-    else if (update.status === 'error') toast(update.error ?? 'Não foi possível verificar atualizações.')
-    else if (update.status === 'available') toast(`Ovseer ${update.version} disponível. Abra Configurações para baixar.`)
-    else if (update.status === 'downloading') toast(`Baixando Ovseer ${update.version ?? ''}…`)
-    else if (update.status === 'ready') toast(`Ovseer ${update.version} pronto para instalar.`)
-    else if (update.status === 'idle') toast('Você está na versão mais recente.')
+    if (update.status === 'unsupported') toast(translate('Atualizações disponíveis apenas no app instalado.'))
+    else if (update.status === 'error') toast(update.error ?? translate('Não foi possível verificar atualizações.'))
+    else if (update.status === 'available') toast(translate('Ovseer {value1} disponível. Abra Configurações para baixar.', { value1: update.version }))
+    else if (update.status === 'downloading') toast(translate('Baixando Ovseer {value1}…', { value1: update.version ?? '' }))
+    else if (update.status === 'ready') toast(translate('Ovseer {value1} pronto para instalar.', { value1: update.version }))
+    else if (update.status === 'idle') toast(translate('Você está na versão mais recente.'))
   } catch {
-    toast('Não foi possível verificar atualizações.')
+    toast(translate('Não foi possível verificar atualizações.'))
   } finally {
     checkingUpdate.value = false
   }
@@ -56,7 +57,7 @@ async function checkUpdate() {
 
 <template>
   <div ref="root" class="user" :class="{ side }">
-    <button class="avatar" :class="{ on: open, anon: !me }" :title="me ? `${me.name}${me.email ? ` · ${me.email}` : ''}` : 'Conta e configurações'" @click="open = !open">
+    <button class="avatar" :class="{ on: open, anon: !me }" :title="me ? `${me.name}${me.email ? ` · ${me.email}` : ''}` : $t('Conta e configurações')" @click="open = !open">
       <img v-if="me?.avatarUrl && !avatarBroken" :src="me.avatarUrl" alt="" @error="avatarBroken = true" />
       <span v-else-if="me" class="initials">{{ initials(me.name) }}</span>
       <Icon v-else name="settings" :size="15" />
@@ -67,28 +68,28 @@ async function checkUpdate() {
           <strong class="ellipsis">{{ me.name }}</strong>
           <small v-if="me.email" class="faint ellipsis">{{ me.email }}</small>
         </template>
-        <small v-else class="faint">Ovseer não conectado</small>
-        <small v-if="state.update?.current" class="version faint">Ovseer v{{ state.update.current }}</small>
+        <small v-else class="faint">{{ $t('Ovseer não conectado') }}</small>
+        <small v-if="state.update?.current" class="version faint">{{ $t('Ovseer v') }}{{ state.update.current }}</small>
       </div>
       <button class="ghost item" @click="settings()">
-        <Icon name="settings" :size="14" /> Configurações <span class="kbd">{{ mod }},</span>
+        <Icon name="settings" :size="14" /> {{ $t('Configurações') }} <span class="kbd">{{ mod }},</span>
       </button>
-      <button class="ghost item" title="Lista de temas, com prévia ao vivo (também: Shift Shift e digitar 'tema')" @click="(open = false), (state.quickOpen = 'tema ')"><Icon name="sliders" :size="14" /> Tema…</button>
+      <button class="ghost item" :title="$t('Lista de temas, com prévia ao vivo (também: Shift Shift e digitar \'tema\')')" @click="(open = false), (state.quickOpen = 'tema ')"><Icon name="sliders" :size="14" /> {{ $t('Tema…') }}</button>
       <button class="ghost item" @click="(open = false), (state.showServices = true)">
-        <Icon name="server" :size="14" /> Serviços
+        <Icon name="server" :size="14" /> {{ $t('Serviços') }}
       </button>
-      <button class="ghost item" @click="(open = false), (state.showSkills = true)"><Icon name="layers" :size="14" /> Biblioteca de skills</button>
+      <button class="ghost item" @click="(open = false), (state.showSkills = true)"><Icon name="layers" :size="14" /> {{ $t('Biblioteca de skills') }}</button>
       <button class="ghost item" :disabled="checkingUpdate || state.update?.status === 'checking' || state.update?.status === 'downloading'" @click="checkUpdate">
-        <Icon name="refresh" :size="14" /> Verificar atualizações
+        <Icon name="refresh" :size="14" /> {{ $t('Verificar atualizações') }}
       </button>
       <button v-if="state.ovseer?.connected" class="ghost item" @click="(open = false), api.openExternal(ovseerHome)">
-        <Icon name="external" :size="14" /> Abrir Ovseer
+        <Icon name="external" :size="14" /> {{ $t('Abrir Ovseer') }}
       </button>
       <button v-if="state.ovseer?.connected" class="ghost item" @click="(open = false), disconnectOvseer()">
-        <Icon name="x" :size="14" /> Desconectar do Ovseer
+        <Icon name="x" :size="14" /> {{ $t('Desconectar do Ovseer') }}
       </button>
       <button v-else class="ghost item" @click="settings()">
-        <Icon name="cloud" :size="14" /> Conectar ao Ovseer…
+        <Icon name="cloud" :size="14" /> {{ $t('Conectar ao Ovseer…') }}
       </button>
     </div>
   </div>

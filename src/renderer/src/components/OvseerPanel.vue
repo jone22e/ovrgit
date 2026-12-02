@@ -66,10 +66,10 @@ onUnmounted(() => {
         <img v-if="avatar" :src="avatar" class="avatar" alt="" @error="avatarFailed = true" />
         <span v-else class="avatar initials">{{ initials }}</span>
         <div class="who">
-          <strong class="ellipsis">{{ user?.name ?? 'Conectado' }}</strong>
+          <strong class="ellipsis">{{ user?.name ?? $t('Conectado') }}</strong>
           <span class="muted ellipsis">{{ user?.email }}</span>
         </div>
-        <span class="pill"><span class="dot" /> Conectado</span>
+        <span class="pill"><span class="dot" /> {{ $t('Conectado') }}</span>
       </div>
       <div class="foot">
         <label v-if="state.ovseer.workspaces?.length" class="ws">
@@ -79,7 +79,7 @@ onUnmounted(() => {
           </select>
         </label>
         <span class="grow" />
-        <button class="small ghost danger" @click="disconnect">Desconectar</button>
+        <button class="small ghost danger" @click="disconnect">{{ $t('Desconectar') }}</button>
       </div>
       <p v-if="state.ovseer.error" class="bad">{{ state.ovseer.error }}</p>
     </template>
@@ -90,11 +90,11 @@ onUnmounted(() => {
         <img :src="logo" class="brand" alt="" />
         <div class="who">
           <strong>Ovseer</strong>
-          <span v-if="waiting" class="muted">Aguardando autorização no navegador…</span>
-          <span v-else class="muted">Vincule seus commits às tarefas</span>
+          <span v-if="waiting" class="muted">{{ $t('Aguardando autorização no navegador…') }}</span>
+          <span v-else class="muted">{{ $t('Vincule seus commits às tarefas') }}</span>
         </div>
-        <button v-if="waiting" class="small" @click="cancel"><span class="spinner" /> Cancelar</button>
-        <button v-else class="small primary" @click="connect">Conectar</button>
+        <button v-if="waiting" class="small" @click="cancel"><span class="spinner" /> {{ $t('Cancelar') }}</button>
+        <button v-else class="small primary" @click="connect">{{ $t('Conectar') }}</button>
       </div>
       <p v-if="error" class="bad">{{ error }}</p>
     </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t as translate } from '../i18n'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 import { computed, onMounted, ref } from 'vue'
@@ -30,7 +31,7 @@ async function write() {
     base.value = d.base || base.value
   } catch (e) {
     const msg = clean(e)
-    if (!/CANCELADO/.test(msg)) error.value = `A IA não conseguiu escrever: ${msg}. Você pode escrever à mão.`
+    if (!/CANCELADO/.test(msg)) error.value = translate('A IA não conseguiu escrever: {value1}. Você pode escrever à mão.', { value1: msg })
   } finally {
     writing.value = false
   }
@@ -47,10 +48,10 @@ async function submit() {
   try {
     const r = await api.createPullRequest({ title: title.value, body: body.value, base: base.value, draft: draft.value })
     if (!r.ok) {
-      error.value = r.error ?? 'Não foi possível criar o PR.'
+      error.value = r.error ?? translate('Não foi possível criar o PR.')
       return
     }
-    toast(draft.value ? 'PR criado como rascunho.' : 'Revisão pedida: PR criado.')
+    toast(draft.value ? translate('PR criado como rascunho.') : translate('Revisão pedida: PR criado.'))
     await loadPr(true)
     emit('close')
   } finally {
@@ -60,40 +61,39 @@ async function submit() {
 </script>
 
 <template>
-  <Modal title="Pedir revisão (Pull Request)" :width="640" @close="emit('close')">
+  <Modal :title="$t('Pedir revisão (Pull Request)')" :width="640" @close="emit('close')">
     <p class="muted intro">
-      Um PR avisa a equipe que o trabalho da linha <span class="mono">{{ state.repo?.branch }}</span> está pronto para ser
-      revisado e juntado na <span class="mono">{{ base }}</span>.
+      {{ $t('Um PR avisa a equipe que o trabalho da linha') }} <span class="mono">{{ state.repo?.branch }}</span> {{ $t('está pronto para ser revisado e juntado na') }} <span class="mono">{{ base }}</span>.
     </p>
     <div class="row">
-      <input v-model="title" type="text" class="title" placeholder="Título do PR" :disabled="writing" />
-      <button type="button" class="small ai" :disabled="writing" title="A IA escreve título e descrição a partir das versões desta linha" @click="write">
-        <span v-if="writing" class="spinner" /><Icon v-else name="sparkles" :size="14" /> {{ writing ? 'Escrevendo…' : 'Escrever com IA' }}
+      <input v-model="title" type="text" class="title" :placeholder="$t('Título do PR')" :disabled="writing" />
+      <button type="button" class="small ai" :disabled="writing" :title="$t('A IA escreve título e descrição a partir das versões desta linha')" @click="write">
+        <span v-if="writing" class="spinner" /><Icon v-else name="sparkles" :size="14" /> {{ writing ? $t('Escrevendo…') : $t('Escrever com IA') }}
       </button>
     </div>
     <div class="md">
       <div class="md-bar">
-        <span class="faint small-label">Descrição</span>
+        <span class="faint small-label">{{ $t('Descrição') }}</span>
         <span class="spacer" />
         <div class="seg">
-          <button type="button" :class="{ on: tab === 'write' }" @click="tab = 'write'">Escrever</button>
-          <button type="button" :class="{ on: tab === 'preview' }" @click="tab = 'preview'">Pré-visualizar</button>
+          <button type="button" :class="{ on: tab === 'write' }" @click="tab = 'write'">{{ $t('Escrever') }}</button>
+          <button type="button" :class="{ on: tab === 'preview' }" @click="tab = 'preview'">{{ $t('Pré-visualizar') }}</button>
         </div>
       </div>
-      <textarea v-if="tab === 'write'" v-model="body" rows="10" :disabled="writing" placeholder="O que muda e como testar" />
+      <textarea v-if="tab === 'write'" v-model="body" rows="10" :disabled="writing" :placeholder="$t('O que muda e como testar')" />
       <!-- eslint-disable-next-line vue/no-v-html -- HTML sanitizado com DOMPurify -->
       <div v-else class="preview" v-html="html" />
     </div>
     <div class="opts">
-      <label>Juntar em <input v-model="base" type="text" class="mono base" spellcheck="false" /></label>
-      <label class="check"><input v-model="draft" type="checkbox" /> Rascunho (ainda não está pronto)</label>
+      <label>{{ $t('Juntar em') }} <input v-model="base" type="text" class="mono base" spellcheck="false" /></label>
+      <label class="check"><input v-model="draft" type="checkbox" /> {{ $t('Rascunho (ainda não está pronto)') }}</label>
     </div>
-    <p v-if="task" class="faint small">Tarefa vinculada: <span class="mono">{{ task.key }}</span> · {{ task.title }}</p>
+    <p v-if="task" class="faint small">{{ $t('Tarefa vinculada:') }} <span class="mono">{{ task.key }}</span> · {{ task.title }}</p>
     <p v-if="error" class="bad">{{ error }}</p>
     <template #footer>
-      <button @click="emit('close')">Cancelar</button>
+      <button @click="emit('close')">{{ $t('Cancelar') }}</button>
       <button class="primary" :disabled="!title.trim() || saving || writing" @click="submit">
-        <span v-if="saving" class="spinner" /> Pedir revisão
+        <span v-if="saving" class="spinner" /> {{ $t('Pedir revisão') }}
       </button>
     </template>
   </Modal>

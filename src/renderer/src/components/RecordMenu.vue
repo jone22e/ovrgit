@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { interfaceLocale, t as translate } from '../i18n'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { clockLabel, IDLE_RECORDING, recordingElapsedMs, type NarrationLanguage, type RecordingSession, type RecordingSource, type RecordingSources, type RecordingState } from '@shared/recording'
 import { api, toast } from '../store'
@@ -140,7 +141,7 @@ async function remove(session: RecordingSession) {
   try {
     await api.recordingDelete(session.id)
     recent.value = recent.value.filter((s) => s.id !== session.id)
-    toast('Gravação movida para o Lixo.')
+    toast(translate('Gravação movida para o Lixo.'))
   } catch (e) {
     toast(cleanErr(e))
   }
@@ -148,8 +149,8 @@ async function remove(session: RecordingSession) {
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
 function whenLabel(iso: string): string {
   const d = new Date(iso)
-  const hour = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-  return sameDay(d, new Date()) ? `hoje ${hour}` : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${hour}`
+  const hour = d.toLocaleTimeString(interfaceLocale.value, { hour: '2-digit', minute: '2-digit' })
+  return sameDay(d, new Date()) ? `hoje ${hour}` : `${d.toLocaleDateString(interfaceLocale.value, { day: '2-digit', month: '2-digit' })} ${hour}`
 }
 
 const onDoc = (e: MouseEvent) => {
@@ -183,30 +184,30 @@ onUnmounted(() => {
 <template>
   <div v-if="available" ref="root" class="rec nodrag">
     <span v-if="live" class="live" :class="state.status">
-      <button type="button" class="pill" :disabled="state.status === 'stopping'" :title="`Parar a gravação${state.label ? ` de ${state.label}` : ''}${state.by === 'agent' ? ' (iniciada por um agente)' : ''}`" @click="stop">
+      <button type="button" class="pill" :disabled="state.status === 'stopping'" :title="$t('Parar a gravação{value1}{value2}', { value1: (state.label ? ` de ${state.label}` : ''), value2: (state.by === 'agent' ? ' (iniciada por um agente)' : '') })" @click="stop">
         <span v-if="state.status === 'stopping'" class="spinner" />
         <span v-else class="led" />
         <span class="time">{{ time }}</span>
         <Icon name="stop" :size="11" />
       </button>
-      <button type="button" class="ghost icon side" :disabled="state.status === 'stopping'" :title="state.status === 'paused' ? 'Retomar a gravação' : 'Pausar a gravação'" @click="togglePause">
+      <button type="button" class="ghost icon side" :disabled="state.status === 'stopping'" :title="state.status === 'paused' ? $t('Retomar a gravação') : $t('Pausar a gravação')" @click="togglePause">
         <Icon :name="state.status === 'paused' ? 'play' : 'pause'" :size="13" />
       </button>
     </span>
-    <button v-else type="button" class="ghost icon" :class="{ on: open }" :aria-expanded="open" title="Gravar a tela" @click="toggle"><Icon name="video" /></button>
+    <button v-else type="button" class="ghost icon" :class="{ on: open }" :aria-expanded="open" :title="$t('Gravar a tela')" @click="toggle"><Icon name="video" /></button>
 
     <div v-if="open && !live" class="menu">
-      <div class="head"><strong>Gravar tela</strong><span v-if="loading" class="spinner" /></div>
+      <div class="head"><strong>{{ $t('Gravar tela') }}</strong><span v-if="loading" class="spinner" /></div>
       <div v-if="problem" class="problem">
         <p>{{ problem }}</p>
         <span class="problem-actions">
-          <button v-if="permissionProblem" type="button" @click="api.recordingOpenPermissionSettings()">Abrir Ajustes</button>
-          <button type="button" class="ghost" @click="loadSources">Tentar de novo</button>
+          <button v-if="permissionProblem" type="button" @click="api.recordingOpenPermissionSettings()">{{ $t('Abrir Ajustes') }}</button>
+          <button type="button" class="ghost" @click="loadSources">{{ $t('Tentar de novo') }}</button>
         </span>
       </div>
       <template v-if="sources">
-        <div class="pick" role="radiogroup" aria-label="O que gravar">
-          <h6 class="sec first">Tela inteira</h6>
+        <div class="pick" role="radiogroup" :aria-label="$t('O que gravar')">
+          <h6 class="sec first">{{ $t('Tela inteira') }}</h6>
           <div class="displays">
             <button v-for="d in sources.displays" :key="d.displayId" type="button" role="radio" class="display" :class="{ on: sourceKey === `display:${d.displayId}` }" :aria-checked="sourceKey === `display:${d.displayId}`" :disabled="busy" :title="`${d.name} · ${d.detail}`" @click="sourceKey = `display:${d.displayId}`">
               <span class="thumb"><img v-if="d.thumbnail" :src="d.thumbnail" alt="" draggable="false" /></span>
@@ -215,7 +216,7 @@ onUnmounted(() => {
             </button>
           </div>
           <template v-if="sources.windows.length">
-            <h6 class="sec">Uma janela</h6>
+            <h6 class="sec">{{ $t('Uma janela') }}</h6>
             <div class="windows">
               <button v-for="w in sources.windows" :key="w.windowId" type="button" role="radio" class="window" :class="{ on: sourceKey === `window:${w.windowId}` }" :aria-checked="sourceKey === `window:${w.windowId}`" :disabled="busy" :title="`${w.appName} — ${w.title}`" @click="sourceKey = `window:${w.windowId}`">
                 <span class="thumb"><img v-if="w.thumbnail" :src="w.thumbnail" alt="" draggable="false" /></span>
@@ -225,29 +226,29 @@ onUnmounted(() => {
           </template>
         </div>
         <div class="audio">
-          <label class="check"><input v-model="prefs.microphone" type="checkbox" :disabled="busy" /> Microfone</label>
-          <select v-if="prefs.microphone && sources.microphones.length" v-model="prefs.microphoneId" class="mic" aria-label="Qual microfone" :disabled="busy">
-            <option value="">Padrão do sistema{{ defaultMicrophone ? ` (${defaultMicrophone})` : '' }}</option>
+          <label class="check"><input v-model="prefs.microphone" type="checkbox" :disabled="busy" /> {{ $t('Microfone') }}</label>
+          <select v-if="prefs.microphone && sources.microphones.length" v-model="prefs.microphoneId" class="mic" :aria-label="$t('Qual microfone')" :disabled="busy">
+            <option value="">{{ $t('Padrão do sistema') }}{{ defaultMicrophone ? ` (${defaultMicrophone})` : '' }}</option>
             <option v-for="m in sources.microphones" :key="m.id" :value="m.id">{{ m.name }}</option>
           </select>
-          <small v-else-if="prefs.microphone" class="faint mic-none">nenhum microfone encontrado</small>
+          <small v-else-if="prefs.microphone" class="faint mic-none">{{ $t('nenhum microfone encontrado') }}</small>
         </div>
-        <label class="check"><input v-model="prefs.systemAudio" type="checkbox" :disabled="busy" /> Áudio do sistema</label>
+        <label class="check"><input v-model="prefs.systemAudio" type="checkbox" :disabled="busy" /> {{ $t('Áudio do sistema') }}</label>
         <button type="button" class="primary start" :disabled="busy || !sourceKey || state.status === 'starting'" @click="start">
           <span v-if="busy || state.status === 'starting'" class="spinner" />
           <span v-else class="led" />
-          Iniciar gravação
+          {{ $t('Iniciar gravação') }}
         </button>
-        <small class="faint tip">O Ovseer não aparece no vídeo. Para parar, clique no tempo aqui ou na barra de menus do Mac.</small>
+        <small class="faint tip">{{ $t('O Ovseer não aparece no vídeo. Para parar, clique no tempo aqui ou na barra de menus do Mac.') }}</small>
       </template>
       <template v-if="recent.length">
-        <h6 class="sec">Recentes</h6>
+        <h6 class="sec">{{ $t('Recentes') }}</h6>
         <div v-for="s in recent" :key="s.id" class="row">
           <span class="name ellipsis" :title="s.label">{{ s.label }}</span>
           <small class="meta faint">{{ clockLabel(s.durationMs) }} · {{ whenLabel(s.createdAt) }}</small>
-          <button type="button" class="ghost icon small" title="Exportar (velocidade, compactação, zoom)" @click="exportOf(s)"><Icon name="external" :size="12" /></button>
-          <button type="button" class="ghost icon small" title="Mostrar no Finder" @click="api.recordingReveal(s.id)"><Icon name="folder" :size="12" /></button>
-          <button type="button" class="ghost icon small" title="Mover para o Lixo" @click="remove(s)"><Icon name="trash" :size="12" /></button>
+          <button type="button" class="ghost icon small" :title="$t('Exportar (velocidade, compactação, zoom)')" @click="exportOf(s)"><Icon name="external" :size="12" /></button>
+          <button type="button" class="ghost icon small" :title="$t('Mostrar no Finder')" @click="api.recordingReveal(s.id)"><Icon name="folder" :size="12" /></button>
+          <button type="button" class="ghost icon small" :title="$t('Mover para o Lixo')" @click="remove(s)"><Icon name="trash" :size="12" /></button>
         </div>
       </template>
     </div>

@@ -250,14 +250,14 @@ onUnmounted(() => {
     <div v-if="state.error" class="error-bar">
       <Icon name="alert" />
       <span class="msg">{{ state.error }}</span>
-      <button class="ghost icon small" title="Fechar" @click="state.error = null"><Icon name="x" :size="14" /></button>
+      <button class="ghost icon small" :title="$t('Fechar')" @click="state.error = null"><Icon name="x" :size="14" /></button>
     </div>
 
     <div v-if="state.update?.status === 'ready' && !updateDismissed" class="update-bar">
       <Icon name="down" />
-      <span class="msg">Ovseer {{ state.update.version }} está pronto para instalar.</span>
-      <button class="primary small" @click="api.updateInstall()">Reiniciar e atualizar</button>
-      <button class="ghost icon small" title="Depois (instala ao fechar o app)" @click="updateDismissed = true"><Icon name="x" :size="14" /></button>
+      <span class="msg">Ovseer {{ state.update.version }} {{ $t('está pronto para instalar.') }}</span>
+      <button class="primary small" @click="api.updateInstall()">{{ $t('Reiniciar e atualizar') }}</button>
+      <button class="ghost icon small" :title="$t('Depois (instala ao fechar o app)')" @click="updateDismissed = true"><Icon name="x" :size="14" /></button>
     </div>
 
     <div v-if="!state.repo" class="welcome-split"><Welcome /><SimulatorPanel v-if="simulatorOpen" :conversation-roots="simulatorRoots" @close="simulatorOpen = false" /></div>
@@ -275,7 +275,7 @@ onUnmounted(() => {
       <aside v-if="state.showGit" ref="gitEl" class="git-wrap" :style="{ width: `${gitWidth}px` }">
         <FileList @pick="openGitDiff" />
         <CommitBar @feature="showFeature = true" @pull="doPull()" @publish="showPublish = true" />
-        <div class="git-resizer" role="separator" aria-orientation="vertical" aria-label="Ajustar largura da coluna do Git" tabindex="0" @mousedown.prevent="startGitResize" @keydown.left.prevent="resizeGitBy(-20)" @keydown.right.prevent="resizeGitBy(20)" />
+        <div class="git-resizer" role="separator" aria-orientation="vertical" :aria-label="$t('Ajustar largura da coluna do Git')" tabindex="0" @mousedown.prevent="startGitResize" @keydown.left.prevent="resizeGitBy(-20)" @keydown.right.prevent="resizeGitBy(20)" />
       </aside>
       <div v-if="state.showTasks" class="tasks-wrap"><TasksPanel /></div>
       <div v-if="state.showDeploys" class="deploy-wrap"><DeployOverviewPanel /></div>

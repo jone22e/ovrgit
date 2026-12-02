@@ -148,6 +148,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@playwright/mcp": "0.0.85",
     "electron-updater": "^6.8.9",
+    "i18next": "^27.2.10",
     "qrcode": "^1.5.4"
   }
 }

@@ -9,6 +9,7 @@ vi.mock('electron', () => ({
 }))
 vi.mock('node:child_process', () => ({ spawn: mocks.spawn }))
 vi.mock('../src/main/computerUse', () => ({ computerUseBinary: () => '/native/ovseer-computer' }))
+vi.mock('../src/main/settings', () => ({ getSettings: () => ({ interfaceLanguage: 'pt' }) }))
 
 import { setScreenCaptureShortcut, startScreenCapture, stopScreenCapture } from '../src/main/screenCapture'
 

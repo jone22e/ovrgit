@@ -138,19 +138,19 @@ onUnmounted(() => {
 
 <template>
   <div v-if="visible" ref="root" class="usage">
-    <button class="chip" :class="{ on: open }" :title="`Uso semanal das assinaturas (média): ${rows.map((r) => `${r.name} ${Math.round(r.u.week?.pct ?? 0)}%`).join(' · ')}`" @click="toggle">
+    <button class="chip" :class="{ on: open }" :title="$t('Uso semanal das assinaturas (média): {value1}', { value1: (rows.map((r) => `${r.name} ${Math.round(r.u.week?.pct ?? 0)}%`).join(' · ')) })" @click="toggle">
       <svg class="ring" :class="tone(weekAvg)" viewBox="0 0 20 20" aria-hidden="true">
         <circle class="ring-bg" cx="10" cy="10" r="8" />
         <circle class="ring-fill" cx="10" cy="10" r="8" :stroke-dasharray="`${(Math.max(0, Math.min(100, weekAvg)) / 100) * RING} ${RING}`" />
       </svg>
       <span class="pct">{{ Math.round(weekAvg) }}%</span>
-      <span v-if="hasUpdate" class="dot" title="Há versão nova de um CLI" />
+      <span v-if="hasUpdate" class="dot" :title="$t('Há versão nova de um CLI')" />
     </button>
 
     <div v-if="open" class="pop">
       <header>
-        <strong>Uso das assinaturas</strong>
-        <button class="ghost icon small" title="Atualizar" @click="load(true)">
+        <strong>{{ $t('Uso das assinaturas') }}</strong>
+        <button class="ghost icon small" :title="$t('Atualizar')" @click="load(true)">
           <span v-if="loading" class="spinner" />
           <Icon v-else name="refresh" :size="13" />
         </button>
@@ -164,18 +164,18 @@ onUnmounted(() => {
           <small class="faint">{{ ago(r.u.at) }}</small>
         </div>
         <div v-if="updates?.[r.id]" class="ver">
-          <small class="faint mono" :title="updates[r.id]!.latest ? `Mais recente: ${updates[r.id]!.latest}` : 'Não foi possível consultar a versão mais recente'">v{{ updates[r.id]!.current }}</small>
+          <small class="faint mono" :title="updates[r.id]!.latest ? $t('Mais recente: {value1}', { value1: (updates[r.id]!.latest) }) : $t('Não foi possível consultar a versão mais recente')">v{{ updates[r.id]!.current }}</small>
           <template v-if="updates[r.id]!.available">
-            <small class="new">nova: v{{ updates[r.id]!.latest }}</small>
+            <small class="new">{{ $t('nova: v') }}{{ updates[r.id]!.latest }}</small>
             <span class="spacer" />
             <button class="upd" :disabled="!!updating" @click="runUpdate(r.id)">
               <span v-if="updating === r.id" class="spinner" />
               <Icon v-else name="down" :size="12" />
-              {{ updating === r.id ? 'Atualizando…' : 'Atualizar' }}
+              {{ updating === r.id ? $t('Atualizando…') : $t('Atualizar') }}
             </button>
           </template>
-          <small v-else-if="updated[r.id]" class="ok">atualizado</small>
-          <small v-else-if="updates[r.id]!.latest" class="faint">em dia</small>
+          <small v-else-if="updated[r.id]" class="ok">{{ $t('atualizado') }}</small>
+          <small v-else-if="updates[r.id]!.latest" class="faint">{{ $t('em dia') }}</small>
         </div>
         <p v-if="updateError[r.id]" class="bad">{{ updateError[r.id] }}</p>
         <p v-if="r.u.error" class="bad">{{ r.u.error }}</p>
@@ -187,7 +187,7 @@ onUnmounted(() => {
               <span class="num mono">{{ Math.round(w[1].pct) }}%</span>
               <small class="faint reset">{{ resets(w[1]) }}</small>
             </template>
-            <small v-else class="faint">sem dado</small>
+            <small v-else class="faint">{{ $t('sem dado') }}</small>
           </div>
         </template>
       </section>
@@ -196,15 +196,15 @@ onUnmounted(() => {
           <AgentLogo :source="id" :size="14" />
           <strong>{{ NAMES[id] }}</strong>
           <span class="spacer" />
-          <small v-if="installed[id]" class="ok">instalado</small>
-          <button v-else class="upd" :disabled="!!installing || !!updating" :title="`Instala o CLI de ${NAMES[id]} pelo instalador oficial`" @click="runInstall(id)">
+          <small v-if="installed[id]" class="ok">{{ $t('instalado') }}</small>
+          <button v-else class="upd" :disabled="!!installing || !!updating" :title="$t('Instala o CLI de {value1} pelo instalador oficial', { value1: (NAMES[id]) })" @click="runInstall(id)">
             <span v-if="installing === id" class="spinner" />
             <Icon v-else name="down" :size="12" />
-            {{ installing === id ? 'Instalando…' : 'Instalar' }}
+            {{ installing === id ? $t('Instalando…') : $t('Instalar') }}
           </button>
         </div>
-        <small v-if="installed[id]" class="faint">Para entrar na conta, rode <code>{{ LOGIN[id] }}</code> no terminal.</small>
-        <small v-else class="faint">Não instalado nesta máquina.</small>
+        <small v-if="installed[id]" class="faint">{{ $t('Para entrar na conta, rode') }} <code>{{ LOGIN[id] }}</code> {{ $t('no terminal.') }}</small>
+        <small v-else class="faint">{{ $t('Não instalado nesta máquina.') }}</small>
         <p v-if="updateError[id]" class="bad">{{ updateError[id] }}</p>
       </section>
     </div>

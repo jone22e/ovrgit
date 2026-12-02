@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t as translate } from '../i18n'
 import { ref } from 'vue'
 import { repoIconChoices } from '../repoIconChoices'
 import Icon from './Icon.vue'
@@ -17,7 +18,7 @@ async function upload(event: Event) {
   if (!file) return
   error.value = ''
   if (file.size > 10_000_000) {
-    error.value = 'Escolha uma imagem de até 10 MB.'
+    error.value = translate('Escolha uma imagem de até 10 MB.')
     return
   }
   let bitmap: ImageBitmap | undefined
@@ -33,7 +34,7 @@ async function upload(event: Event) {
     ctx.drawImage(bitmap, (96 - width) / 2, (96 - height) / 2, width, height)
     emit('choose', canvas.toDataURL('image/png'))
   } catch {
-    error.value = 'Não foi possível abrir esta imagem. Use PNG, JPEG, WebP, GIF ou ICO.'
+    error.value = translate('Não foi possível abrir esta imagem. Use PNG, JPEG, WebP, GIF ou ICO.')
   } finally {
     bitmap?.close()
   }
@@ -42,8 +43,8 @@ async function upload(event: Event) {
 
 <template>
   <Teleport to="body">
-    <Modal :title="`Ícone de ${title}`" :width="440" @close="emit('close')">
-      <p class="hint">Escolha um símbolo ou uma imagem para identificar este repositório ou grupo em todas as conversas.</p>
+    <Modal :title="$t('Ícone de {value1}', { value1: (title) })" :width="440" @close="emit('close')">
+      <p class="hint">{{ $t('Escolha um símbolo ou uma imagem para identificar este repositório ou grupo em todas as conversas.') }}</p>
       <div class="choices">
         <button v-for="choice in repoIconChoices" :key="choice.id" type="button" class="choice" :class="{ selected: current === choice.id }" :title="choice.label" :aria-label="choice.label" :aria-pressed="current === choice.id" @click="emit('choose', choice.id)">
           <RepoIcon :icon="choice.id" :size="36" />
@@ -55,12 +56,12 @@ async function upload(event: Event) {
       <button type="button" class="upload" @click="fileInput?.click()">
         <RepoIcon v-if="current?.startsWith('data:image/png;base64,')" :icon="current" :size="28" />
         <Icon v-else name="folder" :size="20" />
-        <span>Escolher imagem do computador…</span>
+        <span>{{ $t('Escolher imagem do computador…') }}</span>
       </button>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <template #footer>
-        <button v-if="current" type="button" class="ghost" @click="emit('choose', null)">Remover ícone</button>
-        <button type="button" class="ghost" @click="emit('close')">Fechar</button>
+        <button v-if="current" type="button" class="ghost" @click="emit('choose', null)">{{ $t('Remover ícone') }}</button>
+        <button type="button" class="ghost" @click="emit('close')">{{ $t('Fechar') }}</button>
       </template>
     </Modal>
   </Teleport>

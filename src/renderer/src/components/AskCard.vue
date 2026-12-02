@@ -43,34 +43,34 @@ function submit() {
     <div class="ask-head">
       <p class="ask-q">{{ ask.text }}</p>
       <span v-if="ask.total > 1" class="ask-nav">
-        <button type="button" class="ghost nav" title="Pergunta anterior" :disabled="ask.index === 0" @click="emit('nav', ask.index - 1)"><Icon name="chevron" :size="13" class="prev" /></button>
-        <span class="ask-count">{{ ask.index + 1 }} de {{ ask.total }}</span>
-        <button type="button" class="ghost nav" title="Próxima pergunta" :disabled="ask.index === ask.total - 1" @click="emit('nav', ask.index + 1)"><Icon name="chevron" :size="13" /></button>
+        <button type="button" class="ghost nav" :title="$t('Pergunta anterior')" :disabled="ask.index === 0" @click="emit('nav', ask.index - 1)"><Icon name="chevron" :size="13" class="prev" /></button>
+        <span class="ask-count">{{ ask.index + 1 }} {{ $t('de') }} {{ ask.total }}</span>
+        <button type="button" class="ghost nav" :title="$t('Próxima pergunta')" :disabled="ask.index === ask.total - 1" @click="emit('nav', ask.index + 1)"><Icon name="chevron" :size="13" /></button>
       </span>
-      <button type="button" class="ghost nav" title="Fechar: responda pelo campo de mensagem" @click="emit('close')"><Icon name="x" :size="13" /></button>
+      <button type="button" class="ghost nav" :title="$t('Fechar: responda pelo campo de mensagem')" @click="emit('close')"><Icon name="x" :size="13" /></button>
     </div>
     <div class="ask-opts">
       <button v-for="(o, i) in ask.options" :key="o.label" type="button" class="ghost ask-opt" :class="{ cur: current === o.label }" @click="emit('decide', o.label)">
         <span class="num">{{ i + 1 }}</span>
         <span class="opt-body">
-          <span class="opt-label">{{ o.label }}<span v-if="o.recommended" class="pill">Recomendado</span></span>
+          <span class="opt-label">{{ o.label }}<span v-if="o.recommended" class="pill">{{ $t('Recomendado') }}</span></span>
           <span v-if="o.detail" class="opt-detail">{{ o.detail }}</span>
         </span>
       </button>
     </div>
     <form class="ask-other" @submit.prevent="submit">
       <Icon name="pencil" :size="13" class="pen" />
-      <input v-model="other" type="text" :placeholder="`Não, e diga ao ${agent} o que fazer diferente`" maxlength="2000" />
-      <button v-if="other.trim()" type="submit" class="small primary">Responder</button>
-      <button v-else type="button" class="small skip" @click="emit('decide', null)">Pular</button>
+      <input v-model="other" type="text" :placeholder="$t('Não, e diga ao {value1} o que fazer diferente', { value1: (agent) })" maxlength="2000" />
+      <button v-if="other.trim()" type="submit" class="small primary">{{ $t('Responder') }}</button>
+      <button v-else type="button" class="small skip" @click="emit('decide', null)">{{ $t('Pular') }}</button>
     </form>
   </div>
 
   <div v-else class="ask">
     <div class="ask-head">
-      <p class="ask-q">{{ ask.title ?? 'Deseja iniciar a implementação do plano?' }}</p>
-      <button type="button" class="ghost small see-plan" title="Abrir para leitura" @click="emit('seePlan')"><Icon name="clipboard" :size="12" /> {{ ask.see ?? 'Ver plano' }}</button>
-      <button type="button" class="ghost nav" title="Fechar: continue pelo campo de mensagem" @click="emit('close')"><Icon name="x" :size="13" /></button>
+      <p class="ask-q">{{ ask.title ?? $t('Deseja iniciar a implementação do plano?') }}</p>
+      <button type="button" class="ghost small see-plan" :title="$t('Abrir para leitura')" @click="emit('seePlan')"><Icon name="clipboard" :size="12" /> {{ ask.see ?? $t('Ver plano') }}</button>
+      <button type="button" class="ghost nav" :title="$t('Fechar: continue pelo campo de mensagem')" @click="emit('close')"><Icon name="x" :size="13" /></button>
     </div>
     <div class="ask-opts">
       <button v-for="(o, i) in ask.options" :key="o.mode" type="button" class="ghost ask-opt" @click="emit('plan', o.mode)">
@@ -83,15 +83,15 @@ function submit() {
       <button type="button" class="ghost ask-opt" @click="emit('close')">
         <span class="num">{{ ask.options.length + 1 }}</span>
         <span class="opt-body">
-          <span class="opt-label">{{ ask.stay?.label ?? 'Não, continuar planejando' }}</span>
-          <span class="opt-detail">{{ ask.stay?.detail ?? 'Fecha este cartão; a conversa segue no modo Plano.' }}</span>
+          <span class="opt-label">{{ ask.stay?.label ?? $t('Não, continuar planejando') }}</span>
+          <span class="opt-detail">{{ ask.stay?.detail ?? $t('Fecha este cartão; a conversa segue no modo Plano.') }}</span>
         </span>
       </button>
     </div>
     <form class="ask-other" @submit.prevent="submit">
       <Icon name="pencil" :size="13" class="pen" />
-      <input v-model="other" type="text" :placeholder="ask.adjustHint ?? `Não, e diga ao ${agent} o que ajustar no plano`" maxlength="2000" />
-      <button v-if="other.trim()" type="submit" class="small primary">Enviar</button>
+      <input v-model="other" type="text" :placeholder="ask.adjustHint ?? $t('Não, e diga ao {value1} o que ajustar no plano', { value1: (agent) })" maxlength="2000" />
+      <button v-if="other.trim()" type="submit" class="small primary">{{ $t('Enviar') }}</button>
     </form>
   </div>
 </template>

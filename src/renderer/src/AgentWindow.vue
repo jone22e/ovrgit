@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { interfaceLocale, t as translate } from './i18n'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
@@ -284,7 +285,7 @@ offs.push(() => { scheduleRequest++ })
 const scheduleTitle = computed(() => {
   const { count, nextRunAt } = scheduleSummary.value
   const countText = count === 1 ? '1 agendamento ativo' : `${count} agendamentos ativos`
-  const next = nextRunAt === null ? '' : `\nPróxima execução: ${new Date(nextRunAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} (horário local)`
+  const next = nextRunAt === null ? '' : `\nPróxima execução: ${new Date(nextRunAt).toLocaleString(interfaceLocale.value, { dateStyle: 'short', timeStyle: 'short' })} (horário local)`
   return `${countText}${next}\nPeça ao agente para consultar ou cancelar.`
 })
 
@@ -308,10 +309,10 @@ const statusKind = computed<'idle' | 'live' | 'waiting' | 'done' | 'error'>(() =
   const conceptWaiting = arch.value?.phase === 'concept' && arch.value.design?.approved === undefined
   return showAsk.value || showPlanAsk.value || conceptWaiting ? 'waiting' : 'done'
 })
-const statusLabel = computed(() => (bgWaiting.value ? 'em segundo plano' : { idle: 'sem conversa', live: 'trabalhando', waiting: 'aguardando resposta', done: 'concluído', error: 'falhou' }[statusKind.value]))
+const statusLabel = computed(() => translate(bgWaiting.value ? 'em segundo plano' : { idle: 'sem conversa', live: 'trabalhando', waiting: 'aguardando resposta', done: 'concluído', error: 'falhou' }[statusKind.value]))
 /** Quanto tempo a última tarefa levou, mostrado discretamente ao lado do "concluído" */
 const statusTook = computed(() => (statusKind.value === 'done' ? took(turns[turns.length - 1]?.durationMs) : ''))
-const statusTitle = computed(() => bgWaiting.value ? 'Uma tarefa em segundo plano ainda roda; a conversa continua sozinha quando ela terminar' : ({ idle: 'A conversa ainda não começou', live: 'O agente está trabalhando', waiting: 'O agente está aguardando a sua resposta', done: 'O agente terminou a última tarefa', error: 'A última tarefa terminou com erro' })[statusKind.value])
+const statusTitle = computed(() => translate(bgWaiting.value ? 'Uma tarefa em segundo plano ainda roda; a conversa continua sozinha quando ela terminar' : ({ idle: 'A conversa ainda não começou', live: 'O agente está trabalhando', waiting: 'O agente está aguardando a sua resposta', done: 'O agente terminou a última tarefa', error: 'A última tarefa terminou com erro' })[statusKind.value]))
 const modeOpen = ref(false)
 const modeRoot = ref<HTMLElement>()
 const currentMode = computed(() => MODES.find((m) => m.id === mode.value) ?? MODES[MODES.length - 1])
@@ -1033,8 +1034,8 @@ async function copyUser(t: Turn) {
     /* sem acesso à área de transferência */
   }
 }
-const sentAt = (t: Turn) => (t.startedAt ? new Date(t.startedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '')
-const scheduleLabel = (t: Turn) => t.scheduledName || (t.user.startsWith('Tarefa periódica: ') ? t.user.split('\n')[0].slice('Tarefa periódica: '.length) : 'Tarefa agendada')
+const sentAt = (t: Turn) => (t.startedAt ? new Date(t.startedAt).toLocaleTimeString(interfaceLocale.value, { hour: '2-digit', minute: '2-digit' }) : '')
+const scheduleLabel = (t: Turn) => t.scheduledName || (t.user.startsWith('Tarefa periódica: ') ? t.user.split('\n')[0].slice('Tarefa periódica: '.length) : translate('Tarefa agendada'))
 const isLongUser = (t: Turn) => t.user.length > LONG_USER || t.user.split('\n').length > PASTE_LINES
 function removePending(i: number) {
   const [a] = pending.splice(i, 1)
@@ -1497,7 +1498,7 @@ const HURRY = 'Aviso do usuário: temos pressa. Não recomece nem explique este 
  */
 const HURRY_RESUME = 'Interrompi sua resposta porque temos pressa. Continue a tarefa de onde parou, sem recomeçar nem refazer o que já foi feito: conclua pelo caminho mais direto, sem explorações, verificações ou leituras que não sejam essenciais, e responda de forma objetiva.'
 const steers = computed(() => provider.value === 'claude')
-const hurryTitle = computed(() => (steers.value ? 'Acelerar: avisa o agente de que há pressa, sem interromper' : 'Acelerar: interrompe a resposta e pede ao agente que conclua pelo caminho mais direto'))
+const hurryTitle = computed(() => translate(steers.value ? 'Acelerar: avisa o agente de que há pressa, sem interromper' : 'Acelerar: interrompe a resposta e pede ao agente que conclua pelo caminho mais direto'))
 /** Vez em que o aviso já foi dado (um por vez) */
 const hurried = ref<string | null>(null)
 async function hurry(t: Turn) {
@@ -1621,7 +1622,7 @@ const onModReset = () => (modHeld.value = false)
 /** Ação efetiva: a escolhida no menu, ou "agora" enquanto ⌘ está segurado */
 const effectiveSend = computed<SendAction>(() => (modHeld.value ? 'now' : sendAction.value))
 const currentSend = computed(() => SEND_ACTIONS.value.find((a) => a.id === effectiveSend.value) ?? SEND_ACTIONS.value[0])
-const nowVerb = computed(() => (provider.value === 'claude' ? 'envia agora, sem interromper' : 'interrompe e envia agora'))
+const nowVerb = computed(() => translate(provider.value === 'claude' ? 'envia agora, sem interromper' : 'interrompe e envia agora'))
 function sendAs(action: SendAction) {
   if (action === 'now') sendNow()
   else send()
@@ -1851,7 +1852,7 @@ const activityLabel = (t: Turn) => {
     const tools = t.blocks.filter((b): b is ToolBlock => b.kind === 'tool')
     if (tools.length) return `${groupNow(tools)}…`
   }
-  return ACTIVITY[t.activity ?? 'thinking']
+  return translate(ACTIVITY[t.activity ?? 'thinking'])
 }
 
 const toolIcon = (name: string) =>
@@ -2253,13 +2254,13 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
           type="text"
           class="title-input"
           maxlength="120"
-          placeholder="Título da conversa"
+          :placeholder="$t('Título da conversa')"
           @keydown.enter.prevent="saveTitle"
           @keydown.esc.prevent="editingTitle = false"
           @blur="saveTitle"
         />
-        <span v-else class="title" :class="{ none: !chatTitle }" title="Clique duas vezes para renomear" @dblclick="startRename">
-          <span class="ellipsis">{{ chatTitle || `Nova conversa com ${providerName}` }}</span>
+        <span v-else class="title" :class="{ none: !chatTitle }" :title="$t('Clique duas vezes para renomear')" @dblclick="startRename">
+          <span class="ellipsis">{{ chatTitle || $t('Nova conversa com {value1}', { value1: (providerName) }) }}</span>
           <Icon name="pencil" :size="11" class="pen" />
         </span>
         <span class="sub ellipsis">
@@ -2272,27 +2273,27 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
       <span v-if="scheduleSummary.count" class="schedule-indicator" role="img" :aria-label="scheduleTitle" :title="scheduleTitle" tabindex="0">
         <Icon name="clock" :size="13" /><span>{{ scheduleSummary.count }}</span>
       </span>
-      <button type="button" class="ghost icon head-btn" :class="{ on: simulatorOpen }" :aria-pressed="simulatorOpen" title="Simuladores iOS e Android" @click="simulatorOpen = !simulatorOpen"><Icon name="smartphone" :size="15" /></button>
-      <button v-if="voicePlatform && !voiceCall" type="button" class="ghost icon head-btn" :class="{ on: voiceActive() }" :title="voiceActive() ? 'Desativar voz deste agente' : 'Ativar voz deste agente'" @click="toggleVoice"><Icon name="volume" :size="15" /></button>
-      <button v-if="voicePlatform && voicePendingCount" type="button" class="ghost icon head-btn" title="Interromper e limpar áudios deste agente" @click="stopVoice"><Icon name="stop" :size="13" /></button>
+      <button type="button" class="ghost icon head-btn" :class="{ on: simulatorOpen }" :aria-pressed="simulatorOpen" :title="$t('Simuladores iOS e Android')" @click="simulatorOpen = !simulatorOpen"><Icon name="smartphone" :size="15" /></button>
+      <button v-if="voicePlatform && !voiceCall" type="button" class="ghost icon head-btn" :class="{ on: voiceActive() }" :title="voiceActive() ? $t('Desativar voz deste agente') : $t('Ativar voz deste agente')" @click="toggleVoice"><Icon name="volume" :size="15" /></button>
+      <button v-if="voicePlatform && voicePendingCount" type="button" class="ghost icon head-btn" :title="$t('Interromper e limpar áudios deste agente')" @click="stopVoice"><Icon name="stop" :size="13" /></button>
       <div v-if="!docked" ref="gridRoot" class="grid-menu">
-        <button type="button" class="ghost icon head-btn" :class="{ on: gridOpen }" title="Posicionar a janela na tela" @click="gridOpen = !gridOpen">
+        <button type="button" class="ghost icon head-btn" :class="{ on: gridOpen }" :title="$t('Posicionar a janela na tela')" @click="gridOpen = !gridOpen">
           <Icon name="grid" :size="14" />
         </button>
         <div v-if="gridOpen" class="pop">
           <WindowGrid :model-value="shownGrid" :cells="gridCells" :limits="gridLimits" @update:model-value="setGridSize" @place="placeWindow" />
         </div>
       </div>
-      <button v-if="sessionId && turns.length" type="button" class="ghost icon head-btn pin" :class="{ pinned }" :title="pinned ? 'Soltar a conversa (sai da lista ao fechar)' : 'Fixar a conversa (fica na lista mesmo depois de fechada)'" @click="togglePin">
+      <button v-if="sessionId && turns.length" type="button" class="ghost icon head-btn pin" :class="{ pinned }" :title="pinned ? $t('Soltar a conversa (sai da lista ao fechar)') : $t('Fixar a conversa (fica na lista mesmo depois de fechada)')" @click="togglePin">
         <Icon name="pin" :size="14" />
       </button>
-      <button v-if="canGoBack" type="button" class="ghost icon head-btn back" title="Voltar à conversa anterior" @click="backToPrevious">
+      <button v-if="canGoBack" type="button" class="ghost icon head-btn back" :title="$t('Voltar à conversa anterior')" @click="backToPrevious">
         <Icon name="undo" :size="14" />
       </button>
-      <button v-if="turns.length" type="button" class="ghost icon head-btn" title="Nova conversa com este agente (a atual fica no histórico)" @click="newChat()">
+      <button v-if="turns.length" type="button" class="ghost icon head-btn" :title="$t('Nova conversa com este agente (a atual fica no histórico)')" @click="newChat()">
         <Icon name="compose" :size="14" />
       </button>
-      <button v-if="turns.length" type="button" class="ghost icon head-btn" title="Nova conversa a partir desta: leva só um resumo curto, não a conversa toda" @click="newChatFrom()">
+      <button v-if="turns.length" type="button" class="ghost icon head-btn" :title="$t('Nova conversa a partir desta: leva só um resumo curto, não a conversa toda')" @click="newChatFrom()">
         <Icon name="forward" :size="14" />
       </button>
       <span class="status" :class="[statusKind, { blink: unseen && statusKind !== 'live' }]" :title="statusTitle">
@@ -2300,7 +2301,7 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
           <Icon v-if="statusKind === 'done'" name="check" :size="10" />
           <Icon v-else-if="statusKind === 'error'" name="x" :size="10" />
         </span>
-        <span class="status-text">{{ statusLabel }}<small v-if="statusTook" class="status-took">{{ statusTook }}</small><small v-else-if="bgWaiting" class="status-took ellipsis">{{ bgTasks[0]?.description ?? 'retomando…' }}</small></span>
+        <span class="status-text">{{ statusLabel }}<small v-if="statusTook" class="status-took">{{ statusTook }}</small><small v-else-if="bgWaiting" class="status-took ellipsis">{{ bgTasks[0]?.description ?? $t('retomando…') }}</small></span>
       </span>
     </header>
 
@@ -2308,34 +2309,34 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
       <p v-if="fatal" class="fatal">{{ fatal }}</p>
       <div v-else-if="!turns.length" class="empty">
         <AgentLogo v-if="info" :source="provider" :size="28" class="empty-logo" />
-        <h2 class="ask">O que vamos fazer?</h2>
+        <h2 class="ask">{{ $t('O que vamos fazer?') }}</h2>
         <!-- o repositório da conversa (e os juntados a ela): o clique troca ou junta outros -->
         <div class="ask-repo">
           <RepoMenu v-if="info" :cwd="info.cwd" :project="info.project" :switchable="canSwitchRepo" :extra="info.extraDirs" extensible big center @choose="switchRepo" @pick="pickRepo" @add="addDir" @remove="removeDir" @pick-extra="pickExtraDir" @apply="applyRepoGroup" />
         </div>
-        <p v-if="info?.resumeId" class="faint resumed">Continuando uma conversa anterior; o agente lembra o que foi feito, mas a transcrição não foi encontrada.</p>
+        <p v-if="info?.resumeId" class="faint resumed">{{ $t('Continuando uma conversa anterior; o agente lembra o que foi feito, mas a transcrição não foi encontrada.') }}</p>
         <!-- "Nova conversa a partir desta": o contexto curto da anterior, editável; vai escondido com a primeira mensagem -->
         <div v-if="handoff" class="handoff">
           <div class="hd-head">
             <Icon name="forward" :size="13" class="faint" />
-            <strong class="ellipsis">{{ handoff.from ? `Contexto de “${handoff.from}”` : 'Contexto da conversa anterior' }}</strong>
-            <small v-if="handoff.pending" class="faint hd-wait"><Icon name="hourglass" :size="11" /> a IA está resumindo…</small>
-            <button type="button" class="ghost icon hd-x" title="Começar sem este contexto" @click="dropHandoff"><Icon name="x" :size="12" /></button>
+            <strong class="ellipsis">{{ handoff.from ? $t('Contexto de “{value1}”', { value1: (handoff.from) }) : $t('Contexto da conversa anterior') }}</strong>
+            <small v-if="handoff.pending" class="faint hd-wait"><Icon name="hourglass" :size="11" /> {{ $t('a IA está resumindo…') }}</small>
+            <button type="button" class="ghost icon hd-x" :title="$t('Começar sem este contexto')" @click="dropHandoff"><Icon name="x" :size="12" /></button>
           </div>
           <textarea v-model="handoff.text" rows="5" spellcheck="false" @input="handoffEdited = true" />
-          <small class="faint">Vai junto com a sua primeira mensagem, sem aparecer na conversa. Edite à vontade.</small>
+          <small class="faint">{{ $t('Vai junto com a sua primeira mensagem, sem aparecer na conversa. Edite à vontade.') }}</small>
         </div>
       </div>
 
       <article v-for="t in turns" :key="t.id" class="turn">
         <div v-if="t.scheduled" class="scheduled-run" role="note">
-          <Icon name="clock" :size="12" /><span class="ellipsis">Execução agendada · {{ scheduleLabel(t) }}</span><small>{{ sentAt(t) }}</small>
+          <Icon name="clock" :size="12" /><span class="ellipsis">{{ $t('Execução agendada ·') }} {{ scheduleLabel(t) }}</span><small>{{ sentAt(t) }}</small>
         </div>
         <div v-else-if="!t.silent" class="user" :class="{ note: t.auto }">
           <div class="bubble">
             <div v-if="t.attachments.length" class="atts">
               <template v-for="a in t.attachments" :key="a.path">
-                <button v-if="a.preview" type="button" class="thumb" :title="`${a.name}: clique para ampliar`" @click="zoom = { src: a.preview, name: a.name }">
+                <button v-if="a.preview" type="button" class="thumb" :title="$t('{value1}: clique para ampliar', { value1: (a.name) })" @click="zoom = { src: a.preview, name: a.name }">
                   <img :src="a.preview" :alt="a.name" />
                 </button>
                 <span v-else class="att" :title="a.path">
@@ -2346,12 +2347,12 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
             </div>
             <p :class="{ clamp: isLongUser(t) && !expandedUsers.has(t.id) }">{{ t.user }}</p>
             <button v-if="isLongUser(t)" type="button" class="ghost more" @click="expandedUsers.has(t.id) ? expandedUsers.delete(t.id) : expandedUsers.add(t.id)">
-              {{ expandedUsers.has(t.id) ? 'Mostrar menos' : 'Mostrar tudo' }}
+              {{ expandedUsers.has(t.id) ? $t('Mostrar menos') : $t('Mostrar tudo') }}
             </button>
           </div>
           <div class="user-acts" :class="{ on: copiedUser === t.id }">
             <small class="faint">{{ sentAt(t) }}</small>
-            <button type="button" class="ghost ua" :title="copiedUser === t.id ? 'Copiado' : 'Copiar mensagem'" @click="copyUser(t)">
+            <button type="button" class="ghost ua" :title="copiedUser === t.id ? $t('Copiado') : $t('Copiar mensagem')" @click="copyUser(t)">
               <Icon :name="copiedUser === t.id ? 'check' : 'clipboard'" :size="12" />
             </button>
           </div>
@@ -2401,7 +2402,7 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
                   </span>
                 </template>
                 <span v-if="otherRepos(b).length" class="faint sep">·</span>
-                <Icon name="pencil" :size="12" /> Alterou {{ b.paths.length }} {{ b.paths.length === 1 ? 'arquivo' : 'arquivos' }}
+                <Icon name="pencil" :size="12" /> {{ $t('Alterou') }} {{ b.paths.length }} {{ b.paths.length === 1 ? $t('arquivo') : $t('arquivos') }}
                 <span v-if="sumStats(b)" class="stat"><b class="add">+{{ sumStats(b)!.add }}</b> <b class="del">−{{ sumStats(b)!.del }}</b></span>
               </div>
               <div v-for="p in b.paths" :key="p" class="file">
@@ -2413,7 +2414,7 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
           <div v-if="t.running" class="progress">
             <AgentLogo :source="provider" :size="13" class="spin-logo" />
             <span class="mono">{{ elapsed(t) }}</span> · {{ activityLabel(t) }}
-            <button type="button" class="ghost hurry" :class="{ on: hurried === t.id }" :disabled="hurried === t.id" :title="hurried === t.id ? 'O agente foi avisado de que há pressa' : hurryTitle" @click="hurry(t)">
+            <button type="button" class="ghost hurry" :class="{ on: hurried === t.id }" :disabled="hurried === t.id" :title="hurried === t.id ? $t('O agente foi avisado de que há pressa') : hurryTitle" @click="hurry(t)">
               <Icon name="forward" :size="12" />
             </button>
           </div>
@@ -2422,16 +2423,16 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
             <p>{{ stopInfo(t).text }}</p>
             <small v-if="stopInfo(t).detail" class="stop-detail">{{ stopInfo(t).detail }}</small>
             <template v-if="t === turns[turns.length - 1] && !running && retryIn !== null">
-              <p class="stop-retry">Retomando sozinho em {{ retryIn }} s · tentativa {{ autoRetries }} de {{ AUTO_RETRY_MAX }}</p>
+              <p class="stop-retry">{{ $t('Retomando sozinho em') }} {{ retryIn }} {{ $t('s · tentativa') }} {{ autoRetries }} {{ $t('de') }} {{ AUTO_RETRY_MAX }}</p>
               <div class="stop-actions">
-                <button type="button" class="small primary" @click="retryNow">Retomar agora</button>
-                <button type="button" class="small" @click="clearRetryTimer">Cancelar</button>
+                <button type="button" class="small primary" @click="retryNow">{{ $t('Retomar agora') }}</button>
+                <button type="button" class="small" @click="clearRetryTimer">{{ $t('Cancelar') }}</button>
               </div>
             </template>
-            <p v-else-if="t === turns[turns.length - 1] && !running && retryGaveUp" class="stop-retry">Tentei retomar {{ AUTO_RETRY_MAX }} vezes e falhou de novo. O que deseja fazer?</p>
+            <p v-else-if="t === turns[turns.length - 1] && !running && retryGaveUp" class="stop-retry">{{ $t('Tentei retomar') }} {{ AUTO_RETRY_MAX }} {{ $t('vezes e falhou de novo. O que deseja fazer?') }}</p>
             <div v-if="t === turns[turns.length - 1] && !running && retryIn === null" class="stop-actions">
-              <button v-if="stopInfo(t).worked && sessionId" type="button" class="small primary" @click="continueAfter">Continuar de onde parou</button>
-              <button v-if="t.user.trim()" type="button" class="small" @click="resend(t)">Reenviar mensagem</button>
+              <button v-if="stopInfo(t).worked && sessionId" type="button" class="small primary" @click="continueAfter">{{ $t('Continuar de onde parou') }}</button>
+              <button v-if="t.user.trim()" type="button" class="small" @click="resend(t)">{{ $t('Reenviar mensagem') }}</button>
             </div>
           </div>
           <!-- na última vez concluída a duração vai no selo "Concluído", logo abaixo -->
@@ -2454,7 +2455,7 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
       </article>
       <!-- conversa concluída: uma linha verde fecha a conversa; some quando o agente volta a trabalhar -->
       <div v-if="statusKind === 'done'" class="done-mark" role="status">
-        <span class="dm-line" /><span class="dm-label"><span class="dm-check"><Icon name="check" :size="9" /></span> Concluído<small v-if="statusTook" class="mono">{{ statusTook }}</small></span><span class="dm-line" />
+        <span class="dm-line" /><span class="dm-label"><span class="dm-check"><Icon name="check" :size="9" /></span> {{ $t('Concluído') }}<small v-if="statusTook" class="mono">{{ statusTook }}</small></span><span class="dm-line" />
       </div>
     </main>
 
@@ -2462,27 +2463,27 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
          o que se espera agora, as quatro etapas em segmentos e o painel de design -->
     <section v-if="arch" class="archcard" :class="{ open: archOpen }">
       <div class="ac-head">
-        <button type="button" class="ghost ac-main" :title="archOpen ? 'Recolher as etapas' : 'Mostrar as etapas'" @click="archOpen = !archOpen">
+        <button type="button" class="ghost ac-main" :title="archOpen ? $t('Recolher as etapas') : $t('Mostrar as etapas')" @click="archOpen = !archOpen">
           <span class="ac-icon"><Icon name="drafting" :size="14" /></span>
           <span class="ac-title">
-            <strong>{{ archNow.label }} <small>· etapa {{ archNow.n }} de 4</small></strong>
+            <strong>{{ $t(archNow.label) }} <small>{{ $t('· etapa') }} {{ archNow.n }} {{ $t('de 4') }}</small></strong>
             <small class="ellipsis">{{ archHint }}</small>
           </span>
           <span class="ac-segs" aria-hidden="true"><i v-for="st in archSteps" :key="st.id" :class="[st.state, { skipped: st.skipped }]" :title="st.label" /></span>
           <Icon name="chevron" :size="12" class="ac-chev" />
         </button>
         <!-- o plano foi interrompido (ou a conversa foi reaberta nesta etapa): dá para pedir de novo -->
-        <button v-if="archCanReplan" type="button" class="small primary ac-btn" @click="startArchPlan(typeof arch.design?.approved === 'number' ? arch.design.file : undefined)">Gerar o plano</button>
-        <button v-if="arch.design" type="button" class="ghost ac-btn ac-design" :class="{ on: designOpen }" :title="designOpen ? 'Trazer a janela de design para a frente' : 'Abrir a janela de design'" @click="openDesign">
-          <Icon name="layers" :size="13" /> Design
+        <button v-if="archCanReplan" type="button" class="small primary ac-btn" @click="startArchPlan(typeof arch.design?.approved === 'number' ? arch.design.file : undefined)">{{ $t('Gerar o plano') }}</button>
+        <button v-if="arch.design" type="button" class="ghost ac-btn ac-design" :class="{ on: designOpen }" :title="designOpen ? $t('Trazer a janela de design para a frente') : $t('Abrir a janela de design')" @click="openDesign">
+          <Icon name="layers" :size="13" /> {{ $t('Design') }}
         </button>
       </div>
       <ol v-if="archOpen" class="ac-steps">
         <li v-for="(st, i) in archSteps" :key="st.id" :class="[st.state, { skipped: st.skipped }]">
           <span class="ac-num"><Icon v-if="st.state === 'done' && !st.skipped" name="check" :size="11" /><template v-else>{{ i + 1 }}</template></span>
-          <span class="ac-text"><strong>{{ st.label }}</strong><small>{{ ARCH_ABOUT[st.id] }}</small></span>
-          <small v-if="st.skipped" class="ac-state">pulado</small>
-          <small v-else-if="st.state === 'now'" class="ac-state now">agora</small>
+          <span class="ac-text"><strong>{{ $t(st.label) }}</strong><small>{{ $t(ARCH_ABOUT[st.id]) }}</small></span>
+          <small v-if="st.skipped" class="ac-state">{{ $t('pulado') }}</small>
+          <small v-else-if="st.state === 'now'" class="ac-state now">{{ $t('agora') }}</small>
         </li>
       </ol>
     </section>
@@ -2490,19 +2491,17 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
     <!-- Plano com Checklist: faixa fixa da janela, encostada no campo; some quando a conversa não tem checklist -->
     <section v-if="checklist" class="checklist" :class="{ complete: checklistDone === checklist.length, collapsed: !checklistOpen, live: checklistTurn?.running, halted: checklistStopped }">
       <span class="cl-progress"><i :style="{ width: `${(checklistDone / checklist.length) * 100}%` }" /></span>
-      <button type="button" class="ghost cl-head" :title="checklistOpen ? 'Recolher o checklist' : 'Mostrar o checklist'" @click="checklistOpen = !checklistOpen">
+      <button type="button" class="ghost cl-head" :title="checklistOpen ? $t('Recolher o checklist') : $t('Mostrar o checklist')" @click="checklistOpen = !checklistOpen">
         <span class="cl-icon"><Icon :name="checklistDone === checklist.length ? 'check' : checklistStopped ? 'alert' : 'listChecks'" :size="14" /></span>
         <span class="cl-title">
-          <strong>Checklist do plano</strong>
-          <small>{{
-            checklistDone === checklist.length
-              ? 'Todas as etapas encerradas'
+          <strong>{{ $t('Checklist do plano') }}</strong>
+          <small>{{ checklistDone === checklist.length
+              ? $t('Todas as etapas encerradas')
               : checklistStopped
-                ? `O agente parou com ${checklistPending} ${checklistPending === 1 ? 'etapa em aberto' : 'etapas em aberto'}`
+                ? $t('O agente parou com {value1} {value2}', { value1: (checklistPending), value2: (checklistPending === 1 ? 'etapa em aberto' : 'etapas em aberto') })
                 : checklistNext >= 0 && !checklistOpen
                   ? checklist[checklistNext].text
-                  : `${checklistDone} de ${checklist.length} etapas`
-          }}</small>
+                  : $t('{value1} de {value2} etapas', { value1: (checklistDone), value2: (checklist.length) }) }}</small>
         </span>
         <span class="cl-segs" aria-hidden="true"><i v-for="(it, n) in checklist" :key="n" :class="{ done: it.done && !it.state, skipped: it.state === 'skipped', failed: it.state === 'failed', next: n === checklistNext && running }" /></span>
         <span class="cl-pct">{{ Math.round((checklistDone / checklist.length) * 100) }}%</span>
@@ -2515,24 +2514,24 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
             {{ it.text }}
             <small v-if="it.note" class="cl-note">{{ it.note }}</small>
           </span>
-          <small v-if="n === checklistNext && running" class="cl-state">em andamento</small>
-          <small v-else-if="it.state === 'skipped'" class="cl-state muted">dispensada</small>
-          <small v-else-if="it.state === 'failed'" class="cl-state bad">falhou</small>
-          <small v-else-if="!it.done && !running" class="cl-state open">em aberto</small>
+          <small v-if="n === checklistNext && running" class="cl-state">{{ $t('em andamento') }}</small>
+          <small v-else-if="it.state === 'skipped'" class="cl-state muted">{{ $t('dispensada') }}</small>
+          <small v-else-if="it.state === 'failed'" class="cl-state bad">{{ $t('falhou') }}</small>
+          <small v-else-if="!it.done && !running" class="cl-state open">{{ $t('em aberto') }}</small>
           <!-- com o agente parado, você encerra a etapa por conta própria, ou reabre uma já encerrada -->
           <span v-if="!running" class="cl-acts">
             <template v-if="!it.done">
-              <button type="button" class="ghost icon" title="Marcar como feita (você fez por fora, ou já estava pronta)" @click="resolveItem(it, 'done')"><Icon name="check" :size="12" /></button>
-              <button type="button" class="ghost icon" title="Dispensar: esta etapa não é mais necessária" @click="resolveItem(it, 'skipped')"><Icon name="forward" :size="12" /></button>
+              <button type="button" class="ghost icon" :title="$t('Marcar como feita (você fez por fora, ou já estava pronta)')" @click="resolveItem(it, 'done')"><Icon name="check" :size="12" /></button>
+              <button type="button" class="ghost icon" :title="$t('Dispensar: esta etapa não é mais necessária')" @click="resolveItem(it, 'skipped')"><Icon name="forward" :size="12" /></button>
             </template>
-            <button v-else type="button" class="ghost icon" title="Reabrir esta etapa" @click="reopenItem(it)"><Icon name="undo" :size="12" /></button>
+            <button v-else type="button" class="ghost icon" :title="$t('Reabrir esta etapa')" @click="reopenItem(it)"><Icon name="undo" :size="12" /></button>
           </span>
         </li>
       </ol>
       <!-- o agente parou com etapas em aberto: o que aconteceu e o que dá para fazer -->
       <div v-if="checklistOpen && checklistStopped" class="cl-foot">
-        <span>O agente encerrou a resposta sem concluir {{ checklistPending === 1 ? 'esta etapa' : 'estas etapas' }}. Peça para continuar, ou encerre você mesmo cada uma (feita ou dispensada).</span>
-        <button type="button" class="small primary" @click="continueChecklist"><Icon name="play" :size="11" /> Continuar o checklist</button>
+        <span>{{ $t('O agente encerrou a resposta sem concluir') }} {{ checklistPending === 1 ? $t('esta etapa') : $t('estas etapas') }}{{ $t('. Peça para continuar, ou encerre você mesmo cada uma (feita ou dispensada).') }}</span>
+        <button type="button" class="small primary" @click="continueChecklist"><Icon name="play" :size="11" /> {{ $t('Continuar o checklist') }}</button>
       </div>
     </section>
     <footer class="composer" :class="{ drop: dragging, conversation: voiceCall }">
@@ -2541,8 +2540,8 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
       <div v-if="slashItems.length" class="slash">
         <button v-for="(c, i) in slashItems" :key="c.id" type="button" class="ghost slash-opt" :class="{ cur: i === slashIndex }" @mousedown.prevent @mouseenter="slashIndex = i" @click="runSlash(c)">
           <Icon :name="c.icon" :size="13" />
-          <strong>{{ c.label }}</strong>
-          <small class="ellipsis">{{ c.hint }}</small>
+          <strong>{{ $t(c.label) }}</strong>
+          <small class="ellipsis">{{ $t(c.hint) }}</small>
           <kbd>/{{ c.name }}</kbd>
         </button>
       </div>
@@ -2551,25 +2550,25 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
         <div v-for="(q, i) in queue" :key="q.id" class="queued" :title="q.body">
           <Icon name="list" :size="12" class="faint" />
           <span class="q-text ellipsis">{{ q.body }}</span>
-          <small class="faint">na fila{{ q.attachments.length ? ` · ${q.attachments.length} anexo${q.attachments.length === 1 ? '' : 's'}` : '' }}</small>
+          <small class="faint">{{ $t('na fila') }}{{ q.attachments.length ? ' ' + $t('· {value1} anexo{value2}', { value1: (q.attachments.length), value2: (q.attachments.length === 1 ? '' : 's') }) : '' }}</small>
           <span v-if="!q.managerTaskId" class="q-acts">
-            <button type="button" class="ghost qa now" :title="`Enviar esta agora: ${nowVerb}`" @click="sendQueuedNow(i)"><Icon name="zap" :size="12" /></button>
-            <button type="button" class="ghost qa" title="Voltar para o campo, para editar" @click="editQueued(i)"><Icon name="pencil" :size="11" /></button>
-            <button type="button" class="ghost qa" title="Descartar" @click="discardQueued(i)"><Icon name="x" :size="12" /></button>
+            <button type="button" class="ghost qa now" :title="$t('Enviar esta agora: {value1}', { value1: (nowVerb) })" @click="sendQueuedNow(i)"><Icon name="zap" :size="12" /></button>
+            <button type="button" class="ghost qa" :title="$t('Voltar para o campo, para editar')" @click="editQueued(i)"><Icon name="pencil" :size="11" /></button>
+            <button type="button" class="ghost qa" :title="$t('Descartar')" @click="discardQueued(i)"><Icon name="x" :size="12" /></button>
           </span>
         </div>
       </div>
-      <div v-if="dragging" class="drop-hint"><Icon name="paperclip" :size="16" /> Solte para anexar</div>
+      <div v-if="dragging" class="drop-hint"><Icon name="paperclip" :size="16" /> {{ $t('Solte para anexar') }}</div>
       <div v-if="pending.length" class="pending">
         <template v-for="(a, i) in pending" :key="a.path">
-          <span v-if="a.preview" class="thumb" :title="`${a.name}${a.size ? ` · ${sizeOf(a.size)}` : ''}: clique para ampliar`" @click="zoom = { src: a.preview, name: a.name }">
+          <span v-if="a.preview" class="thumb" :title="$t('{value1}{value2}: clique para ampliar', { value1: (a.name), value2: (a.size ? ` · ${sizeOf(a.size)}` : '') })" @click="zoom = { src: a.preview, name: a.name }">
             <img :src="a.preview" :alt="a.name" />
-            <button type="button" class="thumb-rm" title="Remover" @click.stop="removePending(i)"><Icon name="x" :size="11" /></button>
+            <button type="button" class="thumb-rm" :title="$t('Remover')" @click.stop="removePending(i)"><Icon name="x" :size="11" /></button>
           </span>
           <span v-else class="att" :title="`${a.path}${a.size ? ` · ${sizeOf(a.size)}` : ''}`">
             <Icon :name="a.kind === 'image' ? 'panel' : a.kind === 'audio' ? 'mic' : 'paperclip'" :size="12" />
             <span class="ellipsis">{{ a.name }}</span>
-            <button type="button" class="ghost rm" title="Remover" @click="removePending(i)"><Icon name="x" :size="11" /></button>
+            <button type="button" class="ghost rm" :title="$t('Remover')" @click="removePending(i)"><Icon name="x" :size="11" /></button>
           </span>
         </template>
       </div>
@@ -2578,56 +2577,56 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
           <Icon name="list" :size="12" />
           <span class="paste-text">
             <span class="ellipsis">{{ pastePreview(p.text) }}</span>
-            <small class="faint">Texto colado · {{ p.lines }} linhas · <a @click.prevent="pasteToField(i)">mostrar no campo</a></small>
+            <small class="faint">{{ $t('Texto colado ·') }} {{ p.lines }} {{ $t('linhas ·') }} <a @click.prevent="pasteToField(i)">{{ $t('mostrar no campo') }}</a></small>
           </span>
-          <button type="button" class="ghost rm" title="Remover" @click="pastes.splice(i, 1)"><Icon name="x" :size="11" /></button>
+          <button type="button" class="ghost rm" :title="$t('Remover')" @click="pastes.splice(i, 1)"><Icon name="x" :size="11" /></button>
         </span>
       </div>
       <p v-if="attachError" class="att-err">{{ attachError }}</p>
-      <p v-if="voiceError" class="att-err">Voz: {{ voiceError }} <button type="button" class="ghost" @click="voiceSetup = true">Configurar</button></p>
+      <p v-if="voiceError" class="att-err">{{ $t('Voz:') }} {{ voiceError }} <button type="button" class="ghost" @click="voiceSetup = true">{{ $t('Configurar') }}</button></p>
       <p v-if="dictation.error.value" class="att-err">{{ dictation.error.value }}</p>
       <textarea
         ref="box"
         v-model="draft"
         rows="1"
-        :placeholder="!running ? 'Faça qualquer coisa (/ abre os comandos)' : sendAction === 'now' ? `Agente trabalhando… Enter ${nowVerb}` : `Agente trabalhando… Enter põe na fila, ⌘Enter ${nowVerb}`"
+        :placeholder="!running ? $t('Faça qualquer coisa (/ abre os comandos)') : sendAction === 'now' ? $t('Agente trabalhando… Enter {value1}', { value1: (nowVerb) }) : $t('Agente trabalhando… Enter põe na fila, ⌘Enter {value1}', { value1: (nowVerb) })"
         :disabled="!info"
         @input="autosize"
         @keydown="onKey"
         @paste="onPaste"
       />
       <div class="row">
-        <button type="button" class="ghost icon attach" title="Anexar arquivos (ou arraste/cole na janela)" :disabled="!info" @click="pickFiles">
+        <button type="button" class="ghost icon attach" :title="$t('Anexar arquivos (ou arraste/cole na janela)')" :disabled="!info" @click="pickFiles">
           <Icon name="paperclip" :size="15" />
         </button>
         <ModelPicker v-model:provider="provider" v-model:model="model" v-model:effort="effort" :fast="codexFast" providers :lock-provider="!!sessionId" :known="known" :defaults="pickerDefaults" @update:fast="setCodexFast" />
         <div ref="modeRoot" class="mode-menu">
           <!-- só o ícone: o nome do modo fica na dica e no menu -->
-          <button type="button" class="chip mode-chip" :class="[`m-${mode}`, { on: modeOpen }]" :title="`${currentMode.label}: ${currentMode.hint}`" :aria-label="currentMode.label" @click="modeOpen = !modeOpen">
+          <button type="button" class="chip mode-chip" :class="[`m-${mode}`, { on: modeOpen }]" :title="`${$t(currentMode.label)}: ${$t(currentMode.hint)}`" :aria-label="$t(currentMode.label)" @click="modeOpen = !modeOpen">
             <Icon :name="currentMode.icon" :size="13" />
           </button>
           <div v-if="modeOpen" class="pop">
             <button v-for="m in MODES" :key="m.id" type="button" class="ghost opt" :class="{ cur: mode === m.id }" @click="setMode(m.id), (modeOpen = false)">
               <Icon :name="m.icon" :size="13" />
-              <span class="opt-text"><strong>{{ m.label }}</strong><small>{{ m.hint }}</small></span>
+              <span class="opt-text"><strong>{{ $t(m.label) }}</strong><small>{{ $t(m.hint) }}</small></span>
               <Icon v-if="mode === m.id" name="check" :size="13" class="ok" />
             </button>
           </div>
         </div>
         <span class="spacer" />
-        <button v-if="canDictate" type="button" class="ghost icon call-toggle" :class="{ on: voiceCall }" :disabled="!ready || voiceCallStarting" :title="voiceCall ? 'Encerrar ligação com este agente' : 'Ligar para este agente'" :aria-label="voiceCall ? 'Encerrar ligação com este agente' : 'Ligar para este agente'" :aria-pressed="voiceCall" @click="toggleVoiceCall"><Icon name="phone" :size="15" /></button>
+        <button v-if="canDictate" type="button" class="ghost icon call-toggle" :class="{ on: voiceCall }" :disabled="!ready || voiceCallStarting" :title="voiceCall ? $t('Encerrar ligação com este agente') : $t('Ligar para este agente')" :aria-label="voiceCall ? $t('Encerrar ligação com este agente') : $t('Ligar para este agente')" :aria-pressed="voiceCall" @click="toggleVoiceCall"><Icon name="phone" :size="15" /></button>
         <!-- ditado: um clique grava, outro transcreve para o campo -->
         <div v-if="canDictate && !voiceCall" class="dictate" :class="dictation.phase.value">
           <template v-if="dictation.phase.value === 'recording'">
-            <button type="button" class="ghost icon dict-x" title="Descartar a gravação" @click="dictation.cancel"><Icon name="x" :size="13" /></button>
+            <button type="button" class="ghost icon dict-x" :title="$t('Descartar a gravação')" @click="dictation.cancel"><Icon name="x" :size="13" /></button>
             <span class="dict-time mono">{{ dictation.time.value }}</span>
           </template>
-          <span v-if="dictation.phase.value === 'transcribing'" class="dict-time">Transcrevendo…</span>
+          <span v-if="dictation.phase.value === 'transcribing'" class="dict-time">{{ $t('Transcrevendo…') }}</span>
           <button
             type="button"
             class="icon mic"
             :disabled="dictation.phase.value === 'transcribing'"
-            :title="dictation.phase.value === 'recording' ? 'Terminar e transcrever' : dictation.phase.value === 'transcribing' ? 'Transcrevendo o áudio…' : 'Ditar: grava o microfone e escreve o texto no campo'"
+            :title="dictation.phase.value === 'recording' ? $t('Terminar e transcrever') : dictation.phase.value === 'transcribing' ? $t('Transcrevendo o áudio…') : $t('Ditar: grava o microfone e escreve o texto no campo')"
             @click="dictation.toggle"
           >
             <span v-if="dictation.phase.value === 'transcribing'" class="spinner" />
@@ -2635,27 +2634,27 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
           </button>
         </div>
         <template v-if="running">
-          <button v-if="!canCompose" type="button" class="icon send stop" title="Interromper" @click="stop"><Icon name="stop" :size="16" /></button>
+          <button v-if="!canCompose" type="button" class="icon send stop" :title="$t('Interromper')" @click="stop"><Icon name="stop" :size="16" /></button>
           <div v-else ref="sendRoot" class="send-split" :class="[`as-${effectiveSend}`, { on: sendOpen }]">
             <button type="button" class="send-main" :title="`${currentSend.hint} (${currentSend.keys})`" :disabled="!info" @click="sendAs(effectiveSend)">
-              <Icon :name="currentSend.icon" :size="13" /> {{ currentSend.label }}
+              <Icon :name="currentSend.icon" :size="13" /> {{ $t(currentSend.label) }}
             </button>
-            <button type="button" class="send-more" title="Escolher como enviar" @click="sendOpen = !sendOpen"><Icon name="chevron" :size="11" class="chev" /></button>
+            <button type="button" class="send-more" :title="$t('Escolher como enviar')" @click="sendOpen = !sendOpen"><Icon name="chevron" :size="11" class="chev" /></button>
             <div v-if="sendOpen" class="pop">
               <button v-for="a in SEND_ACTIONS" :key="a.id" type="button" class="ghost opt" :class="{ cur: sendAction === a.id }" @click="(sendAction = a.id), (sendOpen = false)">
                 <Icon :name="a.icon" :size="13" />
-                <span class="opt-text"><strong>{{ a.label }} <kbd>{{ a.keys }}</kbd></strong><small>{{ a.hint }}</small></span>
+                <span class="opt-text"><strong>{{ $t(a.label) }} <kbd>{{ a.keys }}</kbd></strong><small>{{ $t(a.hint) }}</small></span>
                 <Icon v-if="sendAction === a.id" name="check" :size="13" class="ok" />
               </button>
               <hr class="sep" />
               <button type="button" class="ghost opt" @click="(sendOpen = false), stop()">
                 <Icon name="stop" :size="13" />
-                <span class="opt-text"><strong>Interromper</strong><small>Para a resposta atual; o texto continua no campo</small></span>
+                <span class="opt-text"><strong>{{ $t('Interromper') }}</strong><small>{{ $t('Para a resposta atual; o texto continua no campo') }}</small></span>
               </button>
             </div>
           </div>
         </template>
-        <button v-else type="button" class="icon send primary" title="Enviar (Enter)" :disabled="!canCompose || !info" @click="send()"><Icon name="up" :size="16" /></button>
+        <button v-else type="button" class="icon send primary" :title="$t('Enviar (Enter)')" :disabled="!canCompose || !info" @click="send()"><Icon name="up" :size="16" /></button>
       </div>
       </div>
     </footer>
@@ -2664,19 +2663,19 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
     <!-- imagem anexada em tamanho maior: clique fora ou Esc fecha; o botão (ou ⌘C/Ctrl+C) copia a imagem -->
     <div v-if="zoom" class="zoom" @click="zoom = null">
       <img ref="zoomImg" :src="zoom.src" :alt="zoom.name" @click.stop />
-      <button type="button" class="zoom-copy" :class="zoomCopied ?? ''" title="Copiar a imagem (⌘C)" @click.stop="copyZoom">
+      <button type="button" class="zoom-copy" :class="zoomCopied ?? ''" :title="$t('Copiar a imagem (⌘C)')" @click.stop="copyZoom">
         <Icon :name="zoomCopied === 'ok' ? 'check' : 'clipboard'" :size="14" />
-        {{ zoomCopied === 'ok' ? 'Copiada' : zoomCopied === 'fail' ? 'Não deu para copiar' : 'Copiar imagem' }}
+        {{ zoomCopied === 'ok' ? $t('Copiada') : zoomCopied === 'fail' ? $t('Não deu para copiar') : $t('Copiar imagem') }}
       </button>
-      <button type="button" class="zoom-close" title="Fechar (Esc)" @click="zoom = null"><Icon name="x" :size="16" /></button>
+      <button type="button" class="zoom-close" :title="$t('Fechar (Esc)')" @click="zoom = null"><Icon name="x" :size="16" /></button>
     </div>
 
-    <Modal v-if="planOpen && planText" title="Plano" :width="760" @close="planOpen = false">
+    <Modal v-if="planOpen && planText" :title="$t('Plano')" :width="760" @close="planOpen = false">
       <div class="md plan-read" @click="onMdClick" v-html="md(planText, false)" />
       <template #footer>
-        <button type="button" class="ghost" @click="copyPlan"><Icon :name="planCopied ? 'check' : 'clipboard'" :size="13" /> {{ planCopied ? 'Copiado' : 'Copiar plano' }}</button>
-        <button type="button" class="ghost" @click="planOpen = false">Fechar</button>
-        <button type="button" class="primary" @click="startPlan(approveMode)">Implementar em "{{ MODES.find((m) => m.id === approveMode)?.label }}"</button>
+        <button type="button" class="ghost" @click="copyPlan"><Icon :name="planCopied ? 'check' : 'clipboard'" :size="13" /> {{ planCopied ? $t('Copiado') : $t('Copiar plano') }}</button>
+        <button type="button" class="ghost" @click="planOpen = false">{{ $t('Fechar') }}</button>
+        <button type="button" class="primary" @click="startPlan(approveMode)">{{ $t('Implementar em "') }}{{ $t(MODES.find((m) => m.id === approveMode)?.label ?? '') }}"</button>
       </template>
     </Modal>
     <VoiceSetupDialog v-if="voiceSetup" @close="closeVoiceSetup" />

@@ -7,6 +7,7 @@ import { runJsonTask } from './ai'
 import { suggestedParent } from './clone'
 import { findRoot, run } from './git'
 import { getSettings } from './settings'
+import { nativeText } from './i18n'
 
 /** Exportar e importar os serviços (a parte que toca disco e git; as regras estão em shared/servicesShare) */
 
@@ -30,9 +31,9 @@ export async function exportToFile(win: BrowserWindow, ids?: string[]): Promise<
   for (const s of services) if (s.cwd && !refs.has(s.cwd)) refs.set(s.cwd, await repoRef(s.cwd))
   const file = exportServices(services, (cwd) => refs.get(cwd) ?? null, os.homedir())
   const res = await dialog.showSaveDialog(win, {
-    title: 'Exportar serviços',
+    title: nativeText('Exportar serviços'),
     defaultPath: path.join(os.homedir(), 'ovseer-servicos.json'),
-    filters: [{ name: 'Serviços do Ovseer', extensions: ['json'] }]
+    filters: [{ name: nativeText('Serviços do Ovseer'), extensions: ['json'] }]
   })
   if (res.canceled || !res.filePath) return null
   writeFileSync(res.filePath, JSON.stringify(file, null, 2) + '\n', 'utf8')
@@ -42,9 +43,9 @@ export async function exportToFile(win: BrowserWindow, ids?: string[]): Promise<
 /** Abre um arquivo de serviços; devolve o conteúdo validado e a pasta raiz sugerida (onde ficam os projetos do usuário) */
 export async function pickImport(win: BrowserWindow): Promise<{ file: ServicesFile; root: string } | null> {
   const res = await dialog.showOpenDialog(win, {
-    title: 'Importar serviços',
+    title: nativeText('Importar serviços'),
     properties: ['openFile'],
-    filters: [{ name: 'Serviços do Ovseer', extensions: ['json'] }]
+    filters: [{ name: nativeText('Serviços do Ovseer'), extensions: ['json'] }]
   })
   if (res.canceled || !res.filePaths[0]) return null
   if (statSync(res.filePaths[0]).size > 2_000_000) throw new Error('Arquivo grande demais.')

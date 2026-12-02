@@ -7,6 +7,7 @@ import { promoteConversationIcons } from '../shared/repoGroups'
 
 const DEFAULTS: Settings = {
   theme: 'ovseer',
+  interfaceLanguage: 'system',
   ovseerUrl: 'https://ovseer.openflexi.com',
   ovseerWorkspaceId: null,
   branchPrefix: 'feature',

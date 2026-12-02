@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t as translate } from '../i18n'
 import { computed, reactive, ref, watch } from 'vue'
 import {
   clockLabel, COMPRESSION_LABELS, estimatedFileBytes, EXPORT_COMPRESSION_LEVELS, EXPORT_CONFIG, exportPlan, parseExportOptions, sizeLabel,
@@ -45,7 +46,7 @@ async function run() {
   try {
     // o processo principal pergunta onde salvar; null quando o usuário desiste
     done.value = await api.recordingExport(props.session.id, { ...options })
-    if (done.value) toast('Vídeo exportado.')
+    if (done.value) toast(translate('Vídeo exportado.'))
   } catch (e) {
     const message = cleanErr(e)
     if (message !== 'Exportação cancelada.') error.value = message
@@ -60,27 +61,27 @@ function close() {
 </script>
 
 <template>
-  <Modal title="Exportar gravação" :width="480" show-close @close="close">
+  <Modal :title="$t('Exportar gravação')" :width="480" show-close @close="close">
     <p class="what"><strong class="ellipsis">{{ session.label }}</strong><small class="faint">{{ clockLabel(session.durationMs) }} · {{ session.widthPx }}×{{ session.heightPx }}</small></p>
 
     <div class="group">
-      <span class="label">Velocidade</span>
-      <div class="chips" role="radiogroup" aria-label="Velocidade de exportação">
+      <span class="label">{{ $t('Velocidade') }}</span>
+      <div class="chips" role="radiogroup" :aria-label="$t('Velocidade de exportação')">
         <button v-for="speed in EXPORT_CONFIG.speeds" :key="speed" type="button" role="radio" class="chip" :class="{ on: speed === options.speed }" :aria-checked="speed === options.speed" :disabled="running" @click="options.speed = speed">{{ speedLabel(speed) }}</button>
       </div>
     </div>
 
     <div class="group">
-      <span class="label">Compactação <strong>{{ COMPRESSION_LABELS[options.compression].label }}</strong></span>
-      <input v-model.number="options.compression" type="range" min="0" :max="maxLevel" step="1" aria-label="Compactação" :disabled="running" />
-      <small class="faint hint">{{ COMPRESSION_LABELS[options.compression].hint }}</small>
+      <span class="label">{{ $t('Compactação') }} <strong>{{ $t(COMPRESSION_LABELS[options.compression].label) }}</strong></span>
+      <input v-model.number="options.compression" type="range" min="0" :max="maxLevel" step="1" :aria-label="$t('Compactação')" :disabled="running" />
+      <small class="faint hint">{{ $t(COMPRESSION_LABELS[options.compression].hint) }}</small>
     </div>
 
     <label class="zoom" :class="{ off: !session.clicks }">
       <input v-model="options.zoom" type="checkbox" :disabled="running || !session.clicks" />
       <span>
-        Zoom automático nos cliques
-        <small class="faint">{{ session.clicks ? `A imagem aproxima onde houve clique (${session.clicks} nesta gravação).` : 'Nenhum clique foi registrado nesta gravação.' }}</small>
+        {{ $t('Zoom automático nos cliques') }}
+        <small class="faint">{{ session.clicks ? $t('A imagem aproxima onde houve clique ({value1} nesta gravação).', { value1: (session.clicks) }) : $t('Nenhum clique foi registrado nesta gravação.') }}</small>
       </span>
     </label>
 
@@ -93,16 +94,16 @@ function close() {
     <p v-else-if="done" class="done">
       <Icon name="check" :size="14" />
       <span class="ellipsis" :title="done.path">{{ done.path.split('/').pop() }} · {{ sizeLabel(done.sizeBytes) }}</span>
-      <button type="button" class="ghost" @click="api.recordingRevealFile(done.path)">Mostrar no Finder</button>
+      <button type="button" class="ghost" @click="api.recordingRevealFile(done.path)">{{ $t('Mostrar no Finder') }}</button>
     </p>
     <p v-else-if="error" class="error">{{ error }}</p>
-    <p v-else-if="busyElsewhere" class="faint note">Outra gravação está sendo exportada.</p>
+    <p v-else-if="busyElsewhere" class="faint note">{{ $t('Outra gravação está sendo exportada.') }}</p>
 
     <template #footer>
-      <button v-if="running" type="button" @click="api.recordingCancelExport()">Cancelar exportação</button>
+      <button v-if="running" type="button" @click="api.recordingCancelExport()">{{ $t('Cancelar exportação') }}</button>
       <template v-else>
-        <button type="button" @click="close">Fechar</button>
-        <button type="button" class="primary" :disabled="starting || busyElsewhere" @click="run">{{ done ? 'Exportar de novo…' : 'Exportar…' }}</button>
+        <button type="button" @click="close">{{ $t('Fechar') }}</button>
+        <button type="button" class="primary" :disabled="starting || busyElsewhere" @click="run">{{ done ? $t('Exportar de novo…') : $t('Exportar…') }}</button>
       </template>
     </template>
   </Modal>

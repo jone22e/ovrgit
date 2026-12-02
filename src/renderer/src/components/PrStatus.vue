@@ -43,8 +43,8 @@ onUnmounted(() => document.removeEventListener('mousedown', onDoc))
 
 <template>
   <div v-if="pr" ref="root" class="pr">
-    <button class="chip" :class="tone" :title="`PR #${pr.number}: ${pr.title}`" @click="toggle">
-      <Icon name="branch" :size="13" /> PR #{{ pr.number }} · {{ stateLabel }}
+    <button class="chip" :class="tone" :title="$t('PR #{value1}: {value2}', { value1: (pr.number), value2: (pr.title) })" @click="toggle">
+      <Icon name="branch" :size="13" /> {{ $t('PR #') }}{{ pr.number }} · {{ stateLabel }}
       <span v-if="pr.state === 'open' || pr.state === 'draft'" class="dots">
         <i :class="pr.checks" :title="checksLabel" />
         <i :class="pr.review" :title="reviewLabel" />
@@ -53,24 +53,24 @@ onUnmounted(() => document.removeEventListener('mousedown', onDoc))
     <div v-if="open" class="pop">
       <strong class="t">{{ pr.title }}</strong>
       <ul>
-        <li><span class="d" :class="pr.state" /> {{ stateLabel }} em <span class="mono">{{ pr.base }}</span></li>
+        <li><span class="d" :class="pr.state" /> {{ stateLabel }} {{ $t('em') }} <span class="mono">{{ pr.base }}</span></li>
         <template v-if="pr.state === 'open' || pr.state === 'draft'">
           <li><span class="d" :class="pr.checks" /> {{ checksLabel }}</li>
           <li><span class="d" :class="pr.review" /> {{ reviewLabel }}</li>
-          <li v-if="pr.conflicts"><span class="d failing" /> Tem conflito com a {{ pr.base }}: baixe a {{ pr.base }} e resolva</li>
+          <li v-if="pr.conflicts"><span class="d failing" /> {{ $t('Tem conflito com a') }} {{ pr.base }}{{ $t(': baixe a') }} {{ pr.base }} {{ $t('e resolva') }}</li>
         </template>
       </ul>
       <div class="acts">
-        <button class="small" @click="api.openExternal(pr.url)"><Icon name="external" :size="13" /> Ver no GitHub</button>
+        <button class="small" @click="api.openExternal(pr.url)"><Icon name="external" :size="13" /> {{ $t('Ver no GitHub') }}</button>
         <span class="grow" />
         <button
           v-if="pr.state === 'open'"
           class="small primary"
           :disabled="pr.conflicts || !!state.busy"
-          :title="pr.conflicts ? 'Resolva o conflito antes' : 'Junta este trabalho na linha principal'"
+          :title="pr.conflicts ? $t('Resolva o conflito antes') : $t('Junta este trabalho na linha principal')"
           @click="(open = false), mergePr()"
         >
-          Juntar na {{ pr.base }}
+          {{ $t('Juntar na') }} {{ pr.base }}
         </button>
       </div>
     </div>
@@ -79,10 +79,10 @@ onUnmounted(() => document.removeEventListener('mousedown', onDoc))
     v-else-if="state.repo?.published && state.repo.branch && !['main', 'master', 'develop'].includes(state.repo.branch)"
     class="ask-review"
     :disabled="!!state.busy || state.repo.ahead > 0"
-    :title="state.repo.ahead > 0 ? 'Envie suas versões antes de pedir revisão' : 'Pede para a equipe revisar esta linha de trabalho (Pull Request)'"
+    :title="state.repo.ahead > 0 ? $t('Envie suas versões antes de pedir revisão') : $t('Pede para a equipe revisar esta linha de trabalho (Pull Request)')"
     @click="state.showPrDialog = true"
   >
-    <Icon name="branch" :size="14" /> Pedir revisão
+    <Icon name="branch" :size="14" /> {{ $t('Pedir revisão') }}
   </button>
 </template>
 

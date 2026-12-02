@@ -194,26 +194,26 @@ onUnmounted(() => offs.forEach((f) => f()))
     <header class="bar">
       <span class="tile" :class="st?.status"><Icon name="server" :size="15" /></span>
       <div class="head-text">
-        <span class="title ellipsis">{{ service?.name ?? 'Serviço' }}</span>
+        <span class="title ellipsis">{{ service?.name ?? $t('Serviço') }}</span>
         <span class="sub ellipsis" :title="service?.command">
           <span class="state" :class="st?.status"><i class="dot" />{{ statusText }}</span>
-          <template v-if="uptime"> · há {{ uptime }}</template>
-          <template v-if="st?.pid"> · pid {{ st.pid }}</template>
+          <template v-if="uptime"> {{ $t('· há') }} {{ uptime }}</template>
+          <template v-if="st?.pid"> {{ $t('· pid') }} {{ st.pid }}</template>
           <template v-if="folder"> · <Icon name="folder" :size="10" /> {{ folder }}</template>
         </span>
       </div>
       <span v-if="st?.ports?.length" class="ports">
-        <button v-for="p in st.ports" :key="p" type="button" class="port" :title="`Abrir http://localhost:${p}`" @click="api.openExternal(`http://localhost:${p}`)">:{{ p }}</button>
+        <button v-for="p in st.ports" :key="p" type="button" class="port" :title="$t('Abrir http://localhost:{value1}', { value1: (p) })" @click="api.openExternal(`http://localhost:${p}`)">:{{ p }}</button>
       </span>
       <span class="spacer" />
-      <div class="seg" role="group" aria-label="Modo de leitura">
-        <button type="button" :class="{ on: view === 'term' }" title="Terminal: a saída como ela é, com entrada para prompts" @click="view = 'term'"><Icon name="terminal" :size="12" /> Terminal</button>
-        <button type="button" :class="{ on: view === 'log' }" title="Modo interativo: cada linha lida (JSON e texto) com nível, hora e campos; filtro e busca" @click="view = 'log'"><Icon name="listChecks" :size="12" /> Interativo</button>
+      <div class="seg" role="group" :aria-label="$t('Modo de leitura')">
+        <button type="button" :class="{ on: view === 'term' }" :title="$t('Terminal: a saída como ela é, com entrada para prompts')" @click="view = 'term'"><Icon name="terminal" :size="12" /> Terminal</button>
+        <button type="button" :class="{ on: view === 'log' }" :title="$t('Modo interativo: cada linha lida (JSON e texto) com nível, hora e campos; filtro e busca')" @click="view = 'log'"><Icon name="listChecks" :size="12" /> {{ $t('Interativo') }}</button>
       </div>
-      <button type="button" class="ghost icon head-btn" title="Limpar a tela" @click="clearAll"><Icon name="trash" :size="13" /></button>
-      <button type="button" class="ghost icon head-btn" title="Acoplar: este terminal volta como aba do painel do Ovseer" @click="api.serviceReattach(id)"><Icon name="panelBottom" :size="13" /></button>
-      <button v-if="running" type="button" class="small stop" title="Parar o serviço" @click="stop"><Icon name="stop" :size="12" /> Parar</button>
-      <button v-else type="button" class="small primary" title="Iniciar o serviço" @click="start"><Icon name="play" :size="12" /> Iniciar</button>
+      <button type="button" class="ghost icon head-btn" :title="$t('Limpar a tela')" @click="clearAll"><Icon name="trash" :size="13" /></button>
+      <button type="button" class="ghost icon head-btn" :title="$t('Acoplar: este terminal volta como aba do painel do Ovseer')" @click="api.serviceReattach(id)"><Icon name="panelBottom" :size="13" /></button>
+      <button v-if="running" type="button" class="small stop" :title="$t('Parar o serviço')" @click="stop"><Icon name="stop" :size="12" /> {{ $t('Parar') }}</button>
+      <button v-else type="button" class="small primary" :title="$t('Iniciar o serviço')" @click="start"><Icon name="play" :size="12" /> {{ $t('Iniciar') }}</button>
     </header>
 
     <!-- o terminal fica montado mesmo escondido: guarda a saída e o cursor -->

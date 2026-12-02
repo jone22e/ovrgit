@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { interfaceLocale, t as translate } from '../i18n'
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import type { AgentAction, AgentSnapshot } from '@shared/types'
 import { ago } from '../ago'
@@ -39,7 +40,7 @@ const scheduleTitle = computed(() => {
   const summary = props.a.schedule
   if (!summary?.count) return ''
   const countText = summary.count === 1 ? '1 agendamento ativo' : `${summary.count} agendamentos ativos`
-  const next = summary.nextRunAt === null ? '' : `\nPróxima execução: ${new Date(summary.nextRunAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} (horário local)`
+  const next = summary.nextRunAt === null ? '' : `\nPróxima execução: ${new Date(summary.nextRunAt).toLocaleString(interfaceLocale.value, { dateStyle: 'short', timeStyle: 'short' })} (horário local)`
   return `${countText}${next}`
 })
 const group = computed(() => groupOf(state.settings?.repoGroups ?? [], props.a.cwd, props.a.extraDirs))
@@ -76,12 +77,12 @@ const tone = computed(() =>
 /** Ritmo do batimento: pela situação de fato (escrevendo não é um ritmo) */
 const hbTone = computed(() => (tone.value === 'writing' ? props.a.status : tone.value))
 const LABEL: Record<string, string> = { live: 'Rodando', stalled: 'Parado', waiting: 'Aguardando você', done: 'Concluído', error: 'Falhou', idle: 'Sem conversa', standby: 'Em espera', writing: 'Escrevendo' }
-const statusLabel = computed(() => LABEL[tone.value])
+const statusLabel = computed(() => translate(LABEL[tone.value]))
 const since = computed(() => {
   const a = props.a
-  if (a.status === 'live') return `há ${ago(props.now, a.startedAt ?? a.since)}`
-  if (a.status === 'waiting') return `há ${ago(props.now, a.since)}`
-  if (a.status === 'done' || a.status === 'error') return `há ${ago(props.now, a.since)}`
+  if (a.status === 'live') return translate('há {value1}', { value1: ago(props.now, a.startedAt ?? a.since) })
+  if (a.status === 'waiting') return translate('há {value1}', { value1: ago(props.now, a.since) })
+  if (a.status === 'done' || a.status === 'error') return translate('há {value1}', { value1: ago(props.now, a.since) })
   return ''
 })
 /** O que mostrar sob o selo: atividade, pergunta, plano, resumo ou erro */
@@ -90,11 +91,11 @@ const detail = computed(() => {
   if (writing.value) return a.draft ?? ''
   if (a.status === 'live') {
     if (props.stalled) return `Sem saída há ${ago(props.now, a.lastEventAt!)}${a.lastTool ? ` · último: ${a.lastTool}` : ''}`
-    return current.value?.text ?? a.activity ?? 'Trabalhando…'
+    return current.value?.text ?? a.activity ?? translate('Trabalhando…')
   }
-  if (a.status === 'waiting') return a.ask?.kind === 'plan' ? (a.ask.title ?? 'Plano pronto: aprovar a implementação?') : (a.ask?.text ?? a.note ?? 'Esperando a sua resposta')
-  if (a.status === 'error') return a.lastUser ? `Interrompido durante "${a.lastUser}"` : (a.error ?? 'Falhou')
-  if (tone.value === 'standby') return 'Pronto para a próxima tarefa da fila'
+  if (a.status === 'waiting') return a.ask?.kind === 'plan' ? (a.ask.title ?? translate('Plano pronto: aprovar a implementação?')) : (a.ask?.text ?? a.note ?? translate('Esperando a sua resposta'))
+  if (a.status === 'error') return a.lastUser ? `Interrompido durante "${a.lastUser}"` : (a.error ?? translate('Falhou'))
+  if (tone.value === 'standby') return translate('Pronto para a próxima tarefa da fila')
   // concluído e sem conversa: nada a dizer aqui (a conversa está ao lado)
   return ''
 })
@@ -119,8 +120,8 @@ const addSquares = computed(() => {
   return Math.max(f.add ? 1 : 0, Math.min(4 - (f.del ? 1 : 0), Math.round((4 * f.add) / total)))
 })
 /** Rodapé: modo e esforço da conversa */
-const modeLabel = computed(() => MODES.find((m) => m.id === props.a.mode)?.label ?? '')
-const effortLabel = computed(() => EFFORT_LABEL[props.a.effort] ?? '')
+const modeLabel = computed(() => translate(MODES.find((m) => m.id === props.a.mode)?.label ?? ''))
+const effortLabel = computed(() => translate(EFFORT_LABEL[props.a.effort] ?? ''))
 /** Rodando: tempo decorrido como relógio (m:ss, ou h:mm:ss) */
 const clock = computed(() => {
   const s = Math.max(0, Math.round((props.now - (props.a.startedAt ?? props.a.since)) / 1000))
@@ -132,7 +133,7 @@ const clock = computed(() => {
 /** Arquiva a conversa fechando a janela; trabalhando, confirma antes de interromper o agente */
 async function close() {
   if (props.a.status === 'live') {
-    const ok = await ask({ title: 'Arquivar a conversa?', message: 'O agente está trabalhando e será interrompido. A conversa fica em Conversas.', confirmLabel: 'Arquivar', danger: true })
+    const ok = await ask({ title: translate('Arquivar a conversa?'), message: translate('O agente está trabalhando e será interrompido. A conversa fica em Conversas.'), confirmLabel: translate('Arquivar'), danger: true })
     if (!ok) return
   }
   api.agentClose([props.a.uid]).catch(() => undefined)
@@ -238,7 +239,7 @@ function hostFromMenu(type: 'popOut' | 'dock') {
 async function newChat() {
   closeMenu()
   if (props.a.status === 'live') {
-    const ok = await ask({ title: 'Começar uma conversa nova?', message: 'O agente está trabalhando e será interrompido. A conversa atual fica em Conversas.', confirmLabel: 'Nova conversa', danger: true })
+    const ok = await ask({ title: translate('Começar uma conversa nova?'), message: translate('O agente está trabalhando e será interrompido. A conversa atual fica em Conversas.'), confirmLabel: translate('Nova conversa'), danger: true })
     if (!ok) return
   }
   emit('act', { type: 'newChat' })
@@ -286,31 +287,31 @@ async function saveRename() {
   <article class="acard" :class="[tone, { sel: selected, fresh, compact, pinned: a.pinned, 'has-draft': hasDraft }]" :data-uid="a.uid" @click="onClick" @contextmenu="onMenu">
     <span v-if="compact" class="list-avatar" :class="{ running: tone === 'live' }" :title="`${group?.name ?? a.project} · ${statusLabel}`"><RepoIcon :icon="workspaceIcon" :favicon="group ? null : projectIcons.get(a.cwd)" :group="!!group" :size="34" /><i :class="tone" /></span>
     <div v-if="compact" class="list-copy">
-      <input v-if="renaming" ref="renameInput" v-model="draft" type="text" class="rename" maxlength="120" placeholder="Título da conversa" @keydown.stop @keydown.enter.prevent="saveRename" @keydown.esc.prevent="cancelRename" @blur="saveRename" />
+      <input v-if="renaming" ref="renameInput" v-model="draft" type="text" class="rename" maxlength="120" :placeholder="$t('Título da conversa')" @keydown.stop @keydown.enter.prevent="saveRename" @keydown.esc.prevent="cancelRename" @blur="saveRename" />
       <span v-else class="list-heading">
         <strong class="list-title" :title="shownTitle">{{ shownTitle }}</strong>
-        <span v-if="hasDraft" class="draft-indicator" role="img" aria-label="Rascunho não enviado" :title="`Rascunho não enviado: ${a.draft}`"><Icon name="pencil" :size="12" /></span>
-        <Icon v-if="a.pinned" name="pin" :size="12" class="list-pin" title="Conversa fixada" />
-        <span v-if="a.status === 'live' && a.fast" class="fast-badge" title="Modo rápido 1,5x ativo nesta tarefa"><Icon name="zap" :size="11" />1,5x</span>
+        <span v-if="hasDraft" class="draft-indicator" role="img" :aria-label="$t('Rascunho não enviado')" :title="$t('Rascunho não enviado: {value1}', { value1: (a.draft) })"><Icon name="pencil" :size="12" /></span>
+        <Icon v-if="a.pinned" name="pin" :size="12" class="list-pin" :title="$t('Conversa fixada')" />
+        <span v-if="a.status === 'live' && a.fast" class="fast-badge" :title="$t('Modo rápido 1,5x ativo nesta tarefa')"><Icon name="zap" :size="11" />{{ $t('1,5x') }}</span>
       </span>
       <small class="list-meta"><span>{{ group?.name ?? a.project }} · {{ a.model }}</span><span v-if="detail" class="list-activity"> · {{ detail }}</span></small>
     </div>
     <div v-if="compact" class="list-stats">
       <slot name="children" />
-      <span v-if="a.files?.count" class="stats mono" :title="`${a.files.count} ${a.files.count === 1 ? 'arquivo alterado' : 'arquivos alterados'} · +${a.files.add} −${a.files.del} linhas`">
+      <span v-if="a.files?.count" class="stats mono" :title="$t('{value1} {value2} · +{value3} −{value4} linhas', { value1: (a.files.count), value2: (a.files.count === 1 ? 'arquivo alterado' : 'arquivos alterados'), value3: (a.files.add), value4: (a.files.del) })">
         <Icon name="pencil" :size="11" /> {{ a.files.count }}
         <span class="sq" aria-hidden="true"><i v-for="k in 4" :key="k" :class="k <= addSquares ? 'add' : 'del'" /></span>
       </span>
     </div>
-    <button v-if="compact && a.status === 'waiting'" type="button" class="list-review" @click.stop="emit('pick')">Revisar</button>
-    <button v-else-if="compact && a.status === 'error'" type="button" class="list-review error" @click.stop="emit('act', { type: 'retry' })">Retomar</button>
+    <button v-if="compact && a.status === 'waiting'" type="button" class="list-review" @click.stop="emit('pick')">{{ $t('Revisar') }}</button>
+    <button v-else-if="compact && a.status === 'error'" type="button" class="list-review error" @click.stop="emit('act', { type: 'retry' })">{{ $t('Retomar') }}</button>
     <span v-if="compact && (a.schedule?.count || a.context || hbTone !== 'idle')" class="list-vitals">
       <span v-if="a.schedule?.count" class="schedule-indicator" role="img" :aria-label="scheduleTitle" :title="scheduleTitle" tabindex="0"><Icon name="clock" :size="13" /></span>
       <ContextBattery v-if="a.context" :context="a.context" />
       <Heartbeat v-if="hbTone !== 'idle'" :tone="hbTone" />
     </span>
     <small v-if="compact && since" class="list-when">{{ since }}</small>
-    <button v-if="compact" type="button" class="list-more" title="Mais opções para este agente" @click.stop="onMenu"><Icon name="ellipsis" :size="18" /></button>
+    <button v-if="compact" type="button" class="list-more" :title="$t('Mais opções para este agente')" @click.stop="onMenu"><Icon name="ellipsis" :size="18" /></button>
     <div v-if="!compact" class="top">
       <span v-if="n !== null" class="num mono" :title="`⌘${n}: mostra esta conversa`">{{ n }}</span>
       <div class="ttl">
@@ -321,18 +322,18 @@ async function saveRename() {
           type="text"
           class="rename"
           maxlength="120"
-          placeholder="Título da conversa"
+          :placeholder="$t('Título da conversa')"
           @keydown.stop
           @keydown.enter.prevent="saveRename"
           @keydown.esc.prevent="cancelRename"
           @blur="saveRename"
         />
-        <strong v-else class="title" title="Botão direito: renomear e mais"><AgentLogo :source="a.provider" :size="13" class="logo" />{{ shownTitle }}</strong>
+        <strong v-else class="title" :title="$t('Botão direito: renomear e mais')"><AgentLogo :source="a.provider" :size="13" class="logo" />{{ shownTitle }}</strong>
         <small class="faint project"><RepoIcon :icon="workspaceIcon" :favicon="group ? null : projectIcons.get(a.cwd)" :group="!!group" :size="22" /><span class="ellipsis">{{ group?.name ?? a.project }} · {{ a.model }}</span></small>
       </div>
       <!-- rodando ou aguardando: anel de progresso (checklist feito/total; sem checklist, gira). Concluído e falhou: um selo pequeno -->
       <slot name="children" />
-      <span v-if="a.status === 'live' || a.status === 'waiting'" class="ring" :class="[tone, { indet: fraction === null }]" :title="checklist.length ? `${doneCount} de ${checklist.length} etapas` : statusLabel">
+      <span v-if="a.status === 'live' || a.status === 'waiting'" class="ring" :class="[tone, { indet: fraction === null }]" :title="checklist.length ? $t('{value1} de {value2} etapas', { value1: (doneCount), value2: (checklist.length) }) : statusLabel">
         <svg viewBox="0 0 36 36">
           <circle class="track" cx="18" cy="18" :r="RADIUS" />
           <circle class="bar" cx="18" cy="18" :r="RADIUS" :stroke-dasharray="CIRC" :stroke-dashoffset="dashOffset" />
@@ -349,14 +350,14 @@ async function saveRename() {
 
     <div v-if="!compact" class="status">
       <span class="pill" :class="tone"><span class="dot" />{{ statusLabel }}</span>
-      <span v-if="a.status === 'live' && a.fast" class="fast-badge" title="Modo rápido 1,5x ativo nesta tarefa"><Icon name="zap" :size="11" />1,5x</span>
-      <span v-if="a.status === 'live'" class="clock mono" :title="`Trabalhando há ${ago(now, a.startedAt ?? a.since)}`">{{ clock }}</span>
+      <span v-if="a.status === 'live' && a.fast" class="fast-badge" :title="$t('Modo rápido 1,5x ativo nesta tarefa')"><Icon name="zap" :size="11" />{{ $t('1,5x') }}</span>
+      <span v-if="a.status === 'live'" class="clock mono" :title="$t('Trabalhando há {value1}', { value1: (ago(now, a.startedAt ?? a.since)) })">{{ clock }}</span>
       <small v-else-if="since" class="faint">{{ since }}</small>
-      <span v-if="fresh" class="new">novo</span>
-      <span v-if="a.floating" class="float" title="Em janela própria (clique no cartão para trazê-la à frente)"><Icon name="external" :size="11" /></span>
+      <span v-if="fresh" class="new">{{ $t('novo') }}</span>
+      <span v-if="a.floating" class="float" :title="$t('Em janela própria (clique no cartão para trazê-la à frente)')"><Icon name="external" :size="11" /></span>
       <span class="gap" />
-      <span v-if="checklist.length" class="steps mono" :title="`${doneCount} de ${checklist.length} etapas concluídas`"><Icon name="listChecks" :size="11" /> {{ doneCount }}/{{ checklist.length }}</span>
-      <span v-if="a.files?.count" class="stats mono" :title="`${a.files.count} ${a.files.count === 1 ? 'arquivo alterado' : 'arquivos alterados'} · +${a.files.add} −${a.files.del} linhas`">
+      <span v-if="checklist.length" class="steps mono" :title="$t('{value1} de {value2} etapas concluídas', { value1: (doneCount), value2: (checklist.length) })"><Icon name="listChecks" :size="11" /> {{ doneCount }}/{{ checklist.length }}</span>
+      <span v-if="a.files?.count" class="stats mono" :title="$t('{value1} {value2} · +{value3} −{value4} linhas', { value1: (a.files.count), value2: (a.files.count === 1 ? 'arquivo alterado' : 'arquivos alterados'), value3: (a.files.add), value4: (a.files.del) })">
         <Icon name="pencil" :size="11" /> {{ a.files.count }}
         <span class="sq" aria-hidden="true"><i v-for="k in 4" :key="k" :class="k <= addSquares ? 'add' : 'del'" /></span>
       </span>
@@ -375,9 +376,9 @@ async function saveRename() {
     </ol>
 
     <div v-if="!compact" class="foot">
-      <button v-if="a.status === 'error'" class="small retry" title="Continua a tarefa de onde parou" @click.stop="emit('act', { type: 'retry' })">Retomar</button>
-      <button v-else-if="tone === 'stalled'" class="small nudge" title="Avisa o agente de que há pressa (o mesmo do Acelerar)" @click.stop="emit('act', { type: 'nudge' })">Cutucar</button>
-      <small v-else-if="a.status === 'waiting'" class="meta hint ellipsis">Clique para responder</small>
+      <button v-if="a.status === 'error'" class="small retry" :title="$t('Continua a tarefa de onde parou')" @click.stop="emit('act', { type: 'retry' })">{{ $t('Retomar') }}</button>
+      <button v-else-if="tone === 'stalled'" class="small nudge" :title="$t('Avisa o agente de que há pressa (o mesmo do Acelerar)')" @click.stop="emit('act', { type: 'nudge' })">{{ $t('Cutucar') }}</button>
+      <small v-else-if="a.status === 'waiting'" class="meta hint ellipsis">{{ $t('Clique para responder') }}</small>
       <small v-else class="faint meta ellipsis" :title="effortLabel ? `${modeLabel} · ${effortLabel}` : modeLabel">{{ modeLabel }}<template v-if="effortLabel"> · {{ effortLabel }}</template></small>
       <span class="gap">
         <span v-if="a.schedule?.count" class="schedule-indicator" role="img" :aria-label="scheduleTitle" :title="scheduleTitle" tabindex="0"><Icon name="clock" :size="13" /></span>
@@ -385,25 +386,25 @@ async function saveRename() {
         <Heartbeat v-if="hbTone !== 'idle'" :tone="hbTone" />
       </span>
       <span class="ctl">
-        <button v-if="a.canPin" class="ghost icon small pin" :class="{ pinned: a.pinned }" :title="a.pinned ? 'Soltar a conversa (sai da lista ao fechar)' : 'Fixar a conversa (fica na lista mesmo depois de fechada)'" @click.stop="emit('act', { type: 'pin' })"><Icon name="pin" :size="13" /></button>
+        <button v-if="a.canPin" class="ghost icon small pin" :class="{ pinned: a.pinned }" :title="a.pinned ? $t('Soltar a conversa (sai da lista ao fechar)') : $t('Fixar a conversa (fica na lista mesmo depois de fechada)')" @click.stop="emit('act', { type: 'pin' })"><Icon name="pin" :size="13" /></button>
       </span>
     </div>
     <!-- arquivar: no canto superior direito, sempre visível -->
-    <button v-if="!compact" class="ghost icon small close" :title="a.status === 'live' ? 'Arquivar a conversa (interrompe o agente)' : 'Arquivar a conversa (fica em Conversas)'" @click.stop="close"><Icon name="archive" :size="13" /></button>
+    <button v-if="!compact" class="ghost icon small close" :title="a.status === 'live' ? $t('Arquivar a conversa (interrompe o agente)') : $t('Arquivar a conversa (fica em Conversas)')" @click.stop="close"><Icon name="archive" :size="13" /></button>
     <!-- menu do botão direito, fixo no ponto do clique (no body, para não ser recortado pela lista) -->
     <Teleport to="body">
       <div v-if="menu" ref="menuEl" class="ctx" role="menu" :style="{ left: `${menu.left}px`, top: `${menu.top}px` }" @click.stop @contextmenu.prevent>
         <p class="where faint ellipsis">{{ shownTitle }}</p>
-        <button v-if="!selected && !a.floating" type="button" class="item" @click="pickFromMenu"><Icon name="columns" :size="14" /><span class="nm">Mostrar ao lado</span></button>
-        <button v-if="a.floating" type="button" class="item" @click="hostFromMenu('dock')"><Icon name="columns" :size="14" /><span class="nm">Trazer de volta para a área ao lado</span></button>
-        <button v-else type="button" class="item" @click="hostFromMenu('popOut')"><Icon name="external" :size="14" /><span class="nm">Abrir em janela</span></button>
-        <button type="button" class="item" @click="startRename"><Icon name="pencil" :size="14" /><span class="nm">Renomear…</span></button>
-        <button type="button" class="item" @click="openIconPicker"><Icon name="grid" :size="14" /><span class="nm">{{ group ? 'Ícone do grupo…' : 'Ícone do repositório…' }}</span></button>
-        <button v-if="a.canPin" type="button" class="item" @click="pinFromMenu"><Icon name="pin" :size="14" /><span class="nm">{{ a.pinned ? 'Soltar a conversa' : 'Fixar a conversa (fica na lista ao fechar)' }}</span></button>
-        <button v-if="a.status === 'done' && !fresh" type="button" class="item" @click="markUnreadFromMenu"><Icon name="eyeOff" :size="14" /><span class="nm">Marcar como não lida</span></button>
-        <button type="button" class="item" @click="newChat"><Icon name="compose" :size="14" /><span class="nm">Nova conversa com este agente</span></button>
+        <button v-if="!selected && !a.floating" type="button" class="item" @click="pickFromMenu"><Icon name="columns" :size="14" /><span class="nm">{{ $t('Mostrar ao lado') }}</span></button>
+        <button v-if="a.floating" type="button" class="item" @click="hostFromMenu('dock')"><Icon name="columns" :size="14" /><span class="nm">{{ $t('Trazer de volta para a área ao lado') }}</span></button>
+        <button v-else type="button" class="item" @click="hostFromMenu('popOut')"><Icon name="external" :size="14" /><span class="nm">{{ $t('Abrir em janela') }}</span></button>
+        <button type="button" class="item" @click="startRename"><Icon name="pencil" :size="14" /><span class="nm">{{ $t('Renomear…') }}</span></button>
+        <button type="button" class="item" @click="openIconPicker"><Icon name="grid" :size="14" /><span class="nm">{{ group ? $t('Ícone do grupo…') : $t('Ícone do repositório…') }}</span></button>
+        <button v-if="a.canPin" type="button" class="item" @click="pinFromMenu"><Icon name="pin" :size="14" /><span class="nm">{{ a.pinned ? $t('Soltar a conversa') : $t('Fixar a conversa (fica na lista ao fechar)') }}</span></button>
+        <button v-if="a.status === 'done' && !fresh" type="button" class="item" @click="markUnreadFromMenu"><Icon name="eyeOff" :size="14" /><span class="nm">{{ $t('Marcar como não lida') }}</span></button>
+        <button type="button" class="item" @click="newChat"><Icon name="compose" :size="14" /><span class="nm">{{ $t('Nova conversa com este agente') }}</span></button>
         <div class="sep" />
-        <button type="button" class="item" @click="closeFromMenu"><Icon name="archive" :size="14" /><span class="nm">{{ a.status === 'live' ? 'Arquivar (interrompe o agente)' : 'Arquivar a conversa' }}</span></button>
+        <button type="button" class="item" @click="closeFromMenu"><Icon name="archive" :size="14" /><span class="nm">{{ a.status === 'live' ? $t('Arquivar (interrompe o agente)') : $t('Arquivar a conversa') }}</span></button>
       </div>
     </Teleport>
     <RepoIconPicker v-if="iconTarget" :title="iconTarget.name" :current="currentIcon" @close="iconTarget = null" @choose="chooseIcon" />

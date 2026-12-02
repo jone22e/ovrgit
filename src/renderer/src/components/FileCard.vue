@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { interfaceLocale } from '../i18n'
 import { computed, onMounted, ref, watch } from 'vue'
 import type { FileInfo } from '@shared/types'
 import { artifactKind, formatSize, splitPath } from '@shared/artifacts'
@@ -24,8 +25,8 @@ const when = computed(() => {
   if (!info.value?.exists) return ''
   const d = new Date(info.value.mtime)
   const today = new Date().toDateString() === d.toDateString()
-  const hm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-  return today ? `hoje às ${hm}` : `${d.toLocaleDateString('pt-BR')} ${hm}`
+  const hm = d.toLocaleTimeString(interfaceLocale.value, { hour: '2-digit', minute: '2-digit' })
+  return today ? `hoje às ${hm}` : `${d.toLocaleDateString(interfaceLocale.value)} ${hm}`
 })
 async function load() {
   try {
@@ -47,14 +48,14 @@ watch(() => props.path, load)
       <span class="meta ellipsis" :title="path">
         <span class="type">{{ KIND_LABEL[kind] }}</span>
         <template v-if="info?.exists"><span class="sep" />{{ formatSize(info.size) }}<span class="sep" />{{ when }}</template>
-        <template v-else-if="info"><span class="sep" /><span class="bad">arquivo não encontrado</span></template>
+        <template v-else-if="info"><span class="sep" /><span class="bad">{{ $t('arquivo não encontrado') }}</span></template>
         <span class="sep" /><span class="where"><Icon name="folder" :size="11" /> {{ dir }}</span>
-        <template v-if="inProject"><span class="sep" /><span class="warn"><Icon name="alert" :size="11" /> fora de tmp/: cuidado para não versionar</span></template>
+        <template v-if="inProject"><span class="sep" /><span class="warn"><Icon name="alert" :size="11" /> {{ $t('fora de tmp/: cuidado para não versionar') }}</span></template>
       </span>
     </span>
     <span class="acts">
-      <button type="button" class="ghost reveal" :disabled="info ? !info.exists : false" title="Mostrar na pasta" @click="api.fileReveal(path)"><Icon name="folder" :size="13" /> Mostrar na pasta</button>
-      <button type="button" class="primary open" :disabled="info ? !info.exists : false" title="Abrir no aplicativo padrão" @click="api.fileOpen(path)"><Icon name="external" :size="13" /> Abrir</button>
+      <button type="button" class="ghost reveal" :disabled="info ? !info.exists : false" :title="$t('Mostrar na pasta')" @click="api.fileReveal(path)"><Icon name="folder" :size="13" /> {{ $t('Mostrar na pasta') }}</button>
+      <button type="button" class="primary open" :disabled="info ? !info.exists : false" :title="$t('Abrir no aplicativo padrão')" @click="api.fileOpen(path)"><Icon name="external" :size="13" /> {{ $t('Abrir') }}</button>
     </span>
   </div>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t as translate } from '../i18n'
 import { isPlanMode } from '@shared/checklist'
 import { onMounted, onUnmounted, ref } from 'vue'
 import { MODES, PROVIDER_LABEL } from '@shared/models'
@@ -53,7 +54,7 @@ async function openAgent() {
   if (!state.repo) return
   detected.value = await api.detectProviders().catch(() => detected.value)
   if (detected.value && !detected.value[provider.value]) {
-    toast(`${CLI_NAME[provider.value]} não foi encontrado neste computador.`)
+    toast(translate('{value1} não foi encontrado neste computador.', { value1: CLI_NAME[provider.value] }))
     return
   }
   opening.value = true
@@ -98,53 +99,53 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
-  <Modal title="Novo agente" :width="520" @close="emit('close')">
+  <Modal :title="$t('Novo agente')" :width="520" @close="emit('close')">
     <p class="where">
       <Icon name="folder" :size="13" class="faint" />
-      Trabalha em <strong>{{ state.repo?.name }}</strong>
+      {{ $t('Trabalha em') }} <strong>{{ state.repo?.name }}</strong>
       <span v-if="state.repo?.branch" class="faint"> · <Icon name="branch" :size="11" /> {{ state.repo.branch }}</span>
     </p>
     <div v-if="task" class="task">
       <Icon name="task" :size="14" class="faint" />
       <span class="task-text">
         <span><span class="key mono">{{ task.key }}</span> {{ task.title }}</span>
-        <small class="faint">O agente recebe o plano aprovado como primeira mensagem, e a linha de trabalho da tarefa é criada antes.</small>
+        <small class="faint">{{ $t('O agente recebe o plano aprovado como primeira mensagem, e a linha de trabalho da tarefa é criada antes.') }}</small>
       </span>
-      <button type="button" class="ghost icon small" title="Abrir sem tarefa" @click="task = null"><Icon name="x" :size="12" /></button>
+      <button type="button" class="ghost icon small" :title="$t('Abrir sem tarefa')" @click="task = null"><Icon name="x" :size="12" /></button>
     </div>
     <div v-if="brief" class="task">
       <Icon name="merge" :size="14" class="faint" />
       <span class="task-text">
-        <span>{{ brief.label }}</span>
-        <small class="faint">O agente recebe a lista de conflitos e a orientação de resolver sem commitar; você conclui pelo app.</small>
+        <span>{{ $t(brief.label) }}</span>
+        <small class="faint">{{ $t('O agente recebe a lista de conflitos e a orientação de resolver sem commitar; você conclui pelo app.') }}</small>
       </span>
-      <button type="button" class="ghost icon small" title="Abrir sem esse pedido" @click="brief = null"><Icon name="x" :size="12" /></button>
+      <button type="button" class="ghost icon small" :title="$t('Abrir sem esse pedido')" @click="brief = null"><Icon name="x" :size="12" /></button>
     </div>
 
     <ModelPicker v-model:provider="provider" v-model:model="model" v-model:effort="effort" v-model:fast="fast" inline providers :known="known" :defaults="defaults" />
     <p v-if="detected && !detected[provider]" class="bad">
-      {{ CLI_NAME[provider] }} não foi encontrado. {{ INSTALL[provider] }}
+      {{ CLI_NAME[provider] }} {{ $t('não foi encontrado.') }} {{ INSTALL[provider] }}
     </p>
 
     <div>
-      <div class="lbl">Permissões</div>
+      <div class="lbl">{{ $t('Permissões') }}</div>
       <div class="modes">
         <button v-for="m in START_MODES" :key="m.id" type="button" class="mode" :class="{ active: mode === m.id }" @click="mode = m.id">
           <span class="mode-ic"><Icon :name="m.icon" :size="14" /></span>
           <span class="mode-text">
-            <span class="name">{{ m.label }}</span>
-            <span class="hint">{{ m.hint }}</span>
+            <span class="name">{{ $t(m.label) }}</span>
+            <span class="hint">{{ $t(m.hint) }}</span>
           </span>
         </button>
       </div>
     </div>
 
     <template #footer>
-      <button @click="emit('close')">Cancelar</button>
+      <button @click="emit('close')">{{ $t('Cancelar') }}</button>
       <button class="primary" :disabled="opening" @click="openAgent">
         <span v-if="opening" class="spinner" />
         <Icon v-else name="bot" :size="14" />
-        Abrir agente
+        {{ $t('Abrir agente') }}
       </button>
     </template>
   </Modal>

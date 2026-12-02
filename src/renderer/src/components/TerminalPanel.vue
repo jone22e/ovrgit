@@ -671,7 +671,7 @@ onUnmounted(() => {
           @drop.prevent="onDrop"
           @dragend="onDragEnd"
           role="tab"
-          :title="t.spec.kind === 'service' ? `Serviço · ${t.title}` : t.spec.kind === 'ssh' ? `SSH · ${t.title}` : t.pinned ? `Terminal fixado · ${t.cwd ?? t.title}` : `Terminal local · ${t.title}`"
+          :title="t.spec.kind === 'service' ? $t('Serviço · {value1}', { value1: (t.title) }) : t.spec.kind === 'ssh' ? $t('SSH · {value1}', { value1: (t.title) }) : t.pinned ? $t('Terminal fixado · {value1}', { value1: (t.cwd ?? t.title) }) : $t('Terminal local · {value1}', { value1: (t.title) })"
           @click="selectTab(t.uid)"
           @mousedown.middle.prevent="closeTab(t.uid)"
         >
@@ -679,19 +679,19 @@ onUnmounted(() => {
           <!-- ícone e × no mesmo espaço fixo: trocar um pelo outro não muda a largura da aba -->
           <span class="slot">
             <Icon :name="t.pinned ? 'pin' : t.spec.kind === 'ssh' ? 'server' : t.spec.kind === 'service' ? 'play' : 'terminal'" :size="13" class="lead" :class="{ pinned: t.pinned, live: t.spec.kind === 'service' && !t.exited }" />
-            <button class="ghost close" title="Fechar aba" @click.stop="closeTab(t.uid)"><Icon name="x" :size="11" /></button>
+            <button class="ghost close" :title="$t('Fechar aba')" @click.stop="closeTab(t.uid)"><Icon name="x" :size="11" /></button>
           </span>
           <span class="name ellipsis">{{ t.title }}</span>
           <span class="kind-box" :class="{ live: t.spec.kind === 'service' && !t.exited }"><Icon :name="t.spec.kind === 'ssh' ? 'server' : t.spec.kind === 'service' ? 'play' : 'terminal'" :size="12" /></span>
         </div>
       </div>
-      <button class="ghost icon small" title="Novo terminal local" @click="openTab({ kind: 'local' })"><Icon name="plus" :size="14" /></button>
+      <button class="ghost icon small" :title="$t('Novo terminal local')" @click="openTab({ kind: 'local' })"><Icon name="plus" :size="14" /></button>
       <div ref="menuRoot" class="ssh-menu">
-        <button class="ghost icon small" :class="{ on: menuOpen }" title="Conexões SSH" @click="menuOpen = !menuOpen">
+        <button class="ghost icon small" :class="{ on: menuOpen }" :title="$t('Conexões SSH')" @click="menuOpen = !menuOpen">
           <Icon name="server" :size="14" />
         </button>
         <div v-if="menuOpen" class="pop">
-          <p v-if="!connections.length" class="faint empty">Nenhuma conexão salva.</p>
+          <p v-if="!connections.length" class="faint empty">{{ $t('Nenhuma conexão salva.') }}</p>
           <div class="conn-list">
             <template v-for="[g, list] in grouped" :key="g">
               <h6 v-if="g">{{ g }}</h6>
@@ -701,14 +701,14 @@ onUnmounted(() => {
                   <strong class="ellipsis">{{ c.name }}</strong>
                   <small class="faint mono ellipsis">{{ c.user ? `${c.user}@` : '' }}{{ c.host }}{{ c.port !== 22 ? `:${c.port}` : '' }}</small>
                 </span>
-                <button class="ghost edit" title="Editar" @click.stop="editConnection(c)"><Icon name="settings" :size="13" /></button>
+                <button class="ghost edit" :title="$t('Editar')" @click.stop="editConnection(c)"><Icon name="settings" :size="13" /></button>
               </div>
             </template>
           </div>
           <div class="add-row">
-            <button class="ghost add" @click="newConnection"><Icon name="plus" :size="13" /> Nova conexão SSH…</button>
-            <button class="ghost add imp" title="Trazer conexões do ~/.ssh/config ou de uma planilha" @click="(menuOpen = false), (state.showSshImport = true)">
-              Importar…
+            <button class="ghost add" @click="newConnection"><Icon name="plus" :size="13" /> {{ $t('Nova conexão SSH…') }}</button>
+            <button class="ghost add imp" :title="$t('Trazer conexões do ~/.ssh/config ou de uma planilha')" @click="(menuOpen = false), (state.showSshImport = true)">
+              {{ $t('Importar…') }}
             </button>
           </div>
         </div>
@@ -718,42 +718,42 @@ onUnmounted(() => {
           class="ghost icon small"
           :class="{ on: snipOpen }"
           :disabled="!activeTab"
-          title="Comandos salvos: execute com um clique na aba atual"
+          :title="$t('Comandos salvos: execute com um clique na aba atual')"
           @click="snipOpen = !snipOpen"
         >
           <Icon name="zap" :size="14" />
         </button>
         <div v-if="snipOpen" class="pop snip-pop">
-          <p v-if="!snippets.length && !snipForm" class="faint empty">Nenhum comando salvo ainda.</p>
+          <p v-if="!snippets.length && !snipForm" class="faint empty">{{ $t('Nenhum comando salvo ainda.') }}</p>
           <div v-for="sn in snippets" :key="sn.id" class="conn" :title="sn.command" @click="runSnippet(sn)">
             <Icon name="zap" :size="13" class="faint" />
             <span class="c-text">
               <strong class="ellipsis">{{ sn.name }}</strong>
               <small class="faint mono ellipsis">{{ sn.command }}</small>
             </span>
-            <span v-if="sn.connectionId" class="tag">desta conexão</span>
-            <button class="ghost edit" title="Remover" @click.stop="removeSnippet(sn.id)"><Icon name="x" :size="12" /></button>
+            <span v-if="sn.connectionId" class="tag">{{ $t('desta conexão') }}</span>
+            <button class="ghost edit" :title="$t('Remover')" @click.stop="removeSnippet(sn.id)"><Icon name="x" :size="12" /></button>
           </div>
           <form v-if="snipForm" class="snip-form" @submit.prevent="saveSnippet">
-            <input v-model="snipName" type="text" placeholder="Nome (ex.: Atualizar o servidor)" />
-            <input v-model="snipCmd" type="text" class="mono" placeholder="Comando (ex.: sudo make update)" spellcheck="false" />
-            <label v-if="activeConnId" class="only"><input v-model="snipOnlyHere" type="checkbox" /> Só nesta conexão</label>
+            <input v-model="snipName" type="text" :placeholder="$t('Nome (ex.: Atualizar o servidor)')" />
+            <input v-model="snipCmd" type="text" class="mono" :placeholder="$t('Comando (ex.: sudo make update)')" spellcheck="false" />
+            <label v-if="activeConnId" class="only"><input v-model="snipOnlyHere" type="checkbox" /> {{ $t('Só nesta conexão') }}</label>
             <div class="snip-acts">
-              <button type="button" class="small ghost" @click="snipForm = false">Cancelar</button>
-              <button type="submit" class="small primary" :disabled="!snipName.trim() || !snipCmd.trim()">Salvar</button>
+              <button type="button" class="small ghost" @click="snipForm = false">{{ $t('Cancelar') }}</button>
+              <button type="submit" class="small primary" :disabled="!snipName.trim() || !snipCmd.trim()">{{ $t('Salvar') }}</button>
             </div>
           </form>
-          <button v-else class="ghost add" @click="snipForm = true"><Icon name="plus" :size="13" /> Novo comando…</button>
+          <button v-else class="ghost add" @click="snipForm = true"><Icon name="plus" :size="13" /> {{ $t('Novo comando…') }}</button>
         </div>
       </div>
       <form v-if="searching" class="search" @submit.prevent="findNext()">
         <Icon name="search" :size="13" class="faint" />
-        <input ref="searchInput" v-model="searchText" type="text" placeholder="Buscar no terminal" spellcheck="false" @keydown.esc="closeSearch" @input="findNext()" />
-        <button type="button" class="ghost icon tiny" title="Anterior" @click="findNext(true)"><Icon name="up" :size="12" /></button>
-        <button type="submit" class="ghost icon tiny" title="Próximo (Enter)"><Icon name="down" :size="12" /></button>
-        <button type="button" class="ghost icon tiny" title="Fechar (Esc)" @click="closeSearch"><Icon name="x" :size="12" /></button>
+        <input ref="searchInput" v-model="searchText" type="text" :placeholder="$t('Buscar no terminal')" spellcheck="false" @keydown.esc="closeSearch" @input="findNext()" />
+        <button type="button" class="ghost icon tiny" :title="$t('Anterior')" @click="findNext(true)"><Icon name="up" :size="12" /></button>
+        <button type="submit" class="ghost icon tiny" :title="$t('Próximo (Enter)')"><Icon name="down" :size="12" /></button>
+        <button type="button" class="ghost icon tiny" :title="$t('Fechar (Esc)')" @click="closeSearch"><Icon name="x" :size="12" /></button>
       </form>
-      <button v-else class="ghost icon small" :disabled="!activeTab" :title="`Buscar no terminal (${isMac ? '⌘F' : 'Ctrl+Shift+F'})`" @click="openSearch">
+      <button v-else class="ghost icon small" :disabled="!activeTab" :title="$t('Buscar no terminal ({value1})', { value1: (isMac ? '⌘F' : 'Ctrl+Shift+F') })" @click="openSearch">
         <Icon name="search" :size="13" />
       </button>
       <span class="spacer" />
@@ -761,30 +761,30 @@ onUnmounted(() => {
         v-if="activeTab?.spec.kind === 'local'"
         class="ghost icon small"
         :class="{ pinned: activeTab.pinned }"
-        :title="activeTab.pinned ? 'Soltar esta aba' : 'Fixar esta aba: ela volta nesta pasta ao reabrir o terminal ou o app'"
+        :title="activeTab.pinned ? $t('Soltar esta aba') : $t('Fixar esta aba: ela volta nesta pasta ao reabrir o terminal ou o app')"
         @click="togglePin(activeTab)"
       >
         <Icon name="pin" :size="13" />
       </button>
-      <button v-if="activeTab" class="ghost icon small" :title="`Limpar a tela${isMac ? ' (⌘K no terminal)' : ''}`" @click="clearTab(activeTab)"><Icon name="trash" :size="13" /></button>
-      <button v-if="activeTab" class="ghost icon small" :class="{ on: activeTab.log }" :title="activeTab.log ? 'Voltar ao terminal' : 'Modo interativo: a saída lida linha a linha (nível, hora, campos), com filtro e busca'" @click="toggleLog(activeTab)"><Icon name="listChecks" :size="13" /></button>
+      <button v-if="activeTab" class="ghost icon small" :title="$t('Limpar a tela{value1}', { value1: (isMac ? ' (⌘K no terminal)' : '') })" @click="clearTab(activeTab)"><Icon name="trash" :size="13" /></button>
+      <button v-if="activeTab" class="ghost icon small" :class="{ on: activeTab.log }" :title="activeTab.log ? $t('Voltar ao terminal') : $t('Modo interativo: a saída lida linha a linha (nível, hora, campos), com filtro e busca')" @click="toggleLog(activeTab)"><Icon name="listChecks" :size="13" /></button>
       <template v-if="activeTab && isService(activeTab)">
-        <button v-if="!activeTab.exited" class="ghost icon small stop" title="Parar o serviço" @click="api.serviceStop(serviceIdOf(activeTab)!)"><Icon name="stop" :size="13" /></button>
-        <button v-else class="ghost icon small play" title="Iniciar o serviço" @click="api.serviceStart(serviceIdOf(activeTab)!)"><Icon name="play" :size="13" /></button>
-        <button class="ghost icon small" title="Desacoplar: o terminal do serviço vai para uma janela própria" @click="detach(activeTab)"><Icon name="external" :size="13" /></button>
+        <button v-if="!activeTab.exited" class="ghost icon small stop" :title="$t('Parar o serviço')" @click="api.serviceStop(serviceIdOf(activeTab)!)"><Icon name="stop" :size="13" /></button>
+        <button v-else class="ghost icon small play" :title="$t('Iniciar o serviço')" @click="api.serviceStart(serviceIdOf(activeTab)!)"><Icon name="play" :size="13" /></button>
+        <button class="ghost icon small" :title="$t('Desacoplar: o terminal do serviço vai para uma janela própria')" @click="detach(activeTab)"><Icon name="external" :size="13" /></button>
       </template>
       <template v-else>
-        <button v-if="activeTab && activeTab.termId !== null && !activeTab.exited" class="ghost icon small" title="Desacoplar: esta aba vai para uma janela própria (a sessão continua a mesma)" @click="detach(activeTab)"><Icon name="external" :size="13" /></button>
-        <button v-if="activeTab" class="ghost icon small" title="Reiniciar esta aba" @click="restart(activeTab)"><Icon name="refresh" :size="13" /></button>
+        <button v-if="activeTab && activeTab.termId !== null && !activeTab.exited" class="ghost icon small" :title="$t('Desacoplar: esta aba vai para uma janela própria (a sessão continua a mesma)')" @click="detach(activeTab)"><Icon name="external" :size="13" /></button>
+        <button v-if="activeTab" class="ghost icon small" :title="$t('Reiniciar esta aba')" @click="restart(activeTab)"><Icon name="refresh" :size="13" /></button>
       </template>
       <button
         class="ghost icon small"
-        :title="state.terminalMax ? 'Restaurar o tamanho do terminal' : 'Maximizar o terminal'"
+        :title="state.terminalMax ? $t('Restaurar o tamanho do terminal') : $t('Maximizar o terminal')"
         @click="setTerminalMax(!state.terminalMax)"
       >
         <Icon :name="state.terminalMax ? 'minimize' : 'maximize'" :size="13" />
       </button>
-      <button class="ghost icon small" title="Fechar o terminal (Ctrl+`)" @click="setShowTerminal(false)"><Icon name="x" :size="14" /></button>
+      <button class="ghost icon small" :title="$t('Fechar o terminal (Ctrl+`)')" @click="setShowTerminal(false)"><Icon name="x" :size="14" /></button>
     </header>
     <div ref="body" class="body">
       <div v-for="t in tabs" v-show="t.uid === active && !t.log" :key="t.uid" :ref="(el) => setHost(t.uid, el)" class="host" />

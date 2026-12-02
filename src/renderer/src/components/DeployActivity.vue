@@ -34,7 +34,7 @@ const activity = computed(() => {
     class="activity"
     :class="{ on: open, compact: dropdown }"
     :aria-expanded="dropdown ? !!open : undefined"
-    :title="`Deploy ${activity.project} · ${activity.progress}${activity.elapsed ? ` · ${activity.elapsed}` : ''} — ${dropdown ? (open ? 'Fechar menu de deploy' : 'Abrir menu de deploy') : 'Abrir deploys'}`"
+    :title="$t('Deploy {value1} · {value2}{value3} — {value4}', { value1: (activity.project), value2: (activity.progress), value3: (activity.elapsed ? ` · ${activity.elapsed}` : ''), value4: (dropdown ? (open ? 'Fechar menu de deploy' : 'Abrir menu de deploy') : 'Abrir deploys') })"
     @click="emit('click')"
   >
     <template v-if="dropdown">

@@ -1,4 +1,5 @@
 import { createApp } from 'vue'
+import { setupInterfaceLanguage, t } from './i18n'
 import App from './App.vue'
 import './styles.css'
 // Source Code Pro embutida: fonte padrão do terminal, igual no Mac e no Windows
@@ -15,6 +16,8 @@ const app = createApp(App)
 // erro dentro de um componente: mostra na barra de erro em vez de sumir com o componente em silêncio
 app.config.errorHandler = (err, _instance, info) => {
   console.error(err)
-  import('./store').then(({ state }) => (state.error = `Erro na interface (${info}): ${String((err as Error)?.message ?? err)}`))
+  import('./store').then(({ state }) => {
+    state.error = t('Erro na interface ({value1}): {value2}', { value1: info, value2: String((err as Error)?.message ?? err) })
+  })
 }
-app.mount('#app')
+void setupInterfaceLanguage(app).then(() => app.mount('#app'))

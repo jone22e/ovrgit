@@ -126,7 +126,7 @@ onUnmounted(() => document.removeEventListener('mousedown', onDoc))
     <button
       class="ghost trigger"
       :class="{ on: open }"
-      :title="`Trocar projeto (${mod}P)\n${state.repo?.root ?? ''}`"
+      :title="$t('Trocar projeto ({value1}P) {value2}', { value1: (mod), value2: (state.repo?.root ?? '') })"
       @click="open = !open"
     >
       <RepoIcon v-if="state.repo" :icon="iconOf(state.repo.root)" :favicon="projectIcons.get(state.repo.root)" :size="18" />
@@ -135,7 +135,7 @@ onUnmounted(() => document.removeEventListener('mousedown', onDoc))
     </button>
 
     <div v-if="open" class="pop" @keydown="onKey">
-      <input ref="input" v-model="query" type="text" placeholder="Filtrar projetos…" spellcheck="false" />
+      <input ref="input" v-model="query" type="text" :placeholder="$t('Filtrar projetos…')" spellcheck="false" />
       <ul v-if="items.length">
         <li
           v-for="(p, i) in items"
@@ -158,25 +158,25 @@ onUnmounted(() => document.removeEventListener('mousedown', onDoc))
               <span v-for="b in badges(p)" :key="b.t" class="bd" :class="b.c">{{ b.t }}</span>
             </span>
           </span>
-          <button type="button" class="ghost edit-icon" :title="iconOf(p) ? 'Trocar ícone' : 'Escolher ícone'" @click.stop="editingIcon = p"><Icon name="sparkles" :size="13" /></button>
+          <button type="button" class="ghost edit-icon" :title="iconOf(p) ? $t('Trocar ícone') : $t('Escolher ícone')" @click.stop="editingIcon = p"><Icon name="sparkles" :size="13" /></button>
           <button
             v-if="p !== state.repo?.root"
             class="ghost remove"
-            title="Remover da lista"
+            :title="$t('Remover da lista')"
             @click.stop="forgetProject(p)"
           >
             <Icon name="x" :size="12" />
           </button>
         </li>
       </ul>
-      <p v-else class="faint empty">Nenhum projeto encontrado.</p>
+      <p v-else class="faint empty">{{ $t('Nenhum projeto encontrado.') }}</p>
       <button class="ghost browse clone" @click="(open = false), (state.showClone = true)">
         <Icon name="down" :size="14" />
-        Clonar repositório…
+        {{ $t('Clonar repositório…') }}
       </button>
       <button class="ghost browse" @click="browse">
         <Icon name="folder" :size="14" />
-        Abrir outra pasta…
+        {{ $t('Abrir outra pasta…') }}
         <span class="kbd faint">{{ mod }}O</span>
       </button>
     </div>

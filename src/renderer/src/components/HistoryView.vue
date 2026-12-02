@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { count } from '@shared/plural'
-import { nextTick, onMounted, ref } from 'vue'
+import { interfaceLocale, count } from '../i18n'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import type { SavedChanges } from '@shared/types'
 import { api, dropSaved, editLastMessage, loadHistory, restoreSaved, state, undoLastCommit } from '../store'
 import DaySummaryCard from './DaySummaryCard.vue'
@@ -8,14 +8,14 @@ import Icon from './Icon.vue'
 
 onMounted(loadHistory)
 
-const rtf = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' })
+const rtf = computed(() => new Intl.RelativeTimeFormat(interfaceLocale.value, { numeric: 'auto' }))
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]
 ]
 function relative(iso: string): string {
   const diff = (new Date(iso).getTime() - Date.now()) / 1000
   const [unit, secs] = UNITS.find(([, s]) => Math.abs(diff) >= s) ?? ['second', 1]
-  return rtf.format(Math.round(diff / secs), unit)
+  return rtf.value.format(Math.round(diff / secs), unit)
 }
 
 // guardadas: abre/fecha a lista de arquivos
@@ -76,8 +76,8 @@ async function saveEdit() {
     <div class="inner">
       <DaySummaryCard />
       <section v-if="state.saved.length" class="saved">
-        <h3><Icon name="archive" :size="15" /> Guardadas</h3>
-        <p class="muted hint">Alterações que saíram da lista mas não foram perdidas. Recupere quando quiser.</p>
+        <h3><Icon name="archive" :size="15" /> {{ $t('Guardadas') }}</h3>
+        <p class="muted hint">{{ $t('Alterações que saíram da lista mas não foram perdidas. Recupere quando quiser.') }}</p>
         <article v-for="s in state.saved" :key="s.ref" class="saved-item" :class="s.kind">
           <div class="s-head" @click="toggleSaved(s)">
             <Icon :name="s.kind === 'trash' ? 'trash' : 'archive'" :size="15" class="s-ic" />
@@ -85,10 +85,10 @@ async function saveEdit() {
               <strong class="ellipsis">{{ s.label }}</strong>
               <small class="faint">{{ relative(s.date) }} · {{ count(s.files.length, 'arquivo', 'arquivos') }}</small>
             </div>
-            <button class="small" :disabled="!!state.busy" title="Traz as alterações de volta para a lista" @click.stop="restoreSaved(s)">
-              <Icon name="undo" :size="13" /> Recuperar
+            <button class="small" :disabled="!!state.busy" :title="$t('Traz as alterações de volta para a lista')" @click.stop="restoreSaved(s)">
+              <Icon name="undo" :size="13" /> {{ $t('Recuperar') }}
             </button>
-            <button class="ghost icon small danger" :disabled="!!state.busy" title="Apagar de vez (não dá para desfazer)" @click.stop="dropSaved(s)">
+            <button class="ghost icon small danger" :disabled="!!state.busy" :title="$t('Apagar de vez (não dá para desfazer)')" @click.stop="dropSaved(s)">
               <Icon name="trash" :size="13" />
             </button>
           </div>
@@ -99,9 +99,9 @@ async function saveEdit() {
       </section>
 
       <section>
-        <h3><Icon name="history" :size="15" /> Versões</h3>
-        <p class="muted hint">Cada versão é um ponto salvo do projeto. As mais novas ficam em cima.</p>
-        <div v-if="!state.history.length" class="empty faint">Nenhuma versão salva ainda.</div>
+        <h3><Icon name="history" :size="15" /> {{ $t('Versões') }}</h3>
+        <p class="muted hint">{{ $t('Cada versão é um ponto salvo do projeto. As mais novas ficam em cima.') }}</p>
+        <div v-if="!state.history.length" class="empty faint">{{ $t('Nenhuma versão salva ainda.') }}</div>
         <ol v-else>
           <li v-for="(c, i) in state.history" :key="c.hash" :class="{ local: c.local }">
             <span class="dot" />
@@ -109,8 +109,8 @@ async function saveEdit() {
               <template v-if="i === 0 && editing">
                 <form class="edit" @submit.prevent="saveEdit">
                   <input ref="editInput" v-model="draft" type="text" class="mono" @keydown.esc="editing = false" />
-                  <button type="submit" class="small primary">Salvar</button>
-                  <button type="button" class="small" @click="editing = false">Cancelar</button>
+                  <button type="submit" class="small primary">{{ $t('Salvar') }}</button>
+                  <button type="button" class="small" @click="editing = false">{{ $t('Cancelar') }}</button>
                 </form>
               </template>
               <div v-else class="subject ellipsis" :title="c.subject">
@@ -120,40 +120,40 @@ async function saveEdit() {
                 <span
                   class="where"
                   :class="{ local: c.local }"
-                  :title="c.local ? 'Esta versão ainda não foi enviada: só existe no seu computador' : 'Esta versão já está no servidor'"
+                  :title="c.local ? $t('Esta versão ainda não foi enviada: só existe no seu computador') : $t('Esta versão já está no servidor')"
                 >
                   <Icon :name="c.local ? 'monitor' : 'cloud'" :size="11" />
-                  {{ c.local ? 'Só no seu computador' : 'No servidor' }}
+                  {{ c.local ? $t('Só no seu computador') : $t('No servidor') }}
                 </span>
                 <span>{{ c.author }}</span>
-                <span :title="new Date(c.date).toLocaleString('pt-BR')">{{ relative(c.date) }}</span>
+                <span :title="new Date(c.date).toLocaleString(interfaceLocale)">{{ relative(c.date) }}</span>
                 <span class="mono">{{ c.short }}</span>
               </div>
             </div>
             <div v-if="explained[c.hash]" class="explain">
-              <p v-if="explained[c.hash].loading" class="faint"><span class="spinner" /> A IA está lendo esta versão…</p>
+              <p v-if="explained[c.hash].loading" class="faint"><span class="spinner" /> {{ $t('A IA está lendo esta versão…') }}</p>
               <p v-else-if="explained[c.hash].error" class="bad">{{ explained[c.hash].error }}</p>
               <p v-else class="expl-text"><Icon name="sparkles" :size="13" /> <span>{{ explained[c.hash].text }}</span></p>
             </div>
             <button
               v-if="state.settings?.provider !== 'none'"
               class="small ghost explain-btn"
-              :title="explained[c.hash]?.text ? 'Esconder a explicação' : 'A IA explica, em palavras simples, o que esta versão mudou'"
+              :title="explained[c.hash]?.text ? $t('Esconder a explicação') : $t('A IA explica, em palavras simples, o que esta versão mudou')"
               @click="explain(c.hash)"
             >
-              <Icon name="sparkles" :size="13" /> {{ explained[c.hash]?.text ? 'Esconder' : 'Explicar' }}
+              <Icon name="sparkles" :size="13" /> {{ explained[c.hash]?.text ? $t('Esconder') : $t('Explicar') }}
             </button>
             <div v-if="i === 0 && c.local && !c.merge && !editing && !state.repo?.operation" class="acts">
-              <button class="small ghost" :disabled="!!state.busy" title="Trocar a descrição desta versão" @click="startEdit(c.subject)">
-                <Icon name="pencil" :size="13" /> Editar
+              <button class="small ghost" :disabled="!!state.busy" :title="$t('Trocar a descrição desta versão')" @click="startEdit(c.subject)">
+                <Icon name="pencil" :size="13" /> {{ $t('Editar') }}
               </button>
               <button
                 class="small ghost"
                 :disabled="!!state.busy"
-                title="Desfazer esta versão: as alterações voltam para a lista (nada é apagado)"
+                :title="$t('Desfazer esta versão: as alterações voltam para a lista (nada é apagado)')"
                 @click="undoLastCommit(c.subject)"
               >
-                <Icon name="undo" :size="13" /> Desfazer
+                <Icon name="undo" :size="13" /> {{ $t('Desfazer') }}
               </button>
             </div>
           </li>

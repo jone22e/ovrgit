@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t as translate } from '../i18n'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import type { SshConnection } from '@shared/types'
 import { api, ask, deleteSshConnection, openTerminalTab, saveSshConnection, state } from '../store'
@@ -98,9 +99,9 @@ async function save(connect: boolean) {
 async function remove() {
   if (!editing) return
   const ok = await ask({
-    title: 'Remover conexão?',
-    message: `A conexão "${editing.name}" sai da lista. Nada muda no servidor nem nas suas chaves.`,
-    confirmLabel: 'Remover',
+    title: translate('Remover conexão?'),
+    message: translate('A conexão "{value1}" sai da lista. Nada muda no servidor nem nas suas chaves.', { value1: editing.name }),
+    confirmLabel: translate('Remover'),
     danger: true
   })
   if (!ok) return
@@ -110,66 +111,66 @@ async function remove() {
 </script>
 
 <template>
-  <Modal :title="editing ? 'Editar conexão SSH' : 'Nova conexão SSH'" :width="480" @close="emit('close')">
+  <Modal :title="editing ? $t('Editar conexão SSH') : $t('Nova conexão SSH')" :width="480" @close="emit('close')">
     <form class="form" @submit.prevent="save(true)">
       <div class="row">
         <label class="field grow">
-          <span>Nome</span>
-          <input ref="first" v-model="name" type="text" placeholder="Produção Ovseer" />
+          <span>{{ $t('Nome') }}</span>
+          <input ref="first" v-model="name" type="text" :placeholder="$t('Produção Ovseer')" />
         </label>
         <label class="field group">
-          <span>Grupo <em>opcional</em></span>
-          <input v-model="group" type="text" list="ssh-groups" placeholder="ex.: Clientes" />
+          <span>{{ $t('Grupo') }} <em>{{ $t('opcional') }}</em></span>
+          <input v-model="group" type="text" list="ssh-groups" :placeholder="$t('ex.: Clientes')" />
           <datalist id="ssh-groups"><option v-for="g in knownGroups" :key="g" :value="g" /></datalist>
         </label>
       </div>
       <div class="row">
         <label class="field grow">
-          <span>Host</span>
-          <input v-model="host" type="text" class="mono" placeholder="10.20.4.200 ou servidor.exemplo.com" spellcheck="false" :class="{ bad: host && !hostOk }" />
+          <span>{{ $t('Host') }}</span>
+          <input v-model="host" type="text" class="mono" :placeholder="$t('10.20.4.200 ou servidor.exemplo.com')" spellcheck="false" :class="{ bad: host && !hostOk }" />
         </label>
         <label class="field port">
-          <span>Porta</span>
+          <span>{{ $t('Porta') }}</span>
           <input v-model.number="port" type="text" inputmode="numeric" class="mono" :class="{ bad: !portOk }" />
         </label>
       </div>
       <label class="field">
-        <span>Usuário</span>
-        <input v-model="user" type="text" class="mono" placeholder="ubuntu" spellcheck="false" list="ssh-users" :class="{ bad: !userOk }" />
+        <span>{{ $t('Usuário') }}</span>
+        <input v-model="user" type="text" class="mono" :placeholder="$t('ubuntu')" spellcheck="false" list="ssh-users" :class="{ bad: !userOk }" />
         <datalist id="ssh-users">
           <option v-for="u in knownUsers" :key="u" :value="u" />
         </datalist>
       </label>
       <label class="field">
-        <span>Chave privada <em>opcional</em></span>
+        <span>{{ $t('Chave privada') }} <em>{{ $t('opcional') }}</em></span>
         <select class="key-select" :value="identityFile" @change="onKeyChange">
-          <option value="">Padrão (~/.ssh/config e agente)</option>
-          <optgroup v-if="usedKeys.length" label="Usadas em outras conexões">
+          <option value="">{{ $t('Padrão (~/.ssh/config e agente)') }}</option>
+          <optgroup v-if="usedKeys.length" :label="$t('Usadas em outras conexões')">
             <option v-for="k in usedKeys" :key="k.path" :value="k.path">
               {{ keyName(k.path) }} · {{ k.names.join(', ') }}
             </option>
           </optgroup>
-          <optgroup v-if="newKeys.length" label="Encontradas em ~/.ssh">
+          <optgroup v-if="newKeys.length" :label="$t('Encontradas em ~/.ssh')">
             <option v-for="k in newKeys" :key="k" :value="k">{{ keyName(k) }}</option>
           </optgroup>
           <option v-if="customKey" :value="customKey">{{ keyName(customKey) }}</option>
-          <option :value="PICK">Outro arquivo…</option>
+          <option :value="PICK">{{ $t('Outro arquivo…') }}</option>
         </select>
         <small v-if="identityFile" class="faint mono path">{{ shortPath(identityFile) }}</small>
       </label>
       <label class="field">
-        <span>Pasta ao conectar <em>opcional</em></span>
-        <input v-model="remoteDir" type="text" class="mono" placeholder="/home/apps/ovseer" spellcheck="false" />
+        <span>{{ $t('Pasta ao conectar') }} <em>{{ $t('opcional') }}</em></span>
+        <input v-model="remoteDir" type="text" class="mono" :placeholder="$t('/home/apps/ovseer')" spellcheck="false" />
       </label>
       <p class="faint preview mono">{{ preview }}</p>
-      <p class="faint note">A senha nunca é salva: se o servidor pedir, digite no terminal.</p>
+      <p class="faint note">{{ $t('A senha nunca é salva: se o servidor pedir, digite no terminal.') }}</p>
     </form>
     <template #footer>
-      <button v-if="editing" type="button" class="ghost danger" @click="remove"><Icon name="x" :size="13" /> Remover</button>
+      <button v-if="editing" type="button" class="ghost danger" @click="remove"><Icon name="x" :size="13" /> {{ $t('Remover') }}</button>
       <span class="grow" />
-      <button type="button" @click="emit('close')">Cancelar</button>
-      <button type="button" :disabled="!valid" @click="save(false)">Salvar</button>
-      <button type="button" class="primary" :disabled="!valid" @click="save(true)">Salvar e conectar</button>
+      <button type="button" @click="emit('close')">{{ $t('Cancelar') }}</button>
+      <button type="button" :disabled="!valid" @click="save(false)">{{ $t('Salvar') }}</button>
+      <button type="button" class="primary" :disabled="!valid" @click="save(true)">{{ $t('Salvar e conectar') }}</button>
     </template>
   </Modal>
 </template>

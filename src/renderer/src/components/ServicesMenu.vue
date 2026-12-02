@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { count } from '@shared/plural'
+import { t as translate, count } from '../i18n'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type { AwsStatus, Service, ServiceState } from '@shared/types'
 import { api, openTerminalTab, state, toast } from '../store'
@@ -72,7 +72,7 @@ async function awsLogin() {
   awsBusy.value = 'login'
   try {
     aws.value = await api.awsLogin(aws.value.profile)
-    if (aws.value.session?.ok) toast('Conectado à AWS.')
+    if (aws.value.session?.ok) toast(translate('Conectado à AWS.'))
   } catch (e) {
     toast(cleanErr(e))
   } finally {
@@ -131,7 +131,7 @@ async function terminateExternal(id: string, pid: number) {
   endingExternal.value = pid
   try {
     await api.serviceTerminateExternal(id, pid)
-    toast(`Encerramento solicitado para o túnel externo PID ${pid}.`)
+    toast(translate('Encerramento solicitado para o túnel externo PID {value1}.', { value1: pid }))
   } catch (e) {
     toast(cleanErr(e))
   } finally {
@@ -153,7 +153,7 @@ async function startAll() {
     }
   }
   startingAll.value = false
-  if (failed.length) toast(`Não deu para iniciar: ${failed.join(', ')}`)
+  if (failed.length) toast(translate('Não deu para iniciar: {value1}', { value1: failed.join(', ') }))
 }
 /** "Interromper todos": só os serviços locais; a conexão com a AWS fica como está */
 const stoppingAll = ref(false)
@@ -170,7 +170,7 @@ async function restartAll() {
   restartingAll.value = true
   try {
     const failed = await restartRunningServices(api, [...services.value])
-    if (failed.length) toast(`Não deu para reiniciar: ${failed.join(', ')}`)
+    if (failed.length) toast(translate('Não deu para reiniciar: {value1}', { value1: failed.join(', ') }))
   } catch (e) {
     toast(cleanErr(e))
   } finally {
@@ -200,76 +200,76 @@ onUnmounted(() => {
 
 <template>
   <div ref="root" class="services nodrag">
-    <button class="ghost icon" :class="{ on: open, live: running.length, warning: external.length }" :title="external.length ? `${external.length} túnel(is) SSM fora do Ovseer` : running.length ? count(running.length, 'serviço rodando', 'serviços rodando') : 'Serviços'" @click="toggle">
+    <button class="ghost icon" :class="{ on: open, live: running.length, warning: external.length }" :title="external.length ? $t('{value1} túnel(is) SSM fora do Ovseer', { value1: (external.length) }) : running.length ? count(running.length, 'serviço rodando', 'serviços rodando') : $t('Serviços')" @click="toggle">
       <Icon name="server" />
       <span v-if="external.length" class="count alert-count">{{ external.length }}</span>
       <span v-else-if="running.length" class="count">{{ running.length }}</span>
     </button>
     <div v-if="open" class="menu">
       <div class="head">
-        <strong>Serviços</strong>
+        <strong>{{ $t('Serviços') }}</strong>
         <span class="head-right">
-          <button type="button" class="ghost icon bulk-action start-all" :disabled="bulkBusy || !!busy || !stopped.length" aria-label="Iniciar todos" :title="startingAll ? 'Iniciando…' : `Iniciar todos: ${stopped.length} serviços parados`" @click="startAll">
+          <button type="button" class="ghost icon bulk-action start-all" :disabled="bulkBusy || !!busy || !stopped.length" :aria-label="$t('Iniciar todos')" :title="startingAll ? $t('Iniciando…') : $t('Iniciar todos: {value1} serviços parados', { value1: (stopped.length) })" @click="startAll">
             <span v-if="startingAll" class="spinner" />
             <Icon v-else name="play" :size="13" />
           </button>
-          <button type="button" class="ghost icon bulk-action restart-all" :disabled="bulkBusy || !!busy || !running.length" aria-label="Reiniciar os ligados" :title="restartingAll ? 'Reiniciando…' : `Reiniciar os ${running.length} serviços ligados`" @click="restartAll">
+          <button type="button" class="ghost icon bulk-action restart-all" :disabled="bulkBusy || !!busy || !running.length" :aria-label="$t('Reiniciar os ligados')" :title="restartingAll ? $t('Reiniciando…') : $t('Reiniciar os {value1} serviços ligados', { value1: (running.length) })" @click="restartAll">
             <span v-if="restartingAll" class="spinner" />
             <Icon v-else name="refresh" :size="13" />
           </button>
-          <button type="button" class="ghost icon bulk-action stop-all" :disabled="bulkBusy || !!busy || !running.length" aria-label="Interromper todos" :title="stoppingAll ? 'Interrompendo…' : `Interromper todos: ${running.length} serviços rodando (a AWS fica como está)`" @click="stopAll">
+          <button type="button" class="ghost icon bulk-action stop-all" :disabled="bulkBusy || !!busy || !running.length" :aria-label="$t('Interromper todos')" :title="stoppingAll ? $t('Interrompendo…') : $t('Interromper todos: {value1} serviços rodando (a AWS fica como está)', { value1: (running.length) })" @click="stopAll">
             <span v-if="stoppingAll" class="spinner" />
             <Icon v-else name="stop" :size="13" />
           </button>
-          <small class="faint">{{ running.length ? `${running.length} rodando` : 'nenhum rodando' }}</small>
+          <small class="faint">{{ running.length ? $t('{value1} rodando', { value1: (running.length) }) : $t('nenhum rodando') }}</small>
         </span>
       </div>
       <template v-if="external.length">
-        <h6 class="sec alert-heading">Túneis fora do Ovseer</h6>
+        <h6 class="sec alert-heading">{{ $t('Túneis fora do Ovseer') }}</h6>
         <div v-for="item in external.slice(0, 4)" :key="`${item.id}-${item.pid}`" class="row external-row">
           <span class="dot exited" />
-          <span class="name ellipsis" :title="`${item.name} · PID ${item.pid}`">{{ item.name }}</span>
+          <span class="name ellipsis" :title="$t('{value1} · PID {value2}', { value1: (item.name), value2: (item.pid) })">{{ item.name }}</span>
           <small class="side faint">PID {{ item.pid }}</small>
-          <button type="button" class="ghost end-external" :disabled="endingExternal !== null" @click="terminateExternal(item.id, item.pid)">Encerrar</button>
+          <button type="button" class="ghost end-external" :disabled="endingExternal !== null" @click="terminateExternal(item.id, item.pid)">{{ $t('Encerrar') }}</button>
         </div>
-        <small v-if="external.length > 4" class="faint extra-external">+{{ external.length - 4 }} outros processos</small>
+        <small v-if="external.length > 4" class="faint extra-external">+{{ external.length - 4 }} {{ $t('outros processos') }}</small>
       </template>
       <!-- busca no topo, acima da conta; filtra os serviços locais -->
       <label v-if="services.length > 3" class="search">
         <Icon name="search" :size="12" class="faint" />
-        <input ref="searchEl" v-model="query" type="text" placeholder="Buscar por nome, porta ou comando" spellcheck="false" @keydown.esc="open = false" />
+        <input ref="searchEl" v-model="query" type="text" :placeholder="$t('Buscar por nome, porta ou comando')" spellcheck="false" @keydown.esc="open = false" />
       </label>
       <!-- versão compacta: uma linha por item; à direita, o estado ou as portas (links) e as ações -->
-      <h6 class="sec">Conta</h6>
+      <h6 class="sec">{{ $t('Conta') }}</h6>
       <div class="row aws" :class="{ running: awsOk }">
         <span class="dot" :class="awsOk ? 'running' : aws?.installed && aws.profile ? 'exited' : ''" />
         <span class="name ellipsis">AWS</span>
-        <small class="side faint ellipsis" :title="aws?.session && !aws.session.ok ? aws.session.error : awsLine">{{ awsLine || 'conexão com a AWS' }}</small>
+        <small class="side faint ellipsis" :title="aws?.session && !aws.session.ok ? aws.session.error : awsLine">{{ awsLine || $t('conexão com a AWS') }}</small>
         <span v-if="awsBusy === 'login'" class="spinner" />
-        <button v-if="awsBusy === 'login'" type="button" class="ghost icon small" title="Cancelar o login" @click="api.awsCancelLogin()"><Icon name="x" :size="12" /></button>
-        <button v-else-if="awsOk && awsCanLogin" type="button" class="ghost icon small" title="Encerrar a sessão da AWS" :disabled="!!awsBusy" @click="awsLogout"><Icon name="stop" :size="12" /></button>
-        <button v-else-if="awsCanLogin" type="button" class="ghost icon small play" title="Entrar na AWS (abre o navegador)" :disabled="!!awsBusy" @click="awsLogin"><Icon name="play" :size="12" /></button>
-        <button type="button" class="ghost icon small" title="Configurações da AWS" @click="awsSettings"><Icon name="settings" :size="12" /></button>
+        <button v-if="awsBusy === 'login'" type="button" class="ghost icon small" :title="$t('Cancelar o login')" @click="api.awsCancelLogin()"><Icon name="x" :size="12" /></button>
+        <button v-else-if="awsOk && awsCanLogin" type="button" class="ghost icon small" :title="$t('Encerrar a sessão da AWS')" :disabled="!!awsBusy" @click="awsLogout"><Icon name="stop" :size="12" /></button>
+        <button v-else-if="awsCanLogin" type="button" class="ghost icon small play" :title="$t('Entrar na AWS (abre o navegador)')" :disabled="!!awsBusy" @click="awsLogin"><Icon name="play" :size="12" /></button>
+        <button type="button" class="ghost icon small" :title="$t('Configurações da AWS')" @click="awsSettings"><Icon name="settings" :size="12" /></button>
       </div>
-      <h6 class="sec">Serviços locais</h6>
+      <h6 class="sec">{{ $t('Serviços locais') }}</h6>
       <div class="rows">
-      <p v-if="!services.length" class="faint none">Nenhum serviço cadastrado.</p>
-      <p v-else-if="!ordered.length" class="faint none">Nenhum serviço com esse nome.</p>
+      <p v-if="!services.length" class="faint none">{{ $t('Nenhum serviço cadastrado.') }}</p>
+      <p v-else-if="!ordered.length" class="faint none">{{ $t('Nenhum serviço com esse nome.') }}</p>
       <div v-for="s in ordered" :key="s.id" class="row" :class="stateOf(s.id)?.status">
         <span class="dot" :class="stateOf(s.id)?.status" />
         <span class="name ellipsis" :title="s.command">{{ s.name }}</span>
         <!-- portas: links para http://localhost:porta -->
         <span v-if="portsOf(s.id).length" class="side ports">
-          <a v-for="p in portsOf(s.id).slice(0, 3)" :key="p" class="port" href="#" :title="`Abrir http://localhost:${p}`" @click.prevent="api.openExternal(`http://localhost:${p}`)">:{{ p }}</a>
+          <a v-for="p in portsOf(s.id).slice(0, 3)" :key="p" class="port" href="#" :title="$t('Abrir http://localhost:{value1}', { value1: (p) })" @click.prevent="api.openExternal(`http://localhost:${p}`)">:{{ p }}</a>
           <small v-if="portsOf(s.id).length > 3" class="faint" :title="portsOf(s.id).slice(3).map((p) => `:${p}`).join(' ')">+{{ portsOf(s.id).length - 3 }}</small>
         </span>
-        <small v-else class="side faint ellipsis" :title="stateOf(s.id)?.lastLine">{{ stateOf(s.id)?.status === 'running' ? (stateOf(s.id)?.lastLine || 'rodando') : stateOf(s.id)?.status === 'exited' ? 'encerrado' : 'parado' }}</small>
-        <button v-if="stateOf(s.id)?.status === 'running'" type="button" class="ghost icon small" title="Parar" :disabled="bulkBusy || !!busy" @click="stop(s)"><Icon name="stop" :size="12" /></button>
-        <button v-else type="button" class="ghost icon small play" title="Iniciar" :disabled="bulkBusy || !!busy" @click="start(s)"><Icon name="play" :size="12" /></button>
-        <button type="button" class="ghost icon small" title="Ver o terminal (aba no painel)" @click="(open = false), openTerminalTab({ kind: 'service', serviceId: s.id })"><Icon name="terminal" :size="12" /></button>
+        <small v-else class="side faint ellipsis" :title="stateOf(s.id)?.lastLine">{{ stateOf(s.id)?.status === 'running' ? (stateOf(s.id)?.lastLine || $t('rodando')) : stateOf(s.id)?.status === 'exited' ? $t('encerrado') : $t('parado') }}</small>
+        <button v-if="stateOf(s.id)?.status === 'running'" type="button" class="ghost icon small" :title="$t('Parar')" :disabled="bulkBusy || !!busy" @click="stop(s)"><Icon name="stop" :size="12" /></button>
+        <button v-else type="button" class="ghost icon small play" :title="$t('Iniciar')" :disabled="bulkBusy || !!busy" @click="start(s)"><Icon name="play" :size="12" /></button>
+        <button type="button" class="ghost icon small" :title="$t('Ver o terminal (aba no painel)')" @click="(open = false), openTerminalTab({ kind: 'service', serviceId: s.id })"><Icon name="terminal" :size="12" /></button>
       </div>
       </div>
-      <button type="button" class="ghost item" @click="manage"><Icon name="settings" :size="13" /> Gerenciar serviços…</button>
+      <button type="button" class="ghost item" @click="manage"><Icon name="settings" :size="13" /> {{ $t('Gerenciar serviços…') }}</button>
     </div>
   </div>
 </template>

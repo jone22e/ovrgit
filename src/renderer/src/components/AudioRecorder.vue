@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t as translate } from '../i18n'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { api } from '../store'
 import Icon from './Icon.vue'
@@ -45,7 +46,7 @@ function stopStream() {
 async function openSetup() {
   error.value = null
   if (!(await api.requestMicrophone())) {
-    error.value = 'Acesso ao microfone negado. Libere em Ajustes do Sistema → Privacidade → Microfone.'
+    error.value = translate('Acesso ao microfone negado. Libere em Ajustes do Sistema → Privacidade → Microfone.')
     return
   }
   try {
@@ -56,7 +57,7 @@ async function openSetup() {
     deviceId.value = devices.value.find((d) => d.deviceId === 'default')?.deviceId ?? devices.value[0]?.deviceId ?? ''
     phase.value = 'setup'
   } catch {
-    error.value = 'Nenhum microfone disponível.'
+    error.value = translate('Nenhum microfone disponível.')
   }
 }
 
@@ -81,7 +82,7 @@ async function start() {
       audio: deviceId.value ? { deviceId: { exact: deviceId.value } } : true
     })
   } catch {
-    error.value = 'Não foi possível usar esse microfone.'
+    error.value = translate('Não foi possível usar esse microfone.')
     return
   }
   const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported(t))
@@ -147,42 +148,42 @@ onUnmounted(() => {
   <div class="audio" :class="phase">
     <div class="head">
       <Icon name="mic" :size="15" class="accent" />
-      <strong>Explicação em áudio</strong>
-      <span class="opt">opcional</span>
+      <strong>{{ $t('Explicação em áudio') }}</strong>
+      <span class="opt">{{ $t('opcional') }}</span>
       <span class="spacer" />
       <button v-if="phase === 'idle'" type="button" class="small" @click="openSetup">
-        <Icon name="mic" :size="14" /> Gravar áudio
+        <Icon name="mic" :size="14" /> {{ $t('Gravar áudio') }}
       </button>
-      <button v-else-if="phase === 'done'" type="button" class="small ghost danger" @click="discard">Remover</button>
+      <button v-else-if="phase === 'done'" type="button" class="small ghost danger" @click="discard">{{ $t('Remover') }}</button>
     </div>
-    <p v-if="phase === 'idle'" class="muted hint">Grave uma explicação complementar sobre o que será feito.</p>
+    <p v-if="phase === 'idle'" class="muted hint">{{ $t('Grave uma explicação complementar sobre o que será feito.') }}</p>
 
     <template v-if="phase === 'setup' || phase === 'recording'">
       <label class="mic">
         <Icon name="mic" :size="14" class="faint" />
         <select v-model="deviceId" :disabled="phase === 'recording'">
-          <option v-for="d in devices" :key="d.deviceId" :value="d.deviceId">{{ d.label || 'Microfone' }}</option>
+          <option v-for="d in devices" :key="d.deviceId" :value="d.deviceId">{{ d.label || $t('Microfone') }}</option>
         </select>
       </label>
       <div class="stage">
         <template v-if="phase === 'setup'">
           <span class="bubble"><Icon name="mic" :size="22" /></span>
-          <strong>Pronto para gravar</strong>
-          <span class="muted">Fale normalmente. Você poderá ouvir antes de enviar.</span>
+          <strong>{{ $t('Pronto para gravar') }}</strong>
+          <span class="muted">{{ $t('Fale normalmente. Você poderá ouvir antes de enviar.') }}</span>
         </template>
         <template v-else>
           <div class="bars">
             <i v-for="(l, i) in levels" :key="i" :style="{ transform: `scaleY(${l})` }" />
           </div>
-          <span class="rec"><span class="dot" /> Gravando · {{ time }}</span>
+          <span class="rec"><span class="dot" /> {{ $t('Gravando ·') }} {{ time }}</span>
         </template>
       </div>
       <div class="actions">
-        <button type="button" class="small" @click="cancelSetup">Cancelar</button>
+        <button type="button" class="small" @click="cancelSetup">{{ $t('Cancelar') }}</button>
         <button v-if="phase === 'setup'" type="button" class="small primary" @click="start">
-          <Icon name="mic" :size="14" /> Iniciar gravação
+          <Icon name="mic" :size="14" /> {{ $t('Iniciar gravação') }}
         </button>
-        <button v-else type="button" class="small primary stop" @click="stop"><span class="sq" /> Parar</button>
+        <button v-else type="button" class="small primary stop" @click="stop"><span class="sq" /> {{ $t('Parar') }}</button>
       </div>
     </template>
 

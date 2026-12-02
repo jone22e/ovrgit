@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { interfaceLocale } from '../i18n'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { RemoteRepo } from '@shared/types'
 import { api, openCloned } from '../store'
@@ -30,10 +31,10 @@ const filtered = computed(() => {
 const sep = computed(() => (parent.value.includes('\\') ? '\\' : '/'))
 const target = computed(() => (parent.value && name.value ? `${parent.value.replace(/[\\/]+$/, '')}${sep.value}${name.value}` : ''))
 const canClone = computed(() => !!url.value.trim() && !!parent.value && !!name.value.trim() && !running.value)
-const rtf = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' })
+const rtf = computed(() => new Intl.RelativeTimeFormat(interfaceLocale.value, { numeric: 'auto' }))
 const ago = (iso: string) => {
   const days = Math.round((new Date(iso).getTime() - Date.now()) / 86400000)
-  return Math.abs(days) < 1 ? 'hoje' : Math.abs(days) < 30 ? rtf.format(days, 'day') : rtf.format(Math.round(days / 30), 'month')
+  return Math.abs(days) < 1 ? 'hoje' : Math.abs(days) < 30 ? rtf.value.format(days, 'day') : rtf.value.format(Math.round(days / 30), 'month')
 }
 
 watch(url, (u) => {
@@ -89,46 +90,46 @@ async function cancel() {
 </script>
 
 <template>
-  <Modal title="Clonar repositório" :width="600" @close="cancel">
-    <p class="muted intro">Faz uma cópia de um projeto do servidor no seu computador, para você trabalhar nele.</p>
+  <Modal :title="$t('Clonar repositório')" :width="600" @close="cancel">
+    <p class="muted intro">{{ $t('Faz uma cópia de um projeto do servidor no seu computador, para você trabalhar nele.') }}</p>
 
     <section v-if="loadingRepos || repos">
-      <h5>Seus repositórios no GitHub</h5>
-      <p v-if="loadingRepos" class="faint msg"><span class="spinner" /> Buscando…</p>
+      <h5>{{ $t('Seus repositórios no GitHub') }}</h5>
+      <p v-if="loadingRepos" class="faint msg"><span class="spinner" /> {{ $t('Buscando…') }}</p>
       <template v-else>
         <div class="search">
           <Icon name="search" :size="13" class="faint" />
-          <input v-model="query" type="text" placeholder="Buscar repositório" spellcheck="false" :disabled="running" />
+          <input v-model="query" type="text" :placeholder="$t('Buscar repositório')" spellcheck="false" :disabled="running" />
         </div>
         <ul class="repos">
           <li v-for="r in filtered" :key="r.name" :class="{ on: picked?.name === r.name }" @click="!running && pick(r)">
             <Icon :name="r.private ? 'lock' : 'folder'" :size="14" class="faint" />
             <span class="r-text">
               <strong class="ellipsis">{{ r.name }}</strong>
-              <small class="faint ellipsis">{{ r.description || 'sem descrição' }} · atualizado {{ ago(r.updatedAt) }}</small>
+              <small class="faint ellipsis">{{ r.description || $t('sem descrição') }} {{ $t('· atualizado') }} {{ ago(r.updatedAt) }}</small>
             </span>
             <Icon v-if="picked?.name === r.name" name="check" :size="14" class="check" />
           </li>
-          <li v-if="!filtered.length" class="faint empty">Nenhum repositório encontrado.</li>
+          <li v-if="!filtered.length" class="faint empty">{{ $t('Nenhum repositório encontrado.') }}</li>
         </ul>
       </template>
     </section>
 
     <label class="field">
-      <span>{{ repos ? 'Ou cole o endereço' : 'Endereço do repositório' }}</span>
+      <span>{{ repos ? $t('Ou cole o endereço') : $t('Endereço do repositório') }}</span>
       <input ref="urlInput" v-model="url" type="text" class="mono" placeholder="https://github.com/empresa/projeto.git" spellcheck="false" :disabled="running" />
     </label>
 
     <div class="row">
       <label class="field grow">
-        <span>Pasta de destino</span>
+        <span>{{ $t('Pasta de destino') }}</span>
         <div class="folder">
           <input v-model="parent" type="text" class="mono" spellcheck="false" :disabled="running" />
-          <button type="button" :disabled="running" @click="chooseFolder">Escolher…</button>
+          <button type="button" :disabled="running" @click="chooseFolder">{{ $t('Escolher…') }}</button>
         </div>
       </label>
       <label class="field name">
-        <span>Nome da pasta</span>
+        <span>{{ $t('Nome da pasta') }}</span>
         <input v-model="name" type="text" class="mono" spellcheck="false" :disabled="running" @input="nameTouched = true" />
       </label>
     </div>
@@ -141,9 +142,9 @@ async function cancel() {
     <p v-if="error" class="bad">{{ error }}</p>
 
     <template #footer>
-      <button @click="cancel">{{ running ? 'Cancelar cópia' : 'Cancelar' }}</button>
+      <button @click="cancel">{{ running ? $t('Cancelar cópia') : $t('Cancelar') }}</button>
       <button class="primary" :disabled="!canClone" @click="start">
-        <span v-if="running" class="spinner" /><Icon v-else name="down" :size="14" /> Clonar e abrir
+        <span v-if="running" class="spinner" /><Icon v-else name="down" :size="14" /> {{ $t('Clonar e abrir') }}
       </button>
     </template>
   </Modal>

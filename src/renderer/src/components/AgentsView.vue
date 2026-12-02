@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { interfaceLocale, t as translate } from '../i18n'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
@@ -78,7 +79,7 @@ async function reopenAllPinned() {
 async function unpin(h: AgentHistoryItem) {
   await api.agentPin(h.sessionId, false).catch(() => undefined)
   pinnedHistory.value = pinnedHistory.value.filter((x) => x.sessionId !== h.sessionId)
-  toast('Conversa solta.')
+  toast(translate('Conversa solta.'))
 }
 /** Situação gravada da conversa fechada (fechada não trabalha: "rodando" vira interrompida) */
 const closedStatus = (h: AgentHistoryItem) => (h.status === 'live' ? 'stopped' : h.status === 'waiting' || h.status === 'done' || h.status === 'error' ? h.status : '')
@@ -185,16 +186,16 @@ const readDoneShown = computed(() => doneShown.value.filter((a) => !isNew(a)))
 const freshShown = computed(() => fresh.value.filter(pass))
 const standbyShown = computed(() => standby.value.filter(pass))
 const listSections = computed(() => [
-  { key: 'new', kind: 'new', label: 'Novas conversas', agents: freshShown.value },
-  { key: 'attention', kind: 'attention', label: 'Precisa de você', agents: needYouShown.value },
-  { key: 'live', kind: 'live', label: 'Rodando', agents: runningShown.value },
+  { key: 'new', kind: 'new', label: translate('Novas conversas'), agents: freshShown.value },
+  { key: 'attention', kind: 'attention', label: translate('Precisa de você'), agents: needYouShown.value },
+  { key: 'live', kind: 'live', label: translate('Rodando'), agents: runningShown.value },
   ...[
-    { key: 'unread', label: 'Concluídos não lidos', agents: unreadDoneShown.value },
-    { key: 'done', label: 'Concluídos', agents: readDoneShown.value }
-  ].flatMap((section) => groupAgentsByDate(section.agents, now.value).map((group) => ({
-    key: `${section.key}-${group.date}`, kind: section.key, label: `${section.label} · ${group.label}`, agents: group.agents
+    { key: 'unread', label: translate('Concluídos não lidos'), agents: unreadDoneShown.value },
+    { key: 'done', label: translate('Concluídos'), agents: readDoneShown.value }
+  ].flatMap((section) => groupAgentsByDate(section.agents, now.value, interfaceLocale.value).map((group) => ({
+    key: `${section.key}-${group.date}`, kind: section.key, label: `${section.label} · ${translate(group.label)}`, agents: group.agents
   }))),
-  { key: 'idle', kind: 'idle', label: 'Disponíveis', agents: standbyShown.value }
+  { key: 'idle', kind: 'idle', label: translate('Disponíveis'), agents: standbyShown.value }
 ])
 
 // ---------- seleção e teclado: setas navegam, Enter abre, ⌘1–9 traz a janela para a frente ----------
@@ -388,43 +389,43 @@ function pick(a: AgentSnapshot) {
 <template>
   <div ref="root" class="agents orch">
     <div class="toolbar">
-      <button class="primary new-agent" :disabled="!state.repo" title="Novo agente de IA neste projeto (⌘⇧N)" @click="openNewAgent()"><Icon name="plus" :size="14" /> Novo agente</button>
+      <button class="primary new-agent" :disabled="!state.repo" :title="$t('Novo agente de IA neste projeto (⌘⇧N)')" @click="openNewAgent()"><Icon name="plus" :size="14" /> {{ $t('Novo agente') }}</button>
       <span class="gap" />
-      <div class="view-switch" role="group" aria-label="Visualização dos agentes">
-        <button type="button" class="ghost icon" :class="{ on: !compactList }" title="Cartões de agentes" aria-label="Cartões de agentes" :aria-pressed="!compactList" @click="setCompactList(false)"><Icon name="grid" :size="14" /></button>
-        <button type="button" class="ghost icon" :class="{ on: compactList }" title="Lista compacta de agentes" aria-label="Lista compacta de agentes" :aria-pressed="compactList" @click="setCompactList(true)"><Icon name="list" :size="14" /></button>
+      <div class="view-switch" role="group" :aria-label="$t('Visualização dos agentes')">
+        <button type="button" class="ghost icon" :class="{ on: !compactList }" :title="$t('Cartões de agentes')" :aria-label="$t('Cartões de agentes')" :aria-pressed="!compactList" @click="setCompactList(false)"><Icon name="grid" :size="14" /></button>
+        <button type="button" class="ghost icon" :class="{ on: compactList }" :title="$t('Lista compacta de agentes')" :aria-label="$t('Lista compacta de agentes')" :aria-pressed="compactList" @click="setCompactList(true)"><Icon name="list" :size="14" /></button>
       </div>
     </div>
 
     <div ref="bodyEl" class="body" :style="{ gridTemplateColumns: bodyColumns }">
     <div ref="agentsEl" class="scroll" :class="{ 'list-mode': compactList }">
       <header v-if="compactList" class="list-head">
-        <strong>{{ snaps.length }} {{ snaps.length === 1 ? 'agente' : 'agentes' }}</strong>
-        <div class="list-filters" role="group" aria-label="Filtrar agentes">
-          <button type="button" :class="{ on: filter === 'all' }" :aria-pressed="filter === 'all'" @click="toggleFilter('all')">Todos <span>{{ snaps.length }}</span></button>
-          <button type="button" :class="{ on: filter === 'live' }" :aria-pressed="filter === 'live'" @click="toggleFilter('live')">Rodando <span>{{ running.length }}</span></button>
-          <button type="button" :class="{ on: filter === 'attention' }" :aria-pressed="filter === 'attention'" @click="toggleFilter('attention')">Atenção <span>{{ needYou.length }}</span></button>
-          <button type="button" :class="{ on: filter === 'done' }" :aria-pressed="filter === 'done'" @click="toggleFilter('done')">Concluídos <span>{{ done.length }}</span></button>
+        <strong>{{ snaps.length }} {{ snaps.length === 1 ? $t('agente') : $t('agentes') }}</strong>
+        <div class="list-filters" role="group" :aria-label="$t('Filtrar agentes')">
+          <button type="button" :class="{ on: filter === 'all' }" :aria-pressed="filter === 'all'" @click="toggleFilter('all')">{{ $t('Todos') }} <span>{{ snaps.length }}</span></button>
+          <button type="button" :class="{ on: filter === 'live' }" :aria-pressed="filter === 'live'" @click="toggleFilter('live')">{{ $t('Rodando') }} <span>{{ running.length }}</span></button>
+          <button type="button" :class="{ on: filter === 'attention' }" :aria-pressed="filter === 'attention'" @click="toggleFilter('attention')">{{ $t('Atenção') }} <span>{{ needYou.length }}</span></button>
+          <button type="button" :class="{ on: filter === 'done' }" :aria-pressed="filter === 'done'" @click="toggleFilter('done')">{{ $t('Concluídos') }} <span>{{ done.length }}</span></button>
         </div>
-        <label class="list-search"><Icon name="search" :size="16" /><input ref="searchInput" v-model="search" type="search" placeholder="Buscar agente" aria-label="Buscar agente" @keydown.esc="clearSearch" /><kbd>{{ searchShortcut }}</kbd></label>
+        <label class="list-search"><Icon name="search" :size="16" /><input ref="searchInput" v-model="search" type="search" :placeholder="$t('Buscar agente')" :aria-label="$t('Buscar agente')" @keydown.esc="clearSearch" /><kbd>{{ searchShortcut }}</kbd></label>
       </header>
       <!-- os contadores filtram a lista por situação; "agentes" (ou o filtro de novo) mostra todos -->
       <header v-else class="head" :class="{ filtered: filter !== 'all' }">
-        <button class="ghost all" :title="filter === 'all' ? 'Todos os agentes' : 'Mostrar todos'" @click="toggleFilter('all')"><strong>{{ snaps.length }} {{ snaps.length === 1 ? 'agente' : 'agentes' }}</strong></button>
-        <button v-if="byStatus('waiting').length" class="ghost count" :class="{ on: filter === 'waiting' }" :title="filter === 'waiting' ? 'Mostrar todos' : 'Só os que aguardam você'" @click="toggleFilter('waiting')"><span class="dot waiting" />{{ byStatus('waiting').length }} aguardando</button>
-        <button v-if="byStatus('error').length" class="ghost count" :class="{ on: filter === 'error' }" :title="filter === 'error' ? 'Mostrar todos' : 'Só os que falharam'" @click="toggleFilter('error')"><span class="dot error" />{{ byStatus('error').length }} falhou</button>
-        <button v-if="running.length" class="ghost count" :class="{ on: filter === 'live' }" :title="filter === 'live' ? 'Mostrar todos' : 'Só os que estão rodando'" @click="toggleFilter('live')"><span class="dot live" />{{ running.length }} rodando</button>
-        <button v-if="done.length" class="ghost count" :class="{ on: filter === 'done' }" :title="filter === 'done' ? 'Mostrar todos' : 'Só os concluídos'" @click="toggleFilter('done')"><span class="dot done" />{{ done.length }} {{ done.length === 1 ? 'concluído' : 'concluídos' }}</button>
+        <button class="ghost all" :title="filter === 'all' ? $t('Todos os agentes') : $t('Mostrar todos')" @click="toggleFilter('all')"><strong>{{ snaps.length }} {{ snaps.length === 1 ? $t('agente') : $t('agentes') }}</strong></button>
+        <button v-if="byStatus('waiting').length" class="ghost count" :class="{ on: filter === 'waiting' }" :title="filter === 'waiting' ? $t('Mostrar todos') : $t('Só os que aguardam você')" @click="toggleFilter('waiting')"><span class="dot waiting" />{{ byStatus('waiting').length }} {{ $t('aguardando') }}</button>
+        <button v-if="byStatus('error').length" class="ghost count" :class="{ on: filter === 'error' }" :title="filter === 'error' ? $t('Mostrar todos') : $t('Só os que falharam')" @click="toggleFilter('error')"><span class="dot error" />{{ byStatus('error').length }} {{ $t('falhou') }}</button>
+        <button v-if="running.length" class="ghost count" :class="{ on: filter === 'live' }" :title="filter === 'live' ? $t('Mostrar todos') : $t('Só os que estão rodando')" @click="toggleFilter('live')"><span class="dot live" />{{ running.length }} {{ $t('rodando') }}</button>
+        <button v-if="done.length" class="ghost count" :class="{ on: filter === 'done' }" :title="filter === 'done' ? $t('Mostrar todos') : $t('Só os concluídos')" @click="toggleFilter('done')"><span class="dot done" />{{ done.length }} {{ done.length === 1 ? $t('concluído') : $t('concluídos') }}</button>
         <span class="gap" />
-        <span v-if="snaps.length" class="slots" :title="`${active} de ${snaps.length} agentes ativos (rodando, esperando ou com falha)`">
-          <span class="faint">{{ active }}/{{ snaps.length }} ativos</span>
+        <span v-if="snaps.length" class="slots" :title="$t('{value1} de {value2} agentes ativos (rodando, esperando ou com falha)', { value1: (active), value2: (snaps.length) })">
+          <span class="faint">{{ active }}/{{ snaps.length }} {{ $t('ativos') }}</span>
           <span class="bars"><span v-for="a in allOrder.slice(0, 12)" :key="a.uid" :class="a.status" :title="a.title" /></span>
         </span>
       </header>
 
       <div v-if="!snaps.length" class="empty" :class="{ slim: closedPinned.length }">
-        <p class="faint">Nenhum agente aberto.</p>
-        <button class="primary" :disabled="!state.repo" @click="openNewAgent()"><Icon name="squarePen" :size="14" /> Novo agente</button>
+        <p class="faint">{{ $t('Nenhum agente aberto.') }}</p>
+        <button class="primary" :disabled="!state.repo" @click="openNewAgent()"><Icon name="squarePen" :size="14" /> {{ $t('Novo agente') }}</button>
       </div>
 
       <!-- modo orquestrador: uma lista só, com as conversas novas primeiro e as disponíveis em espera no fim.
@@ -433,13 +434,13 @@ function pick(a: AgentSnapshot) {
         <section v-for="section in listSections" v-show="section.agents.length" :key="section.key" class="list-section" :class="section.kind">
           <h3>
             <span>{{ section.label }} · {{ section.agents.length }}</span>
-            <button v-if="section.kind === 'done' || section.kind === 'unread'" type="button" class="ghost archive-date" title="Arquivar todas deste grupo (continuam em Conversas)" :aria-label="`Arquivar todas: ${section.label} · ${section.agents.length}`" @click="archiveDateGroup(section.agents)"><Icon name="archive" :size="12" /></button>
+            <button v-if="section.kind === 'done' || section.kind === 'unread'" type="button" class="ghost archive-date" :title="$t('Arquivar todas deste grupo (continuam em Conversas)')" :aria-label="$t('Arquivar todas: {value1} · {value2}', { value1: (section.label), value2: (section.agents.length) })" @click="archiveDateGroup(section.agents)"><Icon name="archive" :size="12" /></button>
           </h3>
           <div class="list-rows">
             <AgentBranch v-for="a in section.agents" :key="a.uid" :a="a" :n="numberOf(a)" :now="now" :selected="selUid === a.uid || !!a.docked" :fresh="isNew(a)" :stalled="stalled(a)" compact @pick="pick(a)" @act="(action) => act(a, action)" @unread="markUnread(a)" />
           </div>
         </section>
-        <p v-if="snaps.length && !order.length" class="list-no-match">Nenhum agente corresponde à busca.</p>
+        <p v-if="snaps.length && !order.length" class="list-no-match">{{ $t('Nenhum agente corresponde à busca.') }}</p>
       </template>
       <section v-else-if="order.length" class="orch-list">
         <div class="list">
@@ -449,13 +450,13 @@ function pick(a: AgentSnapshot) {
 
       <section v-if="closedPinned.length" :class="{ 'pinned-compact list-section': compactList }">
         <h3 class="sec">
-          <span class="sec-title"><Icon name="pin" :size="11" /> Fixadas<template v-if="compactList"> · {{ closedPinned.length }}</template></span>
+          <span class="sec-title"><Icon name="pin" :size="11" /> {{ $t('Fixadas') }}<template v-if="compactList"> · {{ closedPinned.length }}</template></span>
           <span class="sec-actions">
-            <button v-if="closedPinned.length > 1" class="ghost link accent" title="Reabre todas as conversas fixadas, cada uma na sua janela" @click="reopenAllPinned">Abrir as {{ closedPinned.length }} →</button>
+            <button v-if="closedPinned.length > 1" class="ghost link accent" :title="$t('Reabre todas as conversas fixadas, cada uma na sua janela')" @click="reopenAllPinned">{{ $t('Abrir as') }} {{ closedPinned.length }} →</button>
           </span>
         </h3>
         <div class="list">
-        <div v-for="h in closedPinned" :key="h.sessionId" class="item closed" :title="'Reabrir a conversa'" @click="reopen(h)">
+        <div v-for="h in closedPinned" :key="h.sessionId" class="item closed" :title="$t('Reabrir a conversa')" @click="reopen(h)">
           <span v-if="compactList" class="pinned-avatar" :title="`${workspaceLabel(h)} · ${CLOSED_LABEL[closedStatus(h)] || 'fixada'}`">
             <RepoIcon v-bind="historyWorkspaceIcon(h)" :size="34" />
             <i :class="closedStatus(h)" />
@@ -463,11 +464,11 @@ function pick(a: AgentSnapshot) {
           <span v-else class="dot" :class="closedStatus(h) === 'stopped' ? '' : closedStatus(h)" />
           <span class="text">
             <strong class="ellipsis" :class="{ light: !compactList }">{{ h.title }}</strong>
-            <small class="faint ellipsis">{{ workspaceLabel(h) }} · {{ h.model }}{{ CLOSED_LABEL[closedStatus(h)] ? ` · ${CLOSED_LABEL[closedStatus(h)]}` : '' }}</small>
+            <small class="faint ellipsis">{{ workspaceLabel(h) }} · {{ h.model }}{{ CLOSED_LABEL[closedStatus(h)] ? ` · ${$t(CLOSED_LABEL[closedStatus(h)])}` : '' }}</small>
           </span>
           <span v-if="reopening === h.sessionId" class="spinner" />
           <small class="faint when">{{ ago(h.updatedAt) }}</small>
-          <button class="ghost icon small pin pinned" title="Soltar a conversa (sai desta lista; continua em Conversas)" @click.stop="unpin(h)"><Icon name="pin" :size="13" /></button>
+          <button class="ghost icon small pin pinned" :title="$t('Soltar a conversa (sai desta lista; continua em Conversas)')" @click.stop="unpin(h)"><Icon name="pin" :size="13" /></button>
           <Icon name="external" :size="13" class="go" />
         </div>
         </div>
@@ -489,8 +490,8 @@ function pick(a: AgentSnapshot) {
           </div>
           <div v-else class="dock-empty">
             <Icon name="bot" :size="28" />
-            <p>{{ snaps.length ? 'Escolha um agente nos cartões: a conversa aparece aqui.' : 'Nenhum agente aberto.' }}</p>
-            <button class="primary" :disabled="!state.repo" @click="openNewAgent()"><Icon name="squarePen" :size="14" /> Novo agente</button>
+            <p>{{ snaps.length ? $t('Escolha um agente nos cartões: a conversa aparece aqui.') : $t('Nenhum agente aberto.') }}</p>
+            <button class="primary" :disabled="!state.repo" @click="openNewAgent()"><Icon name="squarePen" :size="14" /> {{ $t('Novo agente') }}</button>
           </div>
         </div>
       </div>
@@ -500,8 +501,8 @@ function pick(a: AgentSnapshot) {
     <Modal v-if="planOf" :title="planOf.a.title" :width="760" @close="planUid = null">
       <div class="md" v-html="planHtml" />
       <template #footer>
-        <button type="button" class="ghost" @click="planUid = null">Fechar</button>
-        <button v-if="planOf.ask.options[0]" type="button" class="primary" @click="implement(planOf.ask.options[0].mode)">{{ planOf.ask.options[0].label }}</button>
+        <button type="button" class="ghost" @click="planUid = null">{{ $t('Fechar') }}</button>
+        <button v-if="planOf.ask.options[0]" type="button" class="primary" @click="implement(planOf.ask.options[0].mode)">{{ $t(planOf.ask.options[0].label) }}</button>
       </template>
     </Modal>
   </div>

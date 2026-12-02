@@ -16,7 +16,7 @@ onUnmounted(() => clearInterval(timer))
 <template>
   <div class="voice-stage" :class="state">
     <span class="voice-grip" aria-hidden="true" />
-    <small class="voice-session"><i class="voice-led" /> CONVERSA POR VOZ · {{ elapsedLabel }}</small>
+    <small class="voice-session"><i class="voice-led" /> {{ $t('CONVERSA POR VOZ ·') }} {{ elapsedLabel }}</small>
     <div v-if="!typing" class="voice-focus" :class="state" aria-hidden="true">
       <span class="voice-ring outer" /><span class="voice-ring inner" />
       <span class="voice-core">
@@ -27,14 +27,14 @@ onUnmounted(() => clearInterval(timer))
       </span>
     </div>
     <div class="voice-description" aria-live="polite">
-      <strong>{{ state === 'responding' ? 'Respondendo' : state === 'thinking' ? 'Pensando' : state === 'muted' ? 'Microfone mudo' : state === 'typing' ? 'Digite sua mensagem' : canDictate ? 'Ouvindo' : 'Microfone indisponível' }}</strong>
-      <span>{{ state === 'responding' ? 'Use Parar para interromper' : state === 'thinking' ? 'Só um instante…' : state === 'muted' ? 'Toque em Ativar para voltar a falar' : state === 'typing' ? 'Envie o texto abaixo' : canDictate ? 'Pode falar' : 'Use Digitar para conversar' }}</span>
+      <strong>{{ state === 'responding' ? $t('Respondendo') : state === 'thinking' ? $t('Pensando') : state === 'muted' ? $t('Microfone mudo') : state === 'typing' ? $t('Digite sua mensagem') : canDictate ? $t('Ouvindo') : $t('Microfone indisponível') }}</strong>
+      <span>{{ state === 'responding' ? $t('Use Parar para interromper') : state === 'thinking' ? $t('Só um instante…') : state === 'muted' ? $t('Toque em Ativar para voltar a falar') : state === 'typing' ? $t('Envie o texto abaixo') : canDictate ? $t('Pode falar') : $t('Use Digitar para conversar') }}</span>
     </div>
     <div class="voice-controls">
-      <button type="button" class="voice-action" :disabled="!canDictate" :title="muted ? 'Ativar microfone' : 'Deixar microfone mudo'" @click="emit('toggleMute')"><span class="voice-action-icon"><Icon :name="muted ? 'mic' : 'micOff'" :size="18" /></span><small>{{ muted ? 'Ativar' : 'Mudo' }}</small></button>
-      <button type="button" class="voice-action end" title="Encerrar conversa por voz" @click="emit('end')"><span class="voice-action-icon"><Icon name="x" :size="23" /></span><small>Encerrar</small></button>
-      <button v-if="state === 'responding'" type="button" class="voice-action" title="Parar resposta em voz" @click="emit('stopReply')"><span class="voice-action-icon"><Icon name="stop" :size="18" /></span><small>Parar</small></button>
-      <button v-else type="button" class="voice-action" :title="typing ? 'Voltar à conversa por voz' : 'Escrever uma mensagem'" @click="emit('toggleTyping')"><span class="voice-action-icon"><Icon :name="typing ? 'mic' : 'keyboard'" :size="18" /></span><small>{{ typing ? 'Voltar' : 'Digitar' }}</small></button>
+      <button type="button" class="voice-action" :disabled="!canDictate" :title="muted ? $t('Ativar microfone') : $t('Deixar microfone mudo')" @click="emit('toggleMute')"><span class="voice-action-icon"><Icon :name="muted ? 'mic' : 'micOff'" :size="18" /></span><small>{{ muted ? $t('Ativar') : $t('Mudo') }}</small></button>
+      <button type="button" class="voice-action end" :title="$t('Encerrar conversa por voz')" @click="emit('end')"><span class="voice-action-icon"><Icon name="x" :size="23" /></span><small>{{ $t('Encerrar') }}</small></button>
+      <button v-if="state === 'responding'" type="button" class="voice-action" :title="$t('Parar resposta em voz')" @click="emit('stopReply')"><span class="voice-action-icon"><Icon name="stop" :size="18" /></span><small>{{ $t('Parar') }}</small></button>
+      <button v-else type="button" class="voice-action" :title="typing ? $t('Voltar à conversa por voz') : $t('Escrever uma mensagem')" @click="emit('toggleTyping')"><span class="voice-action-icon"><Icon :name="typing ? 'mic' : 'keyboard'" :size="18" /></span><small>{{ typing ? $t('Voltar') : $t('Digitar') }}</small></button>
     </div>
   </div>
 </template>

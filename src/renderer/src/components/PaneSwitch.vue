@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { deployOverviewRows } from '@shared/deployOverviewRows'
-import { count } from '@shared/plural'
+import { count } from '../i18n'
 import { myDoingCount, setPane, setShowDeploys, setShowTasks, state } from '../store'
 import Icon from './Icon.vue'
 import UserMenu from './UserMenu.vue'
@@ -41,30 +41,30 @@ function go(v: 'agents' | 'changes' | 'files' | 'history') {
 </script>
 
 <template>
-  <nav class="rail" aria-label="Áreas do projeto">
-    <button :class="{ on: current() === 'agents' }" title="Agentes: todas as janelas de agente abertas, o que cada uma precisa de você" @click="go('agents')">
-      <Icon name="bot" :size="18" /><span class="lbl">Agentes</span><span v-if="needYou" class="need">{{ needYou }}</span>
+  <nav class="rail" :aria-label="$t('Áreas do projeto')">
+    <button :class="{ on: current() === 'agents' }" :title="$t('Agentes: todas as janelas de agente abertas, o que cada uma precisa de você')" @click="go('agents')">
+      <Icon name="bot" :size="18" /><span class="lbl">{{ $t('Agentes') }}</span><span v-if="needYou" class="need">{{ needYou }}</span>
     </button>
-    <button :class="{ on: state.showGit }" :title="state.showGit ? 'Fechar alterações' : 'Abrir alterações'" @click="go('changes')">
-      <Icon name="commit" :size="18" /><span class="lbl">Alterações</span><span v-if="state.repo?.files.length" class="cnt">{{ state.repo.files.length }}</span>
+    <button :class="{ on: state.showGit }" :title="state.showGit ? $t('Fechar alterações') : $t('Abrir alterações')" @click="go('changes')">
+      <Icon name="commit" :size="18" /><span class="lbl">{{ $t('Alterações') }}</span><span v-if="state.repo?.files.length" class="cnt">{{ state.repo.files.length }}</span>
     </button>
-    <button :class="{ on: current() === 'files' }" title="Todos os arquivos do projeto: abrir no editor" @click="go('files')">
-      <Icon name="folder" :size="18" /><span class="lbl">Arquivos</span>
+    <button :class="{ on: current() === 'files' }" :title="$t('Todos os arquivos do projeto: abrir no editor')" @click="go('files')">
+      <Icon name="folder" :size="18" /><span class="lbl">{{ $t('Arquivos') }}</span>
     </button>
-    <button :class="{ on: current() === 'history' }" title="Histórico: versões salvas e alterações guardadas" @click="go('history')">
-      <Icon name="history" :size="18" /><span class="lbl">Histórico</span>
+    <button :class="{ on: current() === 'history' }" :title="$t('Histórico: versões salvas e alterações guardadas')" @click="go('history')">
+      <Icon name="history" :size="18" /><span class="lbl">{{ $t('Histórico') }}</span>
     </button>
-    <button :class="{ on: state.showTasks }" :title="state.showTasks ? 'Fechar tarefas' : 'Tarefas do Ovseer'" @click="setShowTasks(!state.showTasks)">
-      <Icon name="listTodo" :size="18" /><span class="lbl">Tarefas</span>
+    <button :class="{ on: state.showTasks }" :title="state.showTasks ? $t('Fechar tarefas') : $t('Tarefas do Ovseer')" @click="setShowTasks(!state.showTasks)">
+      <Icon name="listTodo" :size="18" /><span class="lbl">{{ $t('Tarefas') }}</span>
       <span v-if="myDoingCount" class="run" :title="count(myDoingCount, 'tarefa em execução', 'tarefas em execução')" />
     </button>
-    <button :class="{ on: state.showDeploys }" :title="activeDeploys ? `${activeDeploys} deploy(s) em execução` : 'Acompanhar deploys dos projetos'" @click="setShowDeploys(!state.showDeploys)">
-      <Icon name="cloudUp" :size="18" /><span class="lbl">Deploys</span>
+    <button :class="{ on: state.showDeploys }" :title="activeDeploys ? $t('{value1} deploy(s) em execução', { value1: (activeDeploys) }) : $t('Acompanhar deploys dos projetos')" @click="setShowDeploys(!state.showDeploys)">
+      <Icon name="cloudUp" :size="18" /><span class="lbl">{{ $t('Deploys') }}</span>
       <span v-if="activeDeploys" class="deploy-count">{{ activeDeploys }}</span>
-      <span v-else-if="failedDeploys" class="deploy-failed" title="Há deploy que falhou">!</span>
+      <span v-else-if="failedDeploys" class="deploy-failed" :title="$t('Há deploy que falhou')">!</span>
     </button>
     <span class="gap" />
-    <button :class="{ on: state.showSkills }" title="Biblioteca de skills compartilhadas" @click="state.showSkills = true"><Icon name="layers" :size="18" /><span class="lbl">Skills</span></button>
+    <button :class="{ on: state.showSkills }" :title="$t('Biblioteca de skills compartilhadas')" @click="state.showSkills = true"><Icon name="layers" :size="18" /><span class="lbl">{{ $t('Skills') }}</span></button>
     <!-- conta e configurações no pé, como no Codex -->
     <UserMenu side />
   </nav>

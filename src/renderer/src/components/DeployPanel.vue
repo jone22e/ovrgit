@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t as translate } from '../i18n'
 import { onMounted, ref } from 'vue'
 import type { DeployAuthSetup, DeployAuthStatus } from '@shared/types'
 import { api, toast } from '../store'
@@ -42,7 +43,7 @@ async function confirm() {
     status.value = await api.deployAuthConfirm(code.value.replace(/\s/g, ''))
     setup.value = null
     code.value = ''
-    toast('Verificação em duas etapas ativada.')
+    toast(translate('Verificação em duas etapas ativada.'))
   } catch (e) {
     toast(cleanErr(e))
   } finally {
@@ -57,7 +58,7 @@ async function disable() {
     status.value = await api.deployAuthDisable(code.value.replace(/\s/g, ''))
     disabling.value = false
     code.value = ''
-    toast('Verificação em duas etapas desativada.')
+    toast(translate('Verificação em duas etapas desativada.'))
   } catch (e) {
     toast(cleanErr(e))
   } finally {
@@ -78,18 +79,18 @@ onMounted(load)
   <div class="deploy-panel">
     <div class="row-head">
       <div>
-        <strong>Verificação em duas etapas</strong>
-        <p v-if="!status">Verificando…</p>
+        <strong>{{ $t('Verificação em duas etapas') }}</strong>
+        <p v-if="!status">{{ $t('Verificando…') }}</p>
         <p v-else-if="status.enabled">
-          <span class="ok">Ativada</span> · o primeiro deploy após abrir o Ovseer pede o código do aplicativo autenticador; os seguintes nesta execução não pedem de novo. Liberar a trava sempre pede código.
+          <span class="ok">{{ $t('Ativada') }}</span> {{ $t('· o primeiro deploy após abrir o Ovseer pede o código do aplicativo autenticador; os seguintes nesta execução não pedem de novo. Liberar a trava sempre pede código.') }}
         </p>
         <p v-else>
-          <span class="bad">Desativada</span> · o botão Deploy não inicia, retoma nem libera a trava sem ela. Ative para confirmar com o código de 6 dígitos do autenticador no primeiro deploy após abrir o Ovseer.
+          <span class="bad">{{ $t('Desativada') }}</span> {{ $t('· o botão Deploy não inicia, retoma nem libera a trava sem ela. Ative para confirmar com o código de 6 dígitos do autenticador no primeiro deploy após abrir o Ovseer.') }}
         </p>
       </div>
       <template v-if="status && !setup && !disabling">
-        <button v-if="status.enabled" type="button" @click="disabling = true; code = ''">Desativar</button>
-        <button v-else type="button" class="primary" :disabled="busy" @click="begin"><Icon name="shield" :size="13" /> Ativar</button>
+        <button v-if="status.enabled" type="button" @click="disabling = true; code = ''">{{ $t('Desativar') }}</button>
+        <button v-else type="button" class="primary" :disabled="busy" @click="begin"><Icon name="shield" :size="13" /> {{ $t('Ativar') }}</button>
       </template>
     </div>
 
@@ -97,24 +98,24 @@ onMounted(load)
     <div v-if="setup" class="setup">
       <div class="qr" v-html="setup.qrSvg" />
       <div class="steps">
-        <p><strong>1.</strong> Abra o aplicativo autenticador no telefone (Google Authenticator, Authy, 1Password…) e leia o QR code.</p>
-        <p><strong>2.</strong> Se não der para ler, cadastre a chave manualmente: <span class="mono key">{{ setup.secret }}</span></p>
-        <p><strong>3.</strong> Digite o código que apareceu para confirmar:</p>
+        <p><strong>1.</strong> {{ $t('Abra o aplicativo autenticador no telefone (Google Authenticator, Authy, 1Password…) e leia o QR code.') }}</p>
+        <p><strong>2.</strong> {{ $t('Se não der para ler, cadastre a chave manualmente:') }} <span class="mono key">{{ setup.secret }}</span></p>
+        <p><strong>3.</strong> {{ $t('Digite o código que apareceu para confirmar:') }}</p>
         <form class="row" @submit.prevent="confirm">
           <input ref="codeInput" v-model="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="mono code" placeholder="000 000" spellcheck="false" />
-          <button type="submit" class="primary" :disabled="busy || !/^\d{6}$/.test(code.replace(/\s/g, ''))">Concluir ativação</button>
-          <button type="button" :disabled="busy" @click="cancel">Cancelar</button>
+          <button type="submit" class="primary" :disabled="busy || !/^\d{6}$/.test(code.replace(/\s/g, ''))">{{ $t('Concluir ativação') }}</button>
+          <button type="button" :disabled="busy" @click="cancel">{{ $t('Cancelar') }}</button>
         </form>
-        <p class="faint">A chave fica guardada criptografada pelo sistema, só neste computador. Em outro computador, ative de novo lendo o mesmo QR ou gerando outro.</p>
+        <p class="faint">{{ $t('A chave fica guardada criptografada pelo sistema, só neste computador. Em outro computador, ative de novo lendo o mesmo QR ou gerando outro.') }}</p>
       </div>
     </div>
 
     <!-- desativação: pede o código -->
     <form v-if="disabling" class="row disable" @submit.prevent="disable">
-      <label>Código do autenticador para desativar</label>
+      <label>{{ $t('Código do autenticador para desativar') }}</label>
       <input v-model="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="mono code" placeholder="000 000" spellcheck="false" />
-      <button type="submit" :disabled="busy || !/^\d{6}$/.test(code.replace(/\s/g, ''))">Desativar</button>
-      <button type="button" :disabled="busy" @click="cancel">Cancelar</button>
+      <button type="submit" :disabled="busy || !/^\d{6}$/.test(code.replace(/\s/g, ''))">{{ $t('Desativar') }}</button>
+      <button type="button" :disabled="busy" @click="cancel">{{ $t('Cancelar') }}</button>
     </form>
   </div>
 </template>

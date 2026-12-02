@@ -46,6 +46,8 @@ import { agyStatus, authStatus, cancelLogin, logout, sendCode, startLogin } from
 import * as g from './git'
 import { createSourceFile, listSourceFiles, readSourceFile, readSourceImage, resolveSourcePath, writeSourceFile } from './sourceFiles'
 import { getSettings, rememberProject, saveSettings } from './settings'
+import { getSystemInterfaceLanguage, nativeText } from './i18n'
+import { isInterfaceLanguage } from '../shared/interfaceLanguage'
 import { chromeExtensionSetup, acknowledgeChromeExtension, prepareChromeExtension, copyChromeExtensionFolder, stopChromeBridge, watchChromeExtensionVersion } from './chromeExtension'
 import * as updater from './updater'
 import * as aws from './aws'
@@ -248,28 +250,28 @@ function buildMenu() {
   const template: MenuItemConstructorOptions[] = [
     ...(isMac ? [{ role: 'appMenu' as const }] : []),
     {
-      label: 'Arquivo',
+      label: nativeText('Arquivo'),
       submenu: [
-        { label: 'Trocar projeto…', accelerator: 'CmdOrCtrl+P', click: send('switch') },
-        { label: 'Abrir pasta…', accelerator: 'CmdOrCtrl+O', click: send('open') },
-        { label: 'Atualizar', accelerator: 'CmdOrCtrl+R', click: send('refresh') },
+        { label: nativeText('Trocar projeto…'), accelerator: 'CmdOrCtrl+P', click: send('switch') },
+        { label: nativeText('Abrir pasta…'), accelerator: 'CmdOrCtrl+O', click: send('open') },
+        { label: nativeText('Atualizar'), accelerator: 'CmdOrCtrl+R', click: send('refresh') },
         { type: 'separator' },
-        { label: 'Novo agente', accelerator: 'CmdOrCtrl+Shift+N', click: newAgent },
+        { label: nativeText('Novo agente'), accelerator: 'CmdOrCtrl+Shift+N', click: newAgent },
         { type: 'separator' },
-        { label: 'Configurações…', accelerator: 'CmdOrCtrl+,', click: send('settings') },
+        { label: nativeText('Configurações…'), accelerator: 'CmdOrCtrl+,', click: send('settings') },
         { type: 'separator' },
-        isMac ? { role: 'close' } : { role: 'quit', label: 'Sair' }
+        isMac ? { role: 'close' } : { role: 'quit' }
       ]
     },
     { role: 'editMenu' },
     {
       label: 'Git',
       submenu: [
-        { label: 'Analisar com IA', accelerator: 'CmdOrCtrl+I', click: send('analyze') },
+        { label: nativeText('Analisar com IA'), accelerator: 'CmdOrCtrl+I', click: send('analyze') },
         { label: 'Commit', accelerator: 'CmdOrCtrl+Enter', click: send('commit') },
-        { label: 'Criar Feature…', accelerator: 'CmdOrCtrl+Shift+F', click: send('feature') },
-        { label: 'Baixar (pull)', accelerator: 'CmdOrCtrl+Shift+L', click: send('pull') },
-        { label: 'Enviar (push)', accelerator: 'CmdOrCtrl+Shift+P', click: send('push') }
+        { label: nativeText('Criar Feature…'), accelerator: 'CmdOrCtrl+Shift+F', click: send('feature') },
+        { label: nativeText('Baixar (pull)'), accelerator: 'CmdOrCtrl+Shift+L', click: send('pull') },
+        { label: nativeText('Enviar (push)'), accelerator: 'CmdOrCtrl+Shift+P', click: send('push') }
       ]
     },
     {
@@ -280,7 +282,10 @@ function buildMenu() {
         { type: 'separator' },
         // ⌘1…⌘9: a conversa de cada cartão da aba Agentes (pelo menu, vale com o foco em qualquer lugar, inclusive
         // dentro da conversa embutida do orquestrador)
-        { label: 'Agente', submenu: Array.from({ length: 9 }, (_, i) => ({ label: `Agente ${i + 1}`, accelerator: `CmdOrCtrl+${i + 1}`, click: send(`agent:${i + 1}`) })) },
+        { label: nativeText('Agente'), submenu: Array.from({ length: 9 }, (_, i) => ({
+          label: nativeText('Agente {value1}', { value1: i + 1 }),
+          accelerator: `CmdOrCtrl+${i + 1}`, click: send(`agent:${i + 1}`)
+        })) },
         { type: 'separator' },
         { role: 'toggleDevTools' },
         { type: 'separator' },
@@ -293,7 +298,30 @@ function buildMenu() {
     },
     { role: 'windowMenu' }
   ]
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+  const menu = Menu.buildFromTemplate(template)
+  localizeMenuRoles(menu)
+  Menu.setApplicationMenu(menu)
+}
+
+const MENU_ROLE_LABELS: Record<string, string> = {
+  about: 'Sobre o Ovseer', services: 'Serviços', hide: 'Ocultar o Ovseer',
+  hideothers: 'Ocultar outros', unhide: 'Mostrar todos', quit: process.platform === 'darwin' ? 'Sair do Ovseer' : 'Sair',
+  close: 'Fechar', editmenu: 'Editar', undo: 'Desfazer', redo: 'Refazer',
+  cut: 'Recortar', copy: 'Copiar', paste: 'Colar', pasteandmatchstyle: 'Colar e manter o estilo',
+  delete: 'Apagar', selectall: 'Selecionar tudo',
+  startspeaking: 'Começar a falar', stopspeaking: 'Parar de falar', viewmenu: 'Visualizar',
+  toggledevtools: 'Ferramentas do desenvolvedor', resetzoom: 'Restaurar zoom',
+  zoomin: 'Aumentar zoom', zoomout: 'Reduzir zoom', togglefullscreen: 'Alternar tela cheia',
+  windowmenu: 'Janela', minimize: 'Minimizar', zoom: 'Zoom', front: 'Trazer tudo para frente'
+}
+
+/** Preserva os papéis e atalhos padrão do Electron, inclusive os submenus do macOS. */
+function localizeMenuRoles(menu: Menu) {
+  for (const item of menu.items) {
+    const label = item.role && MENU_ROLE_LABELS[item.role.toLowerCase()]
+    if (label) item.label = nativeText(label)
+    if (item.submenu) localizeMenuRoles(item.submenu)
+  }
 }
 
 /** Janelas de terminal desacoplado, por sessão (guardadas: uma BrowserWindow sem referência é coletada e fecha) */
@@ -358,7 +386,7 @@ function registerIpc() {
     const session = (await recording.listRecordings(200)).find((s) => s.id === String(id))
     if (!session) throw new Error('Gravação não encontrada.')
     const parsed = parseExportOptions(options)
-    const choice = { title: 'Exportar gravação', defaultPath: recording.suggestedExportPath(session, parsed), filters: [{ name: 'Vídeo MP4', extensions: ['mp4'] }] }
+    const choice = { title: nativeText('Exportar gravação'), defaultPath: recording.suggestedExportPath(session, parsed), filters: [{ name: nativeText('Vídeo MP4'), extensions: ['mp4'] }] }
     const res = await (win && !win.isDestroyed() ? dialog.showSaveDialog(win, choice) : dialog.showSaveDialog(choice))
     if (res.canceled || !res.filePath) return null
     return recording.exportRecording(session.id, parsed, res.filePath.toLowerCase().endsWith('.mp4') ? res.filePath : `${res.filePath}.mp4`)
@@ -376,7 +404,7 @@ function registerIpc() {
   })
   ipcMain.handle('project:open', async () => {
     const res = await dialog.showOpenDialog(win!, {
-      title: 'Abrir projeto Git',
+      title: nativeText('Abrir projeto Git'),
       properties: ['openDirectory']
     })
     if (res.canceled || !res.filePaths[0]) return null
@@ -387,7 +415,7 @@ function registerIpc() {
   ipcMain.handle('clone:defaults', () => ({ parent: clone.suggestedParent(getSettings().recentProjects) }))
   ipcMain.handle('dialog:pickFolder', async (_e, defaultPath: string) => {
     const res = await dialog.showOpenDialog(win!, {
-      title: 'Escolher pasta de destino',
+      title: nativeText('Escolher pasta de destino'),
       defaultPath: String(defaultPath || os.homedir()),
       properties: ['openDirectory', 'createDirectory']
     })
@@ -434,9 +462,9 @@ function registerIpc() {
   ipcMain.handle('ssh:importCsv', (_e, text: string) => sshImport.parseCsv(String(text ?? '').slice(0, 2_000_000)))
   ipcMain.handle('dialog:pickText', async () => {
     const res = await dialog.showOpenDialog(win!, {
-      title: 'Escolher arquivo CSV/TSV',
+      title: nativeText('Escolher arquivo CSV/TSV'),
       properties: ['openFile'],
-      filters: [{ name: 'Planilha', extensions: ['csv', 'tsv', 'txt'] }]
+      filters: [{ name: nativeText('Planilha'), extensions: ['csv', 'tsv', 'txt'] }]
     })
     if (res.canceled || !res.filePaths[0]) return null
     const { readFileSync, statSync } = await import('node:fs')
@@ -446,7 +474,7 @@ function registerIpc() {
   ipcMain.handle('ssh:pickKey', async () => {
     const sshDir = path.join(os.homedir(), '.ssh')
     const res = await dialog.showOpenDialog(win!, {
-      title: 'Escolher chave privada SSH',
+      title: nativeText('Escolher chave privada SSH'),
       defaultPath: existsSync(sshDir) ? sshDir : os.homedir(),
       properties: ['openFile', 'showHiddenFiles']
     })
@@ -764,7 +792,7 @@ function registerIpc() {
   ipcMain.handle('agent:pick', async (e, uid: string) => {
     const owner = BrowserWindow.fromWebContents(e.sender) ?? win
     const opts: Electron.OpenDialogOptions = {
-      title: 'Anexar arquivos',
+      title: nativeText('Anexar arquivos'),
       defaultPath: agentChat.agentInfo(String(uid))?.cwd,
       properties: ['openFile', 'multiSelections']
     }
@@ -837,7 +865,7 @@ function registerIpc() {
   ipcMain.handle('agent:pickCwd', async (e, uid: string) => {
     const owner = BrowserWindow.fromWebContents(e.sender) ?? win
     const opts: Electron.OpenDialogOptions = {
-      title: 'Escolher o repositório do agente',
+      title: nativeText('Escolher o repositório do agente'),
       defaultPath: agentChat.agentInfo(String(uid))?.cwd,
       properties: ['openDirectory']
     }
@@ -859,7 +887,7 @@ function registerIpc() {
   ipcMain.handle('queue:add', (_e, task: { text: string; cwd?: string; extraDirs?: string[]; stage?: 'reasoning' | 'ready'; managed?: boolean; managerSessionId?: string; attachments?: AgentAttachment[]; config?: QueueTask['config'] }) => taskQueue.add({ text: String(task?.text ?? ''), extraDirs: Array.isArray(task?.extraDirs) ? task.extraDirs.filter((d): d is string => typeof d === 'string').slice(0, 12) : undefined, cwd: task?.cwd ? String(task.cwd) : undefined, stage: task?.stage === 'ready' ? 'ready' : 'reasoning', managed: task?.managed === true, managerSessionId: typeof task?.managerSessionId === 'string' && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(task.managerSessionId) ? task.managerSessionId : undefined, attachments: Array.isArray(task?.attachments) ? task.attachments.filter((a) => typeof a?.path === 'string').slice(0, 20) : undefined, config: task?.config && (task.config.provider === 'claude' || task.config.provider === 'codex' || task.config.provider === 'agy' || task.config.provider === 'ollama') ? { provider: task.config.provider, model: String(task.config.model ?? '').slice(0, 80), effort: task.config.effort, mode: agentChat.normalizeMode(task.config.mode) } : undefined }))
   ipcMain.handle('queue:pick', async (e, cwd?: string) => {
     const owner = BrowserWindow.fromWebContents(e.sender) ?? win
-    const opts: Electron.OpenDialogOptions = { title: 'Anexar arquivos', defaultPath: typeof cwd === 'string' && existsSync(cwd) ? cwd : undefined, properties: ['openFile', 'multiSelections'] }
+    const opts: Electron.OpenDialogOptions = { title: nativeText('Anexar arquivos'), defaultPath: typeof cwd === 'string' && existsSync(cwd) ? cwd : undefined, properties: ['openFile', 'multiSelections'] }
     const result = owner ? await dialog.showOpenDialog(owner, opts) : await dialog.showOpenDialog(opts)
     return result.canceled ? [] : result.filePaths.slice(0, 20).map(taskQueue.keepFile)
   })
@@ -933,16 +961,25 @@ function registerIpc() {
     return installCli(id)
   })
   ipcMain.handle('settings:get', () => getSettings())
+  ipcMain.handle('settings:systemInterfaceLanguage', () => getSystemInterfaceLanguage())
   ipcMain.handle('chrome-extension:setup', () => chromeExtensionSetup())
   ipcMain.handle('chrome-extension:acknowledge', (_e, revision: string) => acknowledgeChromeExtension(String(revision)))
   ipcMain.handle('chrome-extension:copy-folder', () => copyChromeExtensionFolder())
   ipcMain.handle('chrome-extension:prepare', () => prepareChromeExtension())
   ipcMain.handle('settings:save', (e, patch: Partial<Settings>) => {
+    const language = patch.interfaceLanguage
+    if ('interfaceLanguage' in patch && language !== 'system' && !isInterfaceLanguage(language)) {
+      throw new Error(nativeText('Idioma da interface inválido.'))
+    }
+    const languageChanged = language !== undefined && language !== getSettings().interfaceLanguage
     const next = saveSettings(patch)
     syncDeployRegistryConnection()
     if ('captureShortcutKey' in patch) setScreenCaptureShortcut(next.captureShortcutKey)
-    // as outras janelas (chats de agente) acompanham tema e fonte sem precisar reabrir
-    for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && wc !== e.sender) wc.send('settings:changed', next)
+    if (languageChanged) buildMenu()
+    // O idioma também atualiza a janela de origem, sem reabrir conversas ou terminais.
+    for (const wc of webContents.getAllWebContents()) {
+      if (!wc.isDestroyed() && (wc !== e.sender || languageChanged)) wc.send('settings:changed', next)
+    }
     return next
   })
   // serviços em segundo plano (menu do usuário → Serviços)
@@ -1155,10 +1192,10 @@ let quitConfirmationOpen = false
 async function confirmQuit(updating: boolean): Promise<boolean> {
   const options: Electron.MessageBoxOptions = {
     type: 'warning',
-    title: 'Agentes trabalhando',
-    message: updating ? 'Tem certeza de que quer reiniciar o Ovseer para atualizar?' : 'Tem certeza de que quer fechar o Ovseer?',
-    detail: 'Se continuar, os agentes em execução serão interrompidos.',
-    buttons: [updating ? 'Reiniciar e atualizar' : 'Fechar o Ovseer', 'Cancelar'],
+    title: nativeText('Agentes trabalhando'),
+    message: updating ? nativeText('Tem certeza de que quer reiniciar o Ovseer para atualizar?') : nativeText('Tem certeza de que quer fechar o Ovseer?'),
+    detail: nativeText('Se continuar, os agentes em execução serão interrompidos.'),
+    buttons: [updating ? nativeText('Reiniciar e atualizar') : nativeText('Fechar o Ovseer'), nativeText('Cancelar')],
     defaultId: 1,
     cancelId: 1,
     noLink: true

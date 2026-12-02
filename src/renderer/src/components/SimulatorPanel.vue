@@ -263,65 +263,65 @@ onUnmounted(() => { releasePointer(); disposed = true; request++; resizeCleanup?
 </script>
 
 <template>
-  <aside ref="panel" class="simulator-panel" :style="{ width: `${shownWidth}px` }" aria-label="Simuladores">
-    <div class="sim-resizer" role="separator" aria-label="Ajustar largura do simulador" aria-orientation="vertical" tabindex="0" @pointerdown.prevent="resize" @keydown.left.prevent="resizeBy(20)" @keydown.right.prevent="resizeBy(-20)" />
+  <aside ref="panel" class="simulator-panel" :style="{ width: `${shownWidth}px` }" :aria-label="$t('Simuladores')">
+    <div class="sim-resizer" role="separator" :aria-label="$t('Ajustar largura do simulador')" aria-orientation="vertical" tabindex="0" @pointerdown.prevent="resize" @keydown.left.prevent="resizeBy(20)" @keydown.right.prevent="resizeBy(-20)" />
     <header class="sim-head">
-      <Icon name="smartphone" :size="16" /><strong>Simuladores</strong><span class="spacer" />
+      <Icon name="smartphone" :size="16" /><strong>{{ $t('Simuladores') }}</strong><span class="spacer" />
       <button type="button" class="ghost icon sim-debug-play" :title="debugTitle" :aria-label="debugTitle" :disabled="busy || debugBusy || projectsLoading || !selected || !debugProject || api.platform === 'win32'" @click="startDebug"><span v-if="debugBusy" class="spinner" /><Icon v-else name="play" :size="16" /></button>
-      <button type="button" class="ghost icon" title="Verificar ambiente de desenvolvimento" aria-label="Verificar ambiente de desenvolvimento" :aria-pressed="checkOpen" :disabled="checking" @click="checkEnvironment"><Icon name="listChecks" :size="16" /></button>
-      <button type="button" class="ghost icon" title="Atualizar aparelhos e projetos" :disabled="loading || busy || debugBusy || projectsLoading" @click="refresh(); refreshProjects()"><Icon name="refresh" :size="14" /></button>
-      <button type="button" class="ghost icon" title="Fechar simuladores" @click="close"><Icon name="x" :size="15" /></button>
+      <button type="button" class="ghost icon" :title="$t('Verificar ambiente de desenvolvimento')" :aria-label="$t('Verificar ambiente de desenvolvimento')" :aria-pressed="checkOpen" :disabled="checking" @click="checkEnvironment"><Icon name="listChecks" :size="16" /></button>
+      <button type="button" class="ghost icon" :title="$t('Atualizar aparelhos e projetos')" :disabled="loading || busy || debugBusy || projectsLoading" @click="refresh(); refreshProjects()"><Icon name="refresh" :size="14" /></button>
+      <button type="button" class="ghost icon" :title="$t('Fechar simuladores')" @click="close"><Icon name="x" :size="15" /></button>
     </header>
     <div class="sim-selectors">
-      <label>Plataforma<select v-model="platform" :disabled="busy || debugBusy" @change="changePlatform"><option value="ios">iOS</option><option value="android">Android</option></select></label>
-      <label class="sim-device">Aparelho<select v-model="selected" :disabled="busy || debugBusy || !devices.length" @change="changeDevice"><option v-if="!devices.length" value="">Nenhum aparelho</option><option v-for="d in devices" :key="d.id" :value="d.id">{{ d.name }} · {{ d.runtime }}{{ d.running ? ' · ligado' : '' }}</option></select></label>
+      <label>{{ $t('Plataforma') }}<select v-model="platform" :disabled="busy || debugBusy" @change="changePlatform"><option value="ios">iOS</option><option value="android">Android</option></select></label>
+      <label class="sim-device">{{ $t('Aparelho') }}<select v-model="selected" :disabled="busy || debugBusy || !devices.length" @change="changeDevice"><option v-if="!devices.length" value="">{{ $t('Nenhum aparelho') }}</option><option v-for="d in devices" :key="d.id" :value="d.id">{{ d.name }} · {{ d.runtime }}{{ d.running ? ' ' + $t('· ligado') : '' }}</option></select></label>
     </div>
     <div class="sim-status">
-      <small>{{ busy ? 'Iniciando e conectando…' : connected ? `${device?.runtime} · conectado` : device?.runtime ?? platform.toUpperCase() }}</small>
-      <button v-if="connected" type="button" class="ghost small" :disabled="debugBusy" @click="disconnect">Desconectar</button>
-      <button v-else type="button" class="primary small" :disabled="busy || debugBusy || !selected" @click="connect">{{ busy ? 'Conectando…' : device?.running ? 'Conectar' : 'Iniciar' }}</button>
-      <button v-if="connected || device?.running" type="button" class="ghost icon small" title="Desligar aparelho" :disabled="busy || debugBusy" @click="stopDevice"><Icon name="power" :size="14" /></button>
+      <small>{{ busy ? $t('Iniciando e conectando…') : connected ? $t('{value1} · conectado', { value1: (device?.runtime) }) : device?.runtime ?? platform.toUpperCase() }}</small>
+      <button v-if="connected" type="button" class="ghost small" :disabled="debugBusy" @click="disconnect">{{ $t('Desconectar') }}</button>
+      <button v-else type="button" class="primary small" :disabled="busy || debugBusy || !selected" @click="connect">{{ busy ? $t('Conectando…') : device?.running ? $t('Conectar') : $t('Iniciar') }}</button>
+      <button v-if="connected || device?.running" type="button" class="ghost icon small" :title="$t('Desligar aparelho')" :disabled="busy || debugBusy" @click="stopDevice"><Icon name="power" :size="14" /></button>
     </div>
-    <div v-if="debugMessage" class="sim-debug-status" role="status"><small>{{ debugMessage }}</small><button v-if="debugServiceId" type="button" class="ghost small" @click="openDebugLog">Ver log</button></div>
+    <div v-if="debugMessage" class="sim-debug-status" role="status"><small>{{ debugMessage }}</small><button v-if="debugServiceId" type="button" class="ghost small" @click="openDebugLog">{{ $t('Ver log') }}</button></div>
     <p v-if="error" class="sim-error" role="alert">{{ error }}</p>
     <div ref="viewport" class="sim-viewport" @contextmenu.prevent>
       <div v-if="image" class="sim-image-wrap" :style="imageWrapStyle">
-        <img ref="screen" :src="image.image" :width="image.width" :height="image.height" :style="imageStyle" class="sim-screen" :class="{ 'native-skin': platform === 'ios' }" :alt="`Tela de ${device?.name ?? 'simulador'}`" tabindex="0" draggable="false" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="releasePointer" @lostpointercapture="releasePointer" @keydown="key" @blur="releasePointer" />
+        <img ref="screen" :src="image.image" :width="image.width" :height="image.height" :style="imageStyle" class="sim-screen" :class="{ 'native-skin': platform === 'ios' }" :alt="$t('Tela de {value1}', { value1: (device?.name ?? 'simulador') })" tabindex="0" draggable="false" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="releasePointer" @lostpointercapture="releasePointer" @keydown="key" @blur="releasePointer" />
       </div>
       <div v-else class="sim-empty">
         <span v-if="busy || loading" class="spinner" /><Icon v-else name="smartphone" :size="36" />
-        <strong>{{ busy ? 'Preparando o aparelho' : loading ? 'Buscando aparelhos' : devices.length ? 'Seu app ao lado da conversa' : 'Nenhum aparelho disponível' }}</strong>
-        <p>{{ busy ? 'A primeira inicialização pode levar alguns minutos.' : catalog.issues[platform] ?? (devices.length ? 'Escolha um aparelho e conecte para interagir com ele aqui.' : platform === 'ios' ? 'Adicione um simulador iOS no Xcode e atualize a lista.' : 'Crie um aparelho virtual no Android Studio e atualize a lista.') }}</p>
+        <strong>{{ busy ? $t('Preparando o aparelho') : loading ? $t('Buscando aparelhos') : devices.length ? $t('Seu app ao lado da conversa') : $t('Nenhum aparelho disponível') }}</strong>
+        <p>{{ busy ? $t('A primeira inicialização pode levar alguns minutos.') : catalog.issues[platform] ?? (devices.length ? $t('Escolha um aparelho e conecte para interagir com ele aqui.') : platform === 'ios' ? $t('Adicione um simulador iOS no Xcode e atualize a lista.') : $t('Crie um aparelho virtual no Android Studio e atualize a lista.')) }}</p>
       </div>
     </div>
     <footer class="sim-tools">
       <span class="sim-tool-group">
-      <button v-if="platform === 'android'" type="button" class="ghost icon" title="Voltar" :disabled="!connected" @click="input({ type: 'back' })"><Icon name="undo" :size="16" /></button>
-      <button type="button" class="ghost icon" title="Tela inicial do aparelho" :disabled="!connected" @click="input({ type: 'home' })"><Icon name="home" :size="16" /></button>
-      <button type="button" class="ghost icon" :title="copied ? 'Captura copiada' : 'Copiar captura da tela'" :disabled="!image" @click="copyScreen"><Icon :name="copied ? 'check' : 'camera'" :size="16" /></button>
+      <button v-if="platform === 'android'" type="button" class="ghost icon" :title="$t('Voltar')" :disabled="!connected" @click="input({ type: 'back' })"><Icon name="undo" :size="16" /></button>
+      <button type="button" class="ghost icon" :title="$t('Tela inicial do aparelho')" :disabled="!connected" @click="input({ type: 'home' })"><Icon name="home" :size="16" /></button>
+      <button type="button" class="ghost icon" :title="copied ? $t('Captura copiada') : $t('Copiar captura da tela')" :disabled="!image" @click="copyScreen"><Icon :name="copied ? 'check' : 'camera'" :size="16" /></button>
       </span>
       <span class="sim-tool-group">
-      <button type="button" class="ghost icon" title="Diminuir zoom" :disabled="zoom <= 1" @click="zoom = Math.max(1, zoom - 0.25)"><Icon name="minus" :size="15" /></button>
-      <button type="button" class="ghost small" title="Ajustar à área disponível" @click="zoom = 1">{{ zoom === 1 ? 'Ajustar' : `${Math.round(zoom * 100)}%` }}</button>
-      <button type="button" class="ghost icon" title="Aumentar zoom" :disabled="!image || zoom >= 2.5" @click="zoom = Math.min(2.5, zoom + 0.25)"><Icon name="plus" :size="15" /></button>
+      <button type="button" class="ghost icon" :title="$t('Diminuir zoom')" :disabled="zoom <= 1" @click="zoom = Math.max(1, zoom - 0.25)"><Icon name="minus" :size="15" /></button>
+      <button type="button" class="ghost small" :title="$t('Ajustar à área disponível')" @click="zoom = 1">{{ zoom === 1 ? $t('Ajustar') : `${Math.round(zoom * 100)}%` }}</button>
+      <button type="button" class="ghost icon" :title="$t('Aumentar zoom')" :disabled="!image || zoom >= 2.5" @click="zoom = Math.min(2.5, zoom + 0.25)"><Icon name="plus" :size="15" /></button>
       </span>
     </footer>
-    <small v-if="connected" class="sim-hint">Clique na tela para tocar, arrastar ou digitar.</small>
+    <small v-if="connected" class="sim-hint">{{ $t('Clique na tela para tocar, arrastar ou digitar.') }}</small>
   </aside>
-  <Modal v-if="checkOpen" :title="`Checagem do ambiente ${platform === 'ios' ? 'iOS' : 'Android'}`" :width="540" @close="closeCheck">
-    <p v-if="checking" class="sim-check-loading" role="status"><span class="spinner" />Verificando ferramentas, projeto e aparelho…</p>
+  <Modal v-if="checkOpen" :title="$t('Checagem do ambiente {value1}', { value1: (platform === 'ios' ? 'iOS' : 'Android') })" :width="540" @close="closeCheck">
+    <p v-if="checking" class="sim-check-loading" role="status"><span class="spinner" />{{ $t('Verificando ferramentas, projeto e aparelho…') }}</p>
     <p v-else-if="checkError" class="sim-check-error" role="alert">{{ checkError }}</p>
     <template v-else-if="checkReport">
-      <p class="sim-check-summary" role="status">{{ checkIssues ? `${checkIssues} ${checkIssues === 1 ? 'item para conferir' : 'itens para conferir'}.` : 'Instalações verificadas.' }}<span v-if="checkReport.project"> {{ checkReport.project }}</span></p>
+      <p class="sim-check-summary" role="status">{{ checkIssues ? `${checkIssues} ${checkIssues === 1 ? 'item para conferir' : 'itens para conferir'}.` : $t('Instalações verificadas.') }}<span v-if="checkReport.project"> {{ checkReport.project }}</span></p>
       <ul class="sim-check-list">
         <li v-for="item in checkReport.checks" :key="item.id" :class="item.status">
           <Icon :name="item.status === 'ok' ? 'check' : item.status === 'missing' ? 'circleX' : 'circleAlert'" :size="16" />
-          <div><strong>{{ item.label }}</strong><span class="sim-check-badge">{{ item.status === 'ok' ? 'OK' : item.status === 'missing' ? 'Falta' : 'Conferir' }}</span><p>{{ item.detail }}</p><p v-if="item.fix" class="sim-check-fix">{{ item.fix }}</p></div>
+          <div><strong>{{ item.label }}</strong><span class="sim-check-badge">{{ item.status === 'ok' ? 'OK' : item.status === 'missing' ? $t('Falta') : $t('Conferir') }}</span><p>{{ item.detail }}</p><p v-if="item.fix" class="sim-check-fix">{{ item.fix }}</p></div>
         </li>
       </ul>
-      <small class="sim-check-note">A checagem verifica instalações e arquivos. O Play confirma a compilação e a execução do app.</small>
+      <small class="sim-check-note">{{ $t('A checagem verifica instalações e arquivos. O Play confirma a compilação e a execução do app.') }}</small>
     </template>
-    <template #footer><button type="button" class="ghost" :disabled="checking" @click="checkEnvironment">Verificar novamente</button><button type="button" class="primary" @click="closeCheck">Fechar</button></template>
+    <template #footer><button type="button" class="ghost" :disabled="checking" @click="checkEnvironment">{{ $t('Verificar novamente') }}</button><button type="button" class="primary" @click="closeCheck">{{ $t('Fechar') }}</button></template>
   </Modal>
 </template>
 

@@ -2,6 +2,7 @@ import type { SimulatorCatalog, SimulatorDebugProject, SimulatorDebugProgress, S
 import type { ChecklistItem } from './checklist'
 import type { NarrationLanguage, NarrationVoice, RecordingExportOptions, RecordingFinished, RecordingSession, RecordingSources, RecordingStartOptions, RecordingState } from './recording'
 import type { ArchState, DesignAction, DesignWindowState } from './architect'
+import type { InterfaceLanguage, InterfaceLanguagePreference } from './interfaceLanguage'
 export type ChangeKind = 'added' | 'modified' | 'deleted' | 'renamed' | 'untracked' | 'conflict' | 'typechange'
 
 export interface ChromeExtensionSetup {
@@ -310,6 +311,8 @@ export type CaptureShortcutKey = 'shift' | 'control' | 'option' | 'command'
 export interface Settings {
   /** Id do tema (ver shared/themes.ts) */
   theme: string
+  /** Omitido em configurações antigas, que seguem o idioma do sistema. */
+  interfaceLanguage?: InterfaceLanguagePreference
   /** Endereço do Ovseer e workspace usado para as tarefas */
   ovseerUrl: string
   ovseerWorkspaceId: string | null
@@ -1222,6 +1225,7 @@ export interface OvseerApi {
   /** Copia uma imagem (PNG em data URL) para a área de transferência */
   copyImage(dataUrl: string): Promise<void>
   getSettings(): Promise<Settings>
+  getSystemInterfaceLanguage(): Promise<InterfaceLanguage>
   /** Extensão incluída no app e guia de instalação; a conexão é preparada automaticamente. */
   chromeExtensionSetup(): Promise<ChromeExtensionSetup>
   /** O Chrome conectou com uma extensão mais antiga que a deste app */

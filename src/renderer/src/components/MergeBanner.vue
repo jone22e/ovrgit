@@ -12,21 +12,20 @@ const NAME = { merge: 'Merge', rebase: 'Rebase', 'cherry-pick': 'Cherry-pick', r
   <div v-if="op" class="banner" :class="{ done: !conflicts }">
     <Icon :name="conflicts ? 'alert' : 'check'" :size="18" />
     <div class="text">
-      <strong>{{ NAME[op] }} em andamento</strong>
+      <strong>{{ NAME[op] }} {{ $t('em andamento') }}</strong>
       <span v-if="conflicts">
-        · {{ conflicts }} arquivo{{ conflicts === 1 ? '' : 's' }} em conflito. Escolha a versão de cada um abaixo, ou edite
-        no editor e clique em "Resolvido".
+        · {{ conflicts }} {{ $t('arquivo') }}{{ conflicts === 1 ? '' : 's' }} {{ $t('em conflito. Escolha a versão de cada um abaixo, ou edite no editor e clique em "Resolvido".') }}
       </span>
-      <span v-else> · conflitos resolvidos. Pode concluir.</span>
+      <span v-else> {{ $t('· conflitos resolvidos. Pode concluir.') }}</span>
     </div>
-    <button v-if="conflicts" class="small" title="Abre um agente de IA com a lista de conflitos para resolver; você conclui o merge depois" @click="resolveWithAgent">
-      <Icon name="squarePen" :size="13" /> Resolver com agente
+    <button v-if="conflicts" class="small" :title="$t('Abre um agente de IA com a lista de conflitos para resolver; você conclui o merge depois')" @click="resolveWithAgent">
+      <Icon name="squarePen" :size="13" /> {{ $t('Resolver com agente') }}
     </button>
-    <button class="small" @click="openInEditor"><Icon name="external" :size="13" /> Abrir no editor</button>
-    <button class="small" :disabled="!!state.busy" @click="abortOperation">Abortar</button>
+    <button class="small" @click="openInEditor"><Icon name="external" :size="13" /> {{ $t('Abrir no editor') }}</button>
+    <button class="small" :disabled="!!state.busy" @click="abortOperation">{{ $t('Abortar') }}</button>
     <button class="small primary" :disabled="conflicts > 0 || !!state.busy" @click="continueOperation">
       <span v-if="state.busy === 'merge'" class="spinner" />
-      Concluir {{ NAME[op].toLowerCase() }}
+      {{ $t('Concluir') }} {{ NAME[op].toLowerCase() }}
     </button>
   </div>
 </template>

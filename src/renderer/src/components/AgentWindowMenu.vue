@@ -78,30 +78,30 @@ onUnmounted(() => {
     <button
       type="button"
       class="ghost icon small win-btn"
-      :title="a.hidden ? 'Janela escondida · controle da janela' : a.background ? 'Em segundo plano · controle da janela' : 'Controle da janela: mostrar, esconder, segundo plano, fechar'"
+      :title="a.hidden ? $t('Janela escondida · controle da janela') : a.background ? $t('Em segundo plano · controle da janela') : $t('Controle da janela: mostrar, esconder, segundo plano, fechar')"
       @click.stop="toggle"
     >
       <Icon name="monitor" :size="13" />
     </button>
     <Teleport to="body">
       <div v-if="open" ref="popEl" class="win-pop" role="menu" :style="popStyle" @click.stop>
-        <h6>Janela do agente</h6>
+        <h6>{{ $t('Janela do agente') }}</h6>
         <button v-if="a.hidden" type="button" class="ghost opt" @click="run(api.agentShow(a.uid))">
           <Icon name="monitor" :size="14" />
-          <span class="opt-text"><strong>Mostrar a janela</strong><small>Ela está escondida; a conversa continua daqui.</small></span>
+          <span class="opt-text"><strong>{{ $t('Mostrar a janela') }}</strong><small>{{ $t('Ela está escondida; a conversa continua daqui.') }}</small></span>
         </button>
         <button v-else type="button" class="ghost opt" @click="run(api.agentHide(a.uid))">
           <Icon name="minimize" :size="14" />
-          <span class="opt-text"><strong>Esconder a janela</strong><small>{{ working() ? 'O agente continua trabalhando; acompanhe por aqui.' : 'A conversa continua por aqui; volte quando quiser.' }}</small></span>
+          <span class="opt-text"><strong>{{ $t('Esconder a janela') }}</strong><small>{{ working() ? $t('O agente continua trabalhando; acompanhe por aqui.') : $t('A conversa continua por aqui; volte quando quiser.') }}</small></span>
         </button>
         <button type="button" class="ghost opt" :class="{ cur: a.background }" @click="run(api.agentBackground(a.uid, !a.background))">
           <Icon name="layers" :size="14" />
-          <span class="opt-text"><strong>Segundo plano</strong><small>Fechar a janela só a esconde; o agente não para.</small></span>
+          <span class="opt-text"><strong>{{ $t('Segundo plano') }}</strong><small>{{ $t('Fechar a janela só a esconde; o agente não para.') }}</small></span>
           <Icon v-if="a.background" name="check" :size="14" class="ok" />
         </button>
         <button type="button" class="ghost opt bad" @click="run(api.agentClose([a.uid]))">
           <Icon name="x" :size="14" />
-          <span class="opt-text"><strong>Fechar a janela</strong><small>{{ working() ? 'Interrompe o agente. A conversa fica em Conversas.' : 'A conversa fica em Conversas.' }}</small></span>
+          <span class="opt-text"><strong>{{ $t('Fechar a janela') }}</strong><small>{{ working() ? $t('Interrompe o agente. A conversa fica em Conversas.') : $t('A conversa fica em Conversas.') }}</small></span>
         </button>
       </div>
     </Teleport>

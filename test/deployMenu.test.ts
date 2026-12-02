@@ -7,6 +7,7 @@ import {
   buildDeploySteps, isLiveRelease, isSuccessfulRelease, parseDeployManifest, preserveDeployHistory, releaseFailure, releaseStatusLabel,
   type DeployPlanResult, type DeploySnapshot
 } from '../src/shared/deploy'
+import { setupInterfaceLanguage } from '../src/renderer/src/i18n'
 
 // Renderiza o template real do dropdown, sem abrir navegador nem consultar um console de deploy.
 const source = readFileSync(new URL('../src/renderer/src/components/DeployMenu.vue', import.meta.url), 'utf8')
@@ -45,6 +46,7 @@ function menu() {
   }
   const html = async () => {
     const app = createSSRApp({ setup: () => bindings, render })
+    await setupInterfaceLanguage(app)
     const stub = { render: () => null }
     app.component('Icon', stub)
     app.component('DeployActivity', stub)

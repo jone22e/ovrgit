@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t as translate } from '../i18n'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { NARRATION_LANGUAGES, type NarrationLanguage, type NarrationVoice } from '@shared/recording'
 import { api } from '../store'
@@ -41,7 +42,7 @@ async function downloadAll() {
       await api.recordingInstallVoice(language, token.value || undefined)
       done.value.push(voice.name)
     } catch (e) {
-      error.value = `Voz em ${voice.name}: ${clean(e)}`
+      error.value = translate('Voz em {value1}: {value2}', { value1: voice.name, value2: clean(e) })
       break
     } finally {
       await refresh()
@@ -61,31 +62,31 @@ onUnmounted(() => off?.())
 
 <template>
   <div class="field">
-    <strong>Vozes locais</strong>
-    <p>A conversa por voz e a narração das gravações de tela usam vozes geradas neste computador, sem enviar texto para um serviço. Cada idioma é um download único.</p>
+    <strong>{{ $t('Vozes locais') }}</strong>
+    <p>{{ $t('A conversa por voz e a narração das gravações de tela usam vozes geradas neste computador, sem enviar texto para um serviço. Cada idioma é um download único.') }}</p>
     <ul v-if="voices.length" class="voices">
       <li v-for="v in voices" :key="v.language" :class="{ ready: v.ready }">
         <Icon :name="v.ready ? 'check' : busy === v.language ? 'hourglass' : 'down'" :size="13" />
         <span class="lang">{{ v.name }}</span>
-        <small class="faint">{{ v.ready ? (v.voice ? `pronta · ${v.voice}` : 'pronta') : v.missing === 'system' ? 'voz do macOS: adicione nos Ajustes do Sistema' : `${v.sizeMb} MB${v.needsToken ? ' · exige token' : ''}` }}</small>
+        <small class="faint">{{ v.ready ? (v.voice ? $t('pronta · {value1}', { value1: (v.voice) }) : $t('pronta')) : v.missing === 'system' ? $t('voz do macOS: adicione nos Ajustes do Sistema') : `${v.sizeMb} MB${v.needsToken ? ' · exige token' : ''}` }}</small>
       </li>
     </ul>
-    <p v-else-if="loading" class="faint">Verificando…</p>
+    <p v-else-if="loading" class="faint">{{ $t('Verificando…') }}</p>
     <template v-if="downloadable.length">
       <template v-if="needsToken">
-        <label for="voices-token">Token do Hugging Face</label>
+        <label for="voices-token">{{ $t('Token do Hugging Face') }}</label>
         <input id="voices-token" v-model="token" type="password" autocomplete="off" placeholder="HF_TOKEN" :disabled="!!busy" />
-        <p class="faint">Alguma das vozes exige conta do Hugging Face com os termos do modelo aceitos. O token é usado só no download e não é salvo. Com a conta do Ovseer conectada e o servidor configurado, este campo some.</p>
+        <p class="faint">{{ $t('Alguma das vozes exige conta do Hugging Face com os termos do modelo aceitos. O token é usado só no download e não é salvo. Com a conta do Ovseer conectada e o servidor configurado, este campo some.') }}</p>
       </template>
       <div class="row">
-        <button type="button" class="primary" :disabled="!!busy" @click="downloadAll">{{ busy ? 'Baixando…' : `Baixar tudo (${downloadable.length === 1 ? '1 voz' : `${downloadable.length} vozes`}, cerca de ${totalMb} MB)` }}</button>
+        <button type="button" class="primary" :disabled="!!busy" @click="downloadAll">{{ busy ? $t('Baixando…') : $t('Baixar tudo ({value1}, cerca de {value2} MB)', { value1: (downloadable.length === 1 ? '1 voz' : `${downloadable.length} vozes`), value2: (totalMb) }) }}</button>
       </div>
-      <p class="faint">Instala o sintetizador, se faltar, e cada modelo de voz, um por vez. A voz em chinês ocupa uns 1,9 GB em disco depois de preparada e leva alguns minutos.</p>
+      <p class="faint">{{ $t('Instala o sintetizador, se faltar, e cada modelo de voz, um por vez. A voz em chinês ocupa uns 1,9 GB em disco depois de preparada e leva alguns minutos.') }}</p>
     </template>
-    <p v-else-if="!loading && !error" class="ok">✓ Todas as vozes que o Ovseer baixa já estão neste computador.</p>
-    <p v-if="systemMissing.length" class="faint">{{ systemMissing.map((v) => v.name).join(', ') }}: voz do próprio macOS, em Ajustes do Sistema → Acessibilidade → Conteúdo Falado → Gerenciar Vozes.</p>
+    <p v-else-if="!loading && !error" class="ok">{{ $t('✓ Todas as vozes que o Ovseer baixa já estão neste computador.') }}</p>
+    <p v-if="systemMissing.length" class="faint">{{ systemMissing.map((v) => v.name).join(', ') }}{{ $t(': voz do próprio macOS, em Ajustes do Sistema → Acessibilidade → Conteúdo Falado → Gerenciar Vozes.') }}</p>
     <p v-if="progress" class="progress" role="status">{{ progress }}</p>
-    <p v-if="done.length && !busy" class="ok" role="status">✓ Baixadas: {{ done.join(', ') }}.</p>
+    <p v-if="done.length && !busy" class="ok" role="status">{{ $t('✓ Baixadas:') }} {{ done.join(', ') }}.</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
   </div>
 </template>

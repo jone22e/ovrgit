@@ -12,19 +12,19 @@ onMounted(() => state.settings?.recentProjects.forEach(loadProjectIcon))
   <div class="welcome">
     <img :src="logo" alt="" class="hero" />
     <h1>Ovseer</h1>
-    <p class="muted">Git que entende o que você fez. Commit, Criar Feature, Baixar e Enviar.</p>
+    <p class="muted">{{ $t('Git que entende o que você fez. Commit, Criar Feature, Baixar e Enviar.') }}</p>
     <button class="primary big" :disabled="state.busy === 'load'" @click="openProject">
       <span v-if="state.busy === 'load'" class="spinner" />
       <Icon v-else name="folder" />
-      Abrir projeto
+      {{ $t('Abrir projeto') }}
     </button>
     <button class="big ghost-lite" @click="state.showClone = true">
       <Icon name="down" />
-      Clonar repositório
+      {{ $t('Clonar repositório') }}
     </button>
 
     <section v-if="state.settings?.recentProjects.length" class="recent">
-      <h2>Recentes</h2>
+      <h2>{{ $t('Recentes') }}</h2>
       <button
         v-for="p in state.settings.recentProjects"
         :key="p"

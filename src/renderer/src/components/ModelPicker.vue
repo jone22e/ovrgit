@@ -258,10 +258,10 @@ onUnmounted(() => document.removeEventListener('mousedown', onDoc))
 
 <template>
   <div ref="root" class="picker" :class="{ inline }">
-    <button v-if="!inline" type="button" class="chip" :class="{ on: open }" :disabled="disabled" title="Modelo e esforço" @click="open = !open">
+    <button v-if="!inline" type="button" class="chip" :class="{ on: open }" :disabled="disabled" :title="$t('Modelo e esforço')" @click="open = !open">
       <AgentLogo :source="provider" :size="12" />
-      <span class="chip-model ellipsis">{{ label }}</span>
-      <span v-if="showEffort" class="chip-effort">{{ effortLabel }}</span>
+      <span class="chip-model ellipsis">{{ $t(label) }}</span>
+      <span v-if="showEffort" class="chip-effort">{{ $t(effortLabel) }}</span>
       <Icon v-if="showFast && fast" name="zap" :size="11" class="chip-fast" />
       <Icon name="chevron" :size="12" class="chev" />
     </button>
@@ -275,31 +275,31 @@ onUnmounted(() => document.removeEventListener('mousedown', onDoc))
           class="prov"
           :class="{ active: provider === p.id }"
           :disabled="lockProvider && provider !== p.id"
-          :title="lockProvider && provider !== p.id ? 'A conversa já começou com outro provedor. Abra um agente novo para trocar.' : undefined"
+          :title="lockProvider &amp;&amp; provider !== p.id ? $t('A conversa já começou com outro provedor. Abra um agente novo para trocar.') : undefined"
           @click="provider = p.id"
         >
           <AgentLogo :source="p.id" :size="14" />
           {{ p.label }}
         </button>
       </div>
-      <p v-if="providers && lockProvider" class="faint hint lock">Conversa já iniciada: para usar o outro provedor, abra um agente novo.</p>
+      <p v-if="providers && lockProvider" class="faint hint lock">{{ $t('Conversa já iniciada: para usar o outro provedor, abra um agente novo.') }}</p>
 
-      <label class="lbl">Modelo</label>
+      <label class="lbl">{{ $t('Modelo') }}</label>
       <!-- seletor de modelo: botão com o atual; a lista (com busca) vai para o body para não ser cortada -->
       <div ref="selRoot" class="sel-wrap">
         <button type="button" class="sel" :class="{ on: listOpen }" @click="toggleList">
-          <span class="sel-name ellipsis">{{ customMode ? 'Outro (digitar o ID)' : model ? label : provider === 'ollama' ? 'Selecione um modelo' : 'Padrão da conta' }}</span>
+          <span class="sel-name ellipsis">{{ customMode ? $t('Outro (digitar o ID)') : model ? $t(label) : provider === 'ollama' ? $t('Selecione um modelo') : $t('Padrão da conta') }}</span>
           <Icon name="chevron" :size="12" class="sel-chev" />
         </button>
         <Teleport to="body">
           <div v-if="listOpen" ref="listEl" class="mlist" :style="listStyle" role="listbox">
             <label class="mlist-search">
               <Icon name="search" :size="13" class="faint" />
-              <input ref="searchEl" v-model="query" type="text" placeholder="Buscar modelo" spellcheck="false" autocomplete="off" @keydown="onListKey" />
+              <input ref="searchEl" v-model="query" type="text" :placeholder="$t('Buscar modelo')" spellcheck="false" autocomplete="off" @keydown="onListKey" />
             </label>
             <div class="mlist-items">
               <template v-for="g in filteredGroups" :key="g.label">
-                <h6>{{ g.label }}</h6>
+                <h6>{{ $t(g.label) }}</h6>
                 <button
                   v-for="m in g.items"
                   :key="m.id"
@@ -313,14 +313,14 @@ onUnmounted(() => document.removeEventListener('mousedown', onDoc))
                   <Icon v-if="!customMode && model === m.id" name="check" :size="13" class="ok" />
                 </button>
               </template>
-              <p v-if="!filteredGroups.length" class="faint none">Nenhum modelo com esse nome.</p>
+              <p v-if="!filteredGroups.length" class="faint none">{{ $t('Nenhum modelo com esse nome.') }}</p>
               <hr class="sep" />
               <button v-if="provider !== 'ollama'" type="button" class="ghost mrow" :class="{ cur: listIndex === defaultIndex(), sel: !customMode && !model }" @mouseenter="listIndex = defaultIndex()" @click="pick('')">
-                <span class="mrow-name ellipsis">Padrão da conta</span>
+                <span class="mrow-name ellipsis">{{ $t('Padrão da conta') }}</span>
                 <Icon v-if="!customMode && !model" name="check" :size="13" class="ok" />
               </button>
               <button type="button" class="ghost mrow" :class="{ cur: listIndex === customIndex(), sel: customMode }" @mouseenter="listIndex = customIndex()" @click="pick(CUSTOM)">
-                <span class="mrow-name ellipsis">Outro (digitar o ID)…</span>
+                <span class="mrow-name ellipsis">{{ $t('Outro (digitar o ID)…') }}</span>
                 <Icon v-if="customMode" name="check" :size="13" class="ok" />
               </button>
             </div>
@@ -333,24 +333,24 @@ onUnmounted(() => document.removeEventListener('mousedown', onDoc))
         @input="onCustomInput"
         type="text"
         class="mono custom"
-        :placeholder="provider === 'claude' ? 'ex.: claude-opus-5-5' : provider === 'agy' ? 'ex.: gemini-3.8-flash-high' : provider === 'ollama' ? 'ex.: gemma3:4b' : 'ex.: gpt-5.6-sol'"
+        :placeholder="provider === 'claude' ? $t('ex.: claude-opus-5-5') : provider === 'agy' ? $t('ex.: gemini-3.8-flash-high') : provider === 'ollama' ? $t('ex.: gemma3:4b') : $t('ex.: gpt-5.6-sol')"
         spellcheck="false"
       />
 
       <div v-if="provider === 'ollama'" class="ollama-install">
-        <button v-if="ollamaStatus && !ollamaStatus.ollamaInstalled" type="button" class="small" @click="openOllamaDownload">Instalar Ollama</button>
+        <button v-if="ollamaStatus && !ollamaStatus.ollamaInstalled" type="button" class="small" @click="openOllamaDownload">{{ $t('Instalar Ollama') }}</button>
         <template v-else-if="ollamaStatus && !ollamaStatus.ollama">
-          <span class="faint">Abra o Ollama para usar os modelos locais.</span>
-          <button type="button" class="small ghost" @click="refreshOllama">Verificar novamente</button>
+          <span class="faint">{{ $t('Abra o Ollama para usar os modelos locais.') }}</span>
+          <button type="button" class="small ghost" @click="refreshOllama">{{ $t('Verificar novamente') }}</button>
         </template>
-        <button v-else-if="ollamaStatus && model && !modelInstalled" type="button" class="small" :disabled="pulling" @click="pullModel">{{ pulling ? 'Baixando modelo…' : 'Baixar modelo' }}</button>
-        <span v-else-if="modelInstalled" class="faint">Modelo instalado neste computador.</span>
+        <button v-else-if="ollamaStatus && model && !modelInstalled" type="button" class="small" :disabled="pulling" @click="pullModel">{{ pulling ? $t('Baixando modelo…') : $t('Baixar modelo') }}</button>
+        <span v-else-if="modelInstalled" class="faint">{{ $t('Modelo instalado neste computador.') }}</span>
         <p v-if="pullError" class="bad">{{ pullError }}</p>
       </div>
 
       <div v-if="showEffort" class="eff-head">
-        <span class="lbl">Esforço</span>
-        <strong class="eff-name">{{ effortLabel }}</strong>
+        <span class="lbl">{{ $t('Esforço') }}</span>
+        <strong class="eff-name">{{ $t(effortLabel) }}</strong>
       </div>
       <div v-if="showEffort" class="slider">
         <input
@@ -373,9 +373,9 @@ onUnmounted(() => document.removeEventListener('mousedown', onDoc))
           />
         </div>
       </div>
-      <button v-if="showFast" type="button" class="ghost fast" :class="{ on: fast }" role="switch" :aria-checked="fast" title="Modo rápido somente nesta conversa, a partir da próxima mensagem." @click="toggleFast">
+      <button v-if="showFast" type="button" class="ghost fast" :class="{ on: fast }" role="switch" :aria-checked="fast" :title="$t('Modo rápido somente nesta conversa, a partir da próxima mensagem.')" @click="toggleFast">
         <Icon name="zap" :size="14" />
-        <span class="fast-text"><strong>Modo rápido · 1,5x</strong><small>Respostas mais rápidas, gastando mais do limite</small></span>
+        <span class="fast-text"><strong>{{ $t('Modo rápido · 1,5x') }}</strong><small>{{ $t('Respostas mais rápidas, gastando mais do limite') }}</small></span>
         <span class="switch" />
       </button>
     </div>

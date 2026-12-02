@@ -1,5 +1,5 @@
 /** Agrupa pelo dia local, do mais recente ao mais antigo, preservando a ordem dentro de cada dia. */
-export function groupAgentsByDate<T extends { since: number }>(agents: readonly T[], now: number) {
+export function groupAgentsByDate<T extends { since: number }>(agents: readonly T[], now: number, locale = 'pt-BR') {
   const today = new Date(now)
   today.setHours(0, 0, 0, 0)
   const yesterday = new Date(today)
@@ -15,7 +15,7 @@ export function groupAgentsByDate<T extends { since: number }>(agents: readonly 
   }
   return [...groups].sort(([a], [b]) => b - a).map(([date, agents]) => ({
     date,
-    label: date === today.getTime() ? 'Hoje' : date === yesterday.getTime() ? 'Ontem' : new Date(date).toLocaleDateString('pt-BR'),
+    label: date === today.getTime() ? 'Hoje' : date === yesterday.getTime() ? 'Ontem' : new Date(date).toLocaleDateString(locale),
     agents
   }))
 }

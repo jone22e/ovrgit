@@ -5,13 +5,13 @@ import Modal from './Modal.vue'
 </script>
 
 <template>
-  <Modal v-if="state.resolution" :title="`Proposta da IA: ${state.resolution.file}`" :width="720" @close="state.resolution = null">
+  <Modal v-if="state.resolution" :title="$t('Proposta da IA: {value1}', { value1: (state.resolution.file) })" :width="720" @close="state.resolution = null">
     <p class="expl"><Icon name="sparkles" :size="15" /> {{ state.resolution.explanation }}</p>
-    <p class="muted small">Como o arquivo vai ficar (confira antes de usar):</p>
+    <p class="muted small">{{ $t('Como o arquivo vai ficar (confira antes de usar):') }}</p>
     <pre class="code mono">{{ state.resolution.content }}</pre>
     <template #footer>
-      <button @click="state.resolution = null">Cancelar</button>
-      <button class="primary" @click="acceptResolution"><Icon name="check" :size="14" /> Usar esta versão</button>
+      <button @click="state.resolution = null">{{ $t('Cancelar') }}</button>
+      <button class="primary" @click="acceptResolution"><Icon name="check" :size="14" /> {{ $t('Usar esta versão') }}</button>
     </template>
   </Modal>
 </template>
