@@ -5,7 +5,7 @@ import os from 'node:os'
 import { app, shell, webContents } from 'electron'
 import type { Service } from '../shared/types'
 import {
-  parseDeployManifest, type DeployConsoleManifest, type DeployLock, type DeployManifest, type DeployOperation, type DeployOverviewEntry, type DeployPlanResult, type DeployRelease, type DeploySnapshot
+  parseDeployManifest, stripAnsi, type DeployConsoleManifest, type DeployLock, type DeployManifest, type DeployOperation, type DeployOverviewEntry, type DeployPlanResult, type DeployRelease, type DeploySnapshot
 } from '../shared/deploy'
 import { getSettings, saveSettings } from './settings'
 import * as services from './services'
@@ -209,7 +209,7 @@ export async function log(root: string, tag: string, phase: string): Promise<str
   if (m.kind === 'script') return script.log(root, tag, phase)
   const res = await fetch(`${originOf(m)}/api/releases/${encodeURIComponent(tag)}/logs/${encodeURIComponent(phase)}`, { signal: AbortSignal.timeout(8000) })
   if (!res.ok) throw new Error(`Falha HTTP ${res.status}`)
-  return res.text()
+  return stripAnsi(await res.text())
 }
 
 // ---------- ações ----------

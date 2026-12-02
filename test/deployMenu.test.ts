@@ -39,7 +39,7 @@ function menu() {
     totp: true, authenticated: false, authCode: '', codeOk, buildLine: () => 'backend e frontend',
     historyOpen: false, isScript: false, expanded: null, confirmCancel, confirmResume: false,
     attemptRejected: false, failure, failed: computed(() => current.value?.status === 'failed' && !snap.value?.operation),
-    failureTitle: computed(() => failure.value?.detail.split('\n')[0]),
+    failureTitle: computed(() => failure.value?.summary),
     elapsed: '04:48', snapshotAge: ' · dados de 2 min atrás', finishedAt: computed(() => current.value?.phases?.conclusion?.completed_at ? '15:33' : ''),
     failedTests: computed(() => current.value?.phases?.tests?.result?.failed ?? null),
     isLiveRelease, isSuccessfulRelease, releaseStatusLabel,
@@ -144,9 +144,14 @@ describe('etapas no dropdown de deploy', () => {
     confirmCancel.value = true
     expect(await html()).toContain('Confirmar interrupção')
 
-    snap.value = { ...empty('ready'), current: { tag: 'v1', status: 'failed', phases: { publish_release_tag: { status: 'failed', error: 'main local diverge de origin/main' } } } }
+    snap.value = { ...empty('ready'), current: {
+      tag: 'v1', status: 'failed', failure_detail: '\x1b[90m(0.054458ms)\x1b[39m\nDetalhes da fase',
+      phases: { publish_release_tag: { status: 'failed', error: 'main local diverge de origin/main' } }
+    } }
     const failed = await html()
-    expect(failed).toContain('main local diverge de origin/main')
+    expect(failed).toContain('<h3 class="heading err">main local diverge de origin/main</h3>')
+    expect(failed).toContain('Detalhes da fase')
+    expect(failed).not.toContain('[90m')
     expect(failed).toContain('Parou em Tag da release.')
     expect(failed).toContain('Copiar erro')
     expect(failed).not.toContain('<ol class="steps">')

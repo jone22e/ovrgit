@@ -156,13 +156,21 @@ describe('etapas numeradas', () => {
     expect(steps[2]).toMatchObject({ status: 'completed', detail: '1444 / 1453 · 0 falhas' })
     expect(steps[2].subs[0].status).toBe('completed')
     expect(steps.some((s) => s.status === 'failed')).toBe(false)
-    expect(releaseFailure(r, steps)).toEqual({ title: 'Orquestração local', detail: 'retomada exige o commit da release em checkout' })
+    expect(releaseFailure(r, steps)).toEqual({ title: 'Orquestração local', summary: 'Deploy falhou', detail: 'retomada exige o commit da release em checkout' })
     const running = release({ tests: { status: 'running', result: { total: 230, passed: 221, failed: 0, groups: [{ file: 'venda-editor.tap', total: 230, passed: 221, failed: 0 }] } } })
     expect(buildDeploySteps(manifest(), running)[2].subs[0].status).toBe('running')
   })
   it('usa o erro da etapa quando o console não envia o detalhe da falha', () => {
     const r = release({ tests: { status: 'failed', error: 'testes falharam' } }, 'failed')
-    expect(releaseFailure(r, buildDeploySteps(manifest(), r))).toEqual({ title: 'Testes', detail: 'testes falharam' })
+    expect(releaseFailure(r, buildDeploySteps(manifest(), r))).toEqual({ title: 'Testes', summary: 'testes falharam', detail: 'testes falharam' })
+  })
+  it('usa o erro da fase no título e remove os códigos ANSI do log', () => {
+    const r = release({ tests: { status: 'failed', error: 'make falhou com codigo 2' } }, 'failed')
+    r.failure_phase = 'tests'
+    r.failure_detail = '\x1b[90m(0.054458ms) \x1b[39m\x1b[39m\n\x1b[31m2 testes falharam\x1b[0m'
+    expect(releaseFailure(r, buildDeploySteps(manifest(), r))).toEqual({
+      title: 'Testes', summary: 'make falhou com codigo 2', detail: '(0.054458ms) \n2 testes falharam'
+    })
   })
   it('retomada recusada mostra o erro novo mesmo com falha antiga nas etapas', () => {
     const r = release({ deploy_systems: { status: 'failed', error: 'migration antiga', failed_at: '2026-11-24T14:28:00Z' } }, 'failed')
@@ -171,7 +179,7 @@ describe('etapas numeradas', () => {
       error: 'deploy em andamento em outro lugar: maciel em DESKTOP-PJSQTQT'
     }
     expect(releaseFailure(r, buildDeploySteps(manifest(), r))).toEqual({
-      title: 'Retomada neste computador', detail: r.last_attempt.error
+      title: 'Retomada neste computador', summary: r.last_attempt.error, detail: r.last_attempt.error
     })
     expect(r.phases.deploy_systems.error).toBe('migration antiga')
     r.last_attempt.phase = 'deploy_systems'

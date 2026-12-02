@@ -334,23 +334,25 @@ export function buildDeploySteps(manifest: Pick<DeployManifest, 'steps'>, releas
       startedAt: starts[0],
       endedAt: status === 'running' ? undefined : ends[ends.length - 1],
       detail,
-      error: failed?.error,
+      error: failed?.error == null ? undefined : stripAnsi(failed.error),
       subs
     }
   })
 }
 
 /** Falha da release, inclusive quando aconteceu fora das etapas declaradas no manifesto. */
-export function releaseFailure(release: DeployRelease | null, steps: DeployStepView[]): { title: string; detail: string } | null {
+export function releaseFailure(release: DeployRelease | null, steps: DeployStepView[]): { title: string; summary: string; detail: string } | null {
   if (release?.last_attempt?.status === 'failed' && release.last_attempt.phase === 'orquestracao_local') {
-    return { title: 'Retomada neste computador', detail: release.last_attempt.error || 'A tentativa falhou sem um motivo registrado.' }
+    const detail = stripAnsi(release.last_attempt.error ?? '').trim() || 'A tentativa falhou sem um motivo registrado.'
+    return { title: 'Retomada neste computador', summary: detail.split(/\r?\n/, 1)[0], detail }
   }
   if (release?.status !== 'failed') return null
   const phase = release.failure_phase || Object.entries(release.phases).find(([, p]) => p.status === 'failed')?.[0]
   const step = phase ? steps.find((s) => s.phases.includes(phase)) : steps.find((s) => s.status === 'failed')
   const title = step?.title ?? (phase === 'orquestracao_local' ? 'Orquestração local' : phase?.replace(/[_-]/g, ' ') || 'etapa não identificada')
-  const detail = release.failure_detail?.trim() || step?.error?.trim() || 'O console não registrou o motivo da falha.'
-  return { title, detail }
+  const error = stripAnsi((phase && release.phases[phase]?.error) || step?.error || '').trim()
+  const detail = stripAnsi(release.failure_detail ?? '').trim() || error || 'O console não registrou o motivo da falha.'
+  return { title, summary: error.split(/\r?\n/, 1)[0] || 'Deploy falhou', detail }
 }
 
 /** Maior status entre as etapas, para o ponto do botão: falhou > em andamento > concluído > nada */

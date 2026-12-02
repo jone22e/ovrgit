@@ -93,7 +93,7 @@ const runningStep = computed(() => steps.value.find((s) => s.status === 'running
 const executing = computed(() => !!operation.value)
 const live = computed(() => !!operation.value || isLiveRelease(current.value))
 const failed = computed(() => !operation.value && (attemptRejected.value || current.value?.status === 'failed'))
-const failureTitle = computed(() => failure.value?.detail.split(/\r?\n/, 1)[0] || 'Deploy falhou')
+const failureTitle = computed(() => failure.value?.summary ?? 'Deploy falhou')
 const finishedAt = computed(() => {
   const release = current.value
   const iso = isScript.value ? release?.updated_at : release?.phases?.conclusion?.completed_at
@@ -543,7 +543,7 @@ watch(repoRoot, () => void loadManifest())
               <div class="tagline">
                 <Icon v-if="!operation && !failed && isSuccessfulRelease(current)" class="success-icon" name="check" :size="15" />
                 <h3 v-if="operation" class="heading">{{ runningStep?.title ? $t(runningStep.title) : $t('Deploy em execução') }}</h3>
-                <h3 v-else-if="failed" class="heading err">{{ failureTitle }}</h3>
+                <h3 v-else-if="failed" class="heading err">{{ $t(failureTitle) }}</h3>
                 <h3 v-else-if="current?.status === 'completed'" class="heading">{{ $t('Concluído') }}{{ finishedAt ? ' ' + $t('em {value1}', { value1: (finishedAt) }) : '' }}</h3>
                 <h3 v-else-if="isLiveRelease(current)" class="heading">{{ $t('Release marcada como em andamento') }}</h3>
                 <h3 v-else-if="current" class="heading">{{ $t(releaseStatusLabel(current.status)) }}</h3>
