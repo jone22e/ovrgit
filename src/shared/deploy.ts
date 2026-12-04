@@ -129,6 +129,13 @@ export function parseDeployManifest(text: string): DeployManifest {
 
 export type DeployPhaseStatus = 'pending' | 'running' | 'completed' | 'failed' | 'skipped'
 
+export interface DeployImageProgress {
+  stage: 'building' | 'uploading' | 'caching' | 'publishing' | 'completed' | 'reusing' | 'reused' | 'existing'
+  uploaded_bytes?: number
+  total_bytes?: number
+  bytes_per_second?: number
+}
+
 export interface DeployPhase {
   status: DeployPhaseStatus | string
   started_at?: string
@@ -136,6 +143,36 @@ export interface DeployPhase {
   failed_at?: string
   error?: string
   result?: Record<string, unknown>
+  image_progress?: Partial<Record<'backend' | 'frontend', DeployImageProgress>>
+}
+
+const imageUploadLabels: Record<DeployImageProgress['stage'], string> = {
+  building: 'Aguardando', uploading: 'Enviando', caching: 'Publicando cache', publishing: 'Publicando manifesto',
+  completed: 'Concluído', reusing: 'Reutilizando', reused: 'Imagem reutilizada', existing: 'Imagem já publicada'
+}
+
+export function deployImageRows(phase: DeployPhase | undefined) {
+  if (!phase?.image_progress || !['running', 'failed'].includes(phase.status)) return []
+  return (['backend', 'frontend'] as const).map((component) => {
+    const item = phase.image_progress?.[component]
+    const stage = item?.stage
+    const reused = stage === 'reusing' || stage === 'reused' || stage === 'existing'
+    const interrupted = phase.status === 'failed'
+    const buildLabel = !stage ? 'Aguardando' : reused ? 'Dispensado' : stage === 'building' ? (interrupted ? 'Interrompido' : 'Em andamento') : 'Concluído'
+    const uploadInterrupted = interrupted && stage && ['uploading', 'caching', 'publishing', 'reusing'].includes(stage)
+    const total = item?.total_bytes ?? 0
+    const transferred = item?.uploaded_bytes ?? 0
+    return {
+      component,
+      label: component === 'backend' ? 'Backend' : 'Frontend',
+      buildLabel,
+      uploadLabel: uploadInterrupted ? 'Interrompido' : imageUploadLabels[stage ?? 'building'],
+      percent: total > 0 ? Math.floor(100 * transferred / total) : null,
+      transferred,
+      total,
+      speed: phase.status === 'running' && stage === 'uploading' ? item?.bytes_per_second : undefined
+    }
+  })
 }
 
 export interface DeployTestGroup {

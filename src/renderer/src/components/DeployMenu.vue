@@ -2,7 +2,7 @@
 import { interfaceLocale, t as translate } from '../i18n'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { DeployLock, DeployManifest, DeployPlanResult, DeploySnapshot, DeployStepView } from '@shared/deploy'
-import { buildDeploySteps, formatDuration, isLiveRelease, isSuccessfulRelease, lockLine, preserveDeployHistory, releaseFailure, releaseStatusLabel, remoteReleaseResult } from '@shared/deploy'
+import { buildDeploySteps, deployImageRows, formatDuration, isLiveRelease, isSuccessfulRelease, lockLine, preserveDeployHistory, releaseFailure, releaseStatusLabel, remoteReleaseResult } from '@shared/deploy'
 import { api, state, toast } from '../store'
 import DeployActivity from './DeployActivity.vue'
 import Icon from './Icon.vue'
@@ -87,6 +87,9 @@ const current = computed(() => {
   return s.releases.find((r) => r.tag === s.operation?.release_tag) ?? null
 })
 const steps = computed(() => (manifest.value ? buildDeploySteps(manifest.value, current.value) : []))
+const imageRows = computed(() => deployImageRows(current.value?.phases.publish_images))
+const imageNumber = computed(() => new Intl.NumberFormat(interfaceLocale.value, { maximumFractionDigits: 2 }))
+const formatMB = (bytes: number) => imageNumber.value.format(bytes / 1e6)
 const failure = computed(() => releaseFailure(current.value, steps.value))
 const attemptRejected = computed(() => current.value?.last_attempt?.status === 'failed' && current.value.last_attempt.phase === 'orquestracao_local')
 const runningStep = computed(() => steps.value.find((s) => s.status === 'running'))
@@ -564,6 +567,17 @@ watch(repoRoot, () => void loadManifest())
               <p v-if="remoteResult && !lockedWithoutOperation && !operation" class="meta">{{ remoteResult }}</p>
             </div>
             <div v-if="operation || failed" class="progress" aria-hidden="true"><span v-for="s in steps" :key="s.id" :class="s.status" /></div>
+            <div v-if="imageRows.length" class="image-progress">
+              <section v-for="image in imageRows" :key="image.component" :aria-label="$t(image.label)">
+                <strong>{{ $t(image.label) }}</strong>
+                <div class="image-progress-step"><span>{{ $t('Build da imagem') }}</span><span>{{ $t(image.buildLabel) }}</span></div>
+                <div class="image-progress-step"><span>{{ $t('Upload da imagem') }}</span><span>{{ $t(image.uploadLabel) }}</span></div>
+                <template v-if="image.percent !== null">
+                  <div class="image-progress-metrics mono">{{ image.percent }}% · {{ formatMB(image.transferred) }} / {{ formatMB(image.total) }} MB<template v-if="image.speed"> · {{ formatMB(image.speed) }} MB/s</template></div>
+                  <div class="image-progress-track" role="progressbar" :aria-label="$t('Upload da imagem de {value1}', { value1: $t(image.label) })" :aria-valuenow="image.percent"><span :style="{ width: `${image.percent}%` }" /></div>
+                </template>
+              </section>
+            </div>
             <pre v-if="failed && failure && failure.detail !== failureTitle" class="failure-detail">{{ failure.detail }}</pre>
             <div v-if="consoleState !== 'ready' && consoleState !== 'stopped' && current" class="console-notice" :title="snap?.error">
               <span>{{ $t('Console sem resposta') }}{{ snapshotAge }}</span>
@@ -738,6 +752,12 @@ watch(repoRoot, () => void loadManifest())
 .progress > .running { background: var(--accent); }
 .progress > .failed { background: var(--del); }
 .progress > .skipped { background: var(--muted); }
+.image-progress { display: grid; gap: 8px; margin: 8px 0 12px; font-size: 12px; }
+.image-progress section { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; }
+.image-progress-step { display: flex; justify-content: space-between; gap: 8px; }
+.image-progress-step > :last-child, .image-progress-metrics { color: var(--muted); }
+.image-progress-track { height: 4px; border-radius: 2px; overflow: hidden; background: var(--border); }
+.image-progress-track > span { display: block; height: 100%; background: var(--accent); }
 .planning-progress > span { flex: 0 0 42%; background: var(--accent); animation: plan-progress 1.6s ease-in-out infinite alternate; }
 @keyframes plan-progress { to { transform: translateX(138%); } }
 @media (prefers-reduced-motion: reduce) {

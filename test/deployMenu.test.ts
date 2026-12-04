@@ -4,7 +4,7 @@ import { parse } from '@vue/compiler-sfc'
 import { renderToString } from 'vue/server-renderer'
 import { describe, expect, it } from 'vitest'
 import {
-  buildDeploySteps, isLiveRelease, isSuccessfulRelease, parseDeployManifest, preserveDeployHistory, releaseFailure, releaseStatusLabel,
+  buildDeploySteps, deployImageRows, isLiveRelease, isSuccessfulRelease, parseDeployManifest, preserveDeployHistory, releaseFailure, releaseStatusLabel,
   type DeployPlanResult, type DeploySnapshot
 } from '../src/shared/deploy'
 import { setupInterfaceLanguage } from '../src/renderer/src/i18n'
@@ -31,6 +31,7 @@ function menu() {
   const failure = computed(() => releaseFailure(current.value, steps.value))
   const bindings = {
     snap, current, manifest, consoleState: computed(() => snap.value?.console ?? 'loading'), steps, stepsOpen,
+    imageRows: computed(() => deployImageRows(current.value?.phases.publish_images)), formatMB: (bytes: number) => String(bytes / 1e6),
     operation: computed(() => snap.value?.operation ?? null),
     runningStep: computed(() => steps.value.find((s) => s.status === 'running')),
     open: true, menuLeft: 16, triggerState: { label: 'Deploy', tone: 'neutral' }, manifestError: '', activeDeploy: null,
@@ -168,5 +169,22 @@ describe('etapas no dropdown de deploy', () => {
     expect(done).toContain('Console sem resposta · dados de 2 min atrás')
     expect(done).toContain('Tentar agora</button>')
     expect(done).not.toContain('Novo deploy</button>')
+  })
+
+  it('exibe build, upload e velocidade confirmada sem abrir a lista de etapas', async () => {
+    const { snap, html } = menu()
+    snap.value = { ...empty('ready'), current: { tag: 'v1', status: 'running', phases: {
+      publish_images: { status: 'running', image_progress: {
+        backend: { stage: 'uploading', uploaded_bytes: 7_000_000, total_bytes: 20_000_000, bytes_per_second: 3_000_000 },
+        frontend: { stage: 'reused' }
+      } }
+    } } }
+    const rendered = await html()
+    expect(rendered).toContain('Build da imagem')
+    expect(rendered).toContain('Upload da imagem')
+    expect(rendered.replace(/<!--.*?-->/g, '')).toContain('35% · 7 / 20 MB · 3 MB/s')
+    expect(rendered).toContain('aria-valuenow="35"')
+    expect(rendered).toContain('Imagem reutilizada')
+    expect(rendered).not.toContain('<ol class="steps">')
   })
 })
