@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { interfaceLocale, t as translate } from '../i18n'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import type { DeployLock, DeployManifest, DeployPlanResult, DeploySnapshot, DeployStepView } from '@shared/deploy'
+import type { DeployLock, DeployManifest, DeployOperation, DeployPlanResult, DeploySnapshot, DeployStepView } from '@shared/deploy'
 import { buildDeploySteps, deployImageRows, formatDuration, isLiveRelease, isSuccessfulRelease, lockLine, preserveDeployHistory, releaseFailure, releaseStatusLabel, remoteReleaseResult } from '@shared/deploy'
 import { api, state, toast } from '../store'
 import DeployActivity from './DeployActivity.vue'
@@ -68,6 +68,8 @@ function openDeploySettings() {
 const historyOpen = ref(false)
 const now = ref(Date.now())
 const lastSnapshotAt = ref<number | null>(null)
+let snapshotRequest = 0
+let lockRequest = 0
 
 const repoRoot = computed(() => state.repo?.root ?? '')
 const activeDeploy = computed(() => state.deployOverview.find(({ root, snapshot }) => root === repoRoot.value && snapshot.operation))
@@ -152,6 +154,10 @@ const cleanErr = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Er
 const emptySnap = (): DeploySnapshot => ({ console: 'stopped', origin: '', operation: null, releases: [], current: null, expectedTests: 0, lockSupported: true })
 
 async function loadManifest() {
+  snapshotRequest += 1
+  lockRequest += 1
+  refreshing = false
+  lockLoading.value = false
   stopPlanning()
   manifest.value = null
   manifestError.value = ''
@@ -173,17 +179,18 @@ let refreshing = false
 async function refresh() {
   if (!manifest.value || refreshing) return
   refreshing = true
+  const request = ++snapshotRequest
   const r = repoRoot.value
   try {
     const s = await api.deploySnapshot(r)
-    if (repoRoot.value === r) {
+    if (repoRoot.value === r && request === snapshotRequest) {
       snap.value = preserveDeployHistory(snap.value, s)
       if (s.console === 'ready' && s.current) lastSnapshotAt.value = Date.now()
     }
   } catch (e) {
-    if (repoRoot.value === r) snap.value = preserveDeployHistory(snap.value, { ...emptySnap(), console: 'error', error: cleanErr(e) })
+    if (repoRoot.value === r && request === snapshotRequest) snap.value = preserveDeployHistory(snap.value, { ...emptySnap(), console: 'error', error: cleanErr(e) })
   } finally {
-    refreshing = false
+    if (request === snapshotRequest) refreshing = false
   }
 }
 
@@ -191,17 +198,18 @@ async function refresh() {
 async function refreshLock() {
   if (!manifest.value || snap.value?.console !== 'ready' || !lockSupported.value || lockLoading.value) return
   lockLoading.value = true
+  const request = ++lockRequest
   const r = repoRoot.value
   try {
     const l = await api.deployLock(r)
-    if (repoRoot.value === r) {
+    if (repoRoot.value === r && request === lockRequest) {
       lock.value = l
       lockError.value = ''
     }
   } catch (e) {
-    if (repoRoot.value === r) lockError.value = cleanErr(e)
+    if (repoRoot.value === r && request === lockRequest) lockError.value = cleanErr(e)
   } finally {
-    lockLoading.value = false
+    if (request === lockRequest) lockLoading.value = false
   }
 }
 
@@ -212,7 +220,7 @@ function onTick() {
   now.value = Date.now()
   tick += 1
   if (!manifest.value) return
-  const fast = open.value && (live.value || snap.value?.console === 'starting')
+  const fast = open.value && (live.value || busy.value === 'run' || snap.value?.console === 'starting')
   const every = open.value ? (fast ? 2 : 6) : 20
   if (tick % every === 0) void refresh()
   if (open.value && tick % 20 === 0) void refreshLock()
@@ -289,14 +297,28 @@ watch(target, (t) => {
 })
 const changeReasons = computed(() => (plan.value?.plan.plan?.reasons ?? []).slice(0, 6))
 
+function acceptOperation(op: DeployOperation) {
+  // A resposta de início é mais recente que consultas disparadas antes da aprovação.
+  snapshotRequest += 1
+  refreshing = false
+  lockRequest += 1
+  lockLoading.value = false
+  lockError.value = ''
+  snap.value = { ...(snap.value ?? emptySnap()), console: 'ready', operation: op }
+  stopPlanning()
+  void refreshLock()
+}
+
 async function runDeploy() {
   if (!plan.value || !codeOk.value || busy.value === 'run' || consoleState.value !== 'ready' || operation.value) return
+  const r = repoRoot.value
   busy.value = 'run'
   try {
     const tag = plan.value.plan.tag
-    await api.deployRun(repoRoot.value, plan.value.plan_id, codeArg())
+    const op = await api.deployRun(r, plan.value.plan_id, codeArg())
+    if (repoRoot.value !== r) return
     authCode.value = ''
-    stopPlanning()
+    acceptOperation(op)
     toast(translate('Deploy {value1} iniciado.', { value1: tag }))
     await refresh()
   } catch (e) {
@@ -326,9 +348,12 @@ async function cancelDeploy() {
 async function resumeDeploy() {
   const c = current.value
   if (!c) return
+  const r = repoRoot.value
   busy.value = 'resume'
   try {
-    await api.deployResume(repoRoot.value, c.tag, codeArg())
+    const op = await api.deployResume(r, c.tag, codeArg())
+    if (repoRoot.value !== r) return
+    acceptOperation(op)
     authCode.value = ''
     confirmResume.value = false
     toast(translate('Solicitação de retomada de {value1} enviada. Aguarde o resultado no painel.', { value1: c.tag }))

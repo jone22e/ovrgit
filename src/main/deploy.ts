@@ -86,7 +86,22 @@ interface Bootstrap {
 }
 
 async function request<T>(origin: string, pathname: string, init: RequestInit = {}, ms = 4000): Promise<T> {
-  const res = await fetch(`${origin}${pathname}`, { ...init, signal: AbortSignal.timeout(ms) })
+  const signal = AbortSignal.timeout(ms)
+  const readOnly = (init.method ?? 'GET') === 'GET'
+  const send = () => fetch(`${origin}${pathname}`, { ...init, signal })
+  let res: Response
+  try {
+    try { res = await send() }
+    catch (error) {
+      // Uma conexão local reutilizada pode cair. Só repete leituras e dentro do prazo original.
+      if (!readOnly || !(error instanceof TypeError) || signal.aborted) throw error
+      res = await send()
+    }
+  } catch (error) {
+    throw new Error(readOnly
+      ? 'Não foi possível consultar o console local de deploy. Confira o serviço e atualize o estado.'
+      : 'Não foi possível confirmar a resposta do console local de deploy. Consulte o andamento antes de tentar novamente.', { cause: error })
+  }
   if (!res.ok) {
     const payload = (await res.json().catch(() => ({}))) as { error?: string }
     throw new Error(payload.error || `Falha HTTP ${res.status}`)
