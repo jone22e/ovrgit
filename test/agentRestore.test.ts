@@ -209,8 +209,32 @@ it('o Codex recebe o destino padrão e a API de skills mesmo nos pedidos seguint
     await agents.sendToAgent(uid, text, opts)
     expect(prompt).toContain('use a Biblioteca de Skills do Ovseer por padrão')
     expect(prompt).toContain('POST http://127.0.0.1:12345/skills: criar')
+    expect(prompt).toContain(`<mission_progress>\nVocê pode manter um objeto persistente`)
+    expect(prompt).toContain(`http://127.0.0.1:12345/agents/${uid}/progress`)
+    expect(prompt).toContain('Comece cada rodada com GET')
     expect(prompt).toContain(`</ovseer_skills>\n\n${text}`)
     child.stdout.write('{"type":"turn.completed"}\n')
     child.emit('close', 0, null)
   }
+})
+
+it('preserva a missão após a resposta e ao reabrir a conversa; nova conversa começa sem progresso', async () => {
+  const agents = await import('../src/main/agentChat')
+  const info = await agents.openAgentWindow({ provider: 'codex', model: '', effort: 'high', mode: 'full', cwd: userData,
+    hidden: true, resumeId: 'session-mission' })
+  const snap = { ...info, modelId: '', title: 'Estornos', since: Date.now(), lastUser: 'Continue a missão', status: 'live' } as AgentSnapshot
+  agents.reportSnapshot(info.uid, snap)
+  agents.missionProgressBackend.set('codex', 'session-mission', { label: 'Estornos', completed: 45, total: 100 }, true)
+  agents.reportSnapshot(info.uid, { ...snap, status: 'done', missionProgress: undefined })
+  expect(agents.agentSnapshots()[0]).toMatchObject({ status: 'done', missionProgress: { completed: 45, total: 100, status: 'active' } })
+  agents.shutdownAgents()
+  vi.resetModules()
+  const reopened = await import('../src/main/agentChat')
+  await reopened.restoreOpenAgents()
+  const restored = reopened.agentWindowInfos().find((a) => a.sessionId === 'session-mission')!
+  expect(restored.uid).not.toBe(info.uid)
+  reopened.reportSnapshot(restored.uid, { ...snap, uid: restored.uid, status: 'done' })
+  expect(reopened.agentSnapshots().find((a) => a.uid === restored.uid)?.missionProgress).toMatchObject({ completed: 45, status: 'active' })
+  await reopened.newChat(restored.uid)
+  expect(reopened.agentSnapshots().find((a) => a.uid === restored.uid)?.missionProgress).toBeUndefined()
 })

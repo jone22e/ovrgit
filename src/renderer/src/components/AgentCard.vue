@@ -9,6 +9,7 @@ import { groupOf } from '@shared/repoGroups'
 import RepoIconPicker from './RepoIconPicker.vue'
 import AgentLogo from './AgentLogo.vue'
 import ContextBattery from './ContextBattery.vue'
+import AgentMissionProgress from './AgentMissionProgress.vue'
 import Heartbeat from './Heartbeat.vue'
 import Icon from './Icon.vue'
 import RepoIcon from './RepoIcon.vue'
@@ -298,6 +299,7 @@ async function saveRename() {
     </div>
     <div v-if="compact" class="list-stats">
       <slot name="children" />
+      <AgentMissionProgress v-if="a.missionProgress" :progress="a.missionProgress" />
       <span v-if="a.files?.count" class="stats mono" :title="$t('{value1} {value2} · +{value3} −{value4} linhas', { value1: (a.files.count), value2: (a.files.count === 1 ? 'arquivo alterado' : 'arquivos alterados'), value3: (a.files.add), value4: (a.files.del) })">
         <Icon name="pencil" :size="11" /> {{ a.files.count }}
         <span class="sq" aria-hidden="true"><i v-for="k in 4" :key="k" :class="k <= addSquares ? 'add' : 'del'" /></span>
@@ -356,6 +358,7 @@ async function saveRename() {
       <span v-if="fresh" class="new">{{ $t('novo') }}</span>
       <span v-if="a.floating" class="float" :title="$t('Em janela própria (clique no cartão para trazê-la à frente)')"><Icon name="external" :size="11" /></span>
       <span class="gap" />
+      <AgentMissionProgress v-if="a.missionProgress" :progress="a.missionProgress" />
       <span v-if="checklist.length" class="steps mono" :title="$t('{value1} de {value2} etapas concluídas', { value1: (doneCount), value2: (checklist.length) })"><Icon name="listChecks" :size="11" /> {{ doneCount }}/{{ checklist.length }}</span>
       <span v-if="a.files?.count" class="stats mono" :title="$t('{value1} {value2} · +{value3} −{value4} linhas', { value1: (a.files.count), value2: (a.files.count === 1 ? 'arquivo alterado' : 'arquivos alterados'), value3: (a.files.add), value4: (a.files.del) })">
         <Icon name="pencil" :size="11" /> {{ a.files.count }}

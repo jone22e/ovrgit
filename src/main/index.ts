@@ -1134,6 +1134,7 @@ app.whenReady().then(() => {
     .startAgentApi({
       schedules: scheduler ?? undefined,
       scheduleAgent: (uid) => agentChat.agentInfo(uid),
+      missionProgress: agentChat.missionProgressBackend,
       skills: { list: skills.listSkills, read: skills.readSkill, create: skills.createSkill, update: skills.updateSkill, enable: skills.enableSkill },
       simulators: simulatorAgentBackend,
       recording: recording.recordingAvailable() ? {

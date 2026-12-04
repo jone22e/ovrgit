@@ -794,6 +794,7 @@ export interface DaySummary {
 export interface AgentSnapshot {
   /** Agendamentos ativos da conversa, para o indicador na lista de agentes. */
   schedule?: import('./schedules').ScheduleSummary
+  missionProgress?: import('./agentMissionProgress').AgentMissionProgress
   /** Subagentes nativos desta sessão, com a hierarquia fornecida pelo CLI. */
   subagents?: import('./subagents').SubagentSummary[]
   uid: string

@@ -19,7 +19,9 @@ import { readOpenAgents, reopenRequest, toOpenAgent, writeOpenAgents, type OpenA
 import { completedOrder, snapshotOrder, type AgentOrderState } from './agentOrder'
 import { quickAsk } from './quickAi'
 import { sessionContext } from './agentWatch'
-import { agentApiInfo } from './agentApi'
+import { agentApiInfo, type AgentApiBackend } from './agentApi'
+import { AgentMissionProgressStore } from './agentMissionProgress'
+import { agentMissionProgressNote } from '../shared/agentMissionProgressNote'
 import { ClaudeCompletion } from './claudeCompletion'
 import os from 'node:os'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
@@ -863,6 +865,37 @@ export function openSessionIds(): Set<string> {
   return new Set([...wins.values()].flatMap((w) => (w.info.sessionId && !w.win.isDestroyed() ? [w.info.sessionId] : [])))
 }
 
+/** Persistência independente dos resumos enviados pelas janelas. */
+let missionStore: AgentMissionProgressStore | undefined
+const missionProgressStore = () => missionStore ??= new AgentMissionProgressStore(path.join(app.getPath('userData'), 'agent-mission-progress.json'))
+let missionReadError: string | undefined
+function savedMissionProgress(info: AgentWindowInfo) {
+  if (!info.sessionId) return undefined
+  try {
+    return missionProgressStore().get(info.provider, info.sessionId) ?? undefined
+  } catch (error) {
+    // Um arquivo ilegível não deve derrubar a lista nem ser sobrescrito com contadores zerados.
+    const message = String(error)
+    if (message !== missionReadError) console.error('Não foi possível ler o progresso das missões:', message)
+    missionReadError = message
+    return undefined
+  }
+}
+
+export const missionProgressBackend: NonNullable<AgentApiBackend['missionProgress']> = {
+  agent: agentInfo,
+  get: (provider, sessionId) => missionProgressStore().get(provider, sessionId),
+  set: (provider, sessionId, input, replace) => {
+    const value = missionProgressStore().set(provider, sessionId, input, replace)
+    broadcastSnapshots()
+    return value
+  },
+  remove: (provider, sessionId) => {
+    missionProgressStore().remove(provider, sessionId)
+    broadcastSnapshots()
+  }
+}
+
 /** Resumos das janelas abertas, na ordem em que foram abertas */
 export function agentSnapshots(): AgentSnapshot[] {
   // a situação da janela (oculta, segundo plano) é do processo principal: entra aqui, por cima do resumo da janela
@@ -871,6 +904,7 @@ export function agentSnapshots(): AgentSnapshot[] {
     // no modo orquestrador, ficar fora da área não é "escondida": é só não ser a conversa da vez
     .map((w) => ({
       ...w.snap!,
+      missionProgress: savedMissionProgress(w.info),
       subagents: subagents.list(w.info.sessionId),
       icon: w.info.icon,
       hidden: !!w.floating && !w.win.isVisible(),
@@ -2020,7 +2054,7 @@ export async function sendToAgent(uid: string, text: string, opts: AgentSendOpti
       const simulators = deviceNotes()
       const changed = simulators !== w.lastSimulators
       w.lastSimulators = simulators
-      const { prompt, inlineImages } = composeMessage('claude', [skillsNote('claude'), changed ? simulators : '', text].filter(Boolean).join('\n\n'), attachments)
+      const { prompt, inlineImages } = composeMessage('claude', [skillsNote('claude'), agentMissionProgressNote(agentApiInfo(), uid), changed ? simulators : '', text].filter(Boolean).join('\n\n'), attachments)
       if (w.claudeState) w.claudeState.done = false
       if (!w.turnDone) w.claudeCompletion?.steer()
       w.turnDone = false
@@ -2092,7 +2126,7 @@ export async function sendToAgent(uid: string, text: string, opts: AgentSendOpti
     const images = inlineImages.filter((i) => i.size <= 10_000_000).flatMap((i) => {
       try { return [readFileSync(i.path).toString('base64')] } catch { return [] }
     })
-    const instructions = [QUESTION_FORMAT, planFormat(w.info.mode), artifactsRule(artifactsDir(w.info.cwd)), workspaceNote(w.info), servicesNote(), schedulesNote(agentApiInfo(), w.info), deviceNotes(), claudeComputerAccessNote(false, true)].filter(Boolean).join('\n\n')
+    const instructions = [QUESTION_FORMAT, planFormat(w.info.mode), artifactsRule(artifactsDir(w.info.cwd)), workspaceNote(w.info), servicesNote(), schedulesNote(agentApiInfo(), w.info), agentMissionProgressNote(agentApiInfo(), uid), deviceNotes(), claudeComputerAccessNote(false, true)].filter(Boolean).join('\n\n')
     let answer = ''
     const finish = (ev: Extract<AgentChatEvent, { type: 'done' }>) => {
       if (w.ollamaAbort !== controller) return
@@ -2153,6 +2187,7 @@ export async function sendToAgent(uid: string, text: string, opts: AgentSendOpti
   // serviços rodando no computador (menu Serviços): o agente fica sabendo das portas e não sobe duplicados.
   // Claude recebe a cada pedido (no prompt de sistema); Codex e Antigravity, no primeiro e quando a lista muda.
   const services = [servicesNote(), schedulesNote(agentApiInfo(), w.info)].filter(Boolean).join('\n\n')
+  const mission = agentMissionProgressNote(agentApiInfo(), uid)
   const servicesChanged = services !== (w.lastServices ?? '')
   w.lastServices = services
   const servicesBlock = services && provider !== 'claude' && (servicesChanged || !w.info.sessionId) ? `${services}\n\n` : ''
@@ -2174,7 +2209,7 @@ export async function sendToAgent(uid: string, text: string, opts: AgentSendOpti
   const intro =
     (provider !== 'claude' && !w.info.sessionId
       ? `<custom_instructions>\n${[instructions, QUESTION_FORMAT, artifacts].filter(Boolean).join('\n\n')}\n</custom_instructions>\n\n`
-      : '') + workspaceBlock + servicesBlock + simulatorBlock + (provider === 'codex' ? codexBrowserAccessNote(process.env, !!computerUseBin, true) : provider === 'agy' ? chromeApiNote(chromeMcp.url) : '')
+      : '') + workspaceBlock + servicesBlock + simulatorBlock + (provider !== 'claude' && mission ? `${mission}\n\n` : '') + (provider === 'codex' ? codexBrowserAccessNote(process.env, !!computerUseBin, true) : provider === 'agy' ? chromeApiNote(chromeMcp.url) : '')
   const planExit = provider === 'codex' && !isPlanMode(clean.mode) && !!w.info.sessionId && (isPlanMode(w.lastMode) || w.lastMode === undefined)
   w.lastMode = clean.mode
   const modeNote = !isPlanMode(clean.mode)
@@ -2195,7 +2230,7 @@ export async function sendToAgent(uid: string, text: string, opts: AgentSendOpti
   const run = clean.mode === 'architect' ? { ...clean, model: provider === 'claude' ? 'haiku' : clean.model, effort: 'low' as AgentEffort } : clean
   const args =
     provider === 'claude'
-      ? claudeArgs({ ...run, images: inlineImages.length, addDirs: w.info.extraDirs, chromeMcp, computerUseBin, instructions: [instructions, artifacts, workspace, services, simulators, claudeComputerAccessNote(!!computerUseBin, true), skills].filter(Boolean).join('\n\n') })
+      ? claudeArgs({ ...run, images: inlineImages.length, addDirs: w.info.extraDirs, chromeMcp, computerUseBin, instructions: [instructions, artifacts, workspace, services, mission, simulators, claudeComputerAccessNote(!!computerUseBin, true), skills].filter(Boolean).join('\n\n') })
       : provider === 'codex'
         ? codexArgs({ ...run, images: inlineImages.map((i) => i.path), computerUseBin, chromeMcp })
         : agyArgs({ ...run, prompt })
@@ -2402,7 +2437,7 @@ function composeMessage(provider: CliProvider, text: string, attachments: AgentA
 export function steerAgent(uid: string, text: string, attachments: AgentAttachment[] = [], opensTurn = false): boolean {
   const w = wins.get(uid)
   if (!w?.child || w.turnDone || w.info.provider !== 'claude' || !w.child.stdin.writable) return false
-  const { prompt, inlineImages } = composeMessage('claude', [skillsNote('claude'), text].join('\n\n'), attachments)
+  const { prompt, inlineImages } = composeMessage('claude', [skillsNote('claude'), agentMissionProgressNote(agentApiInfo(), uid), text].filter(Boolean).join('\n\n'), attachments)
   if (opensTurn) w.claudeCompletion?.steer()
   w.child.stdin.write(claudeInputMessage(prompt, inlineImages))
   return true

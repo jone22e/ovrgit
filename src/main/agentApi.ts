@@ -5,6 +5,7 @@ import type { AgentWindowInfo, Service, ServiceState } from '../shared/types'
 import type { LibrarySkill, SharedSkill } from '../shared/skills'
 import { ScheduleError, type Scheduler } from './schedules'
 import { scheduleInstructions } from './scheduleInstructions'
+import { MissionProgressValidationError, type AgentMissionProgress } from '../shared/agentMissionProgress'
 import { validSimulatorAction, type SimulatorAction, type SimulatorCatalog, type SimulatorDevice } from '../shared/simulator'
 import { isNarrationLanguage, NARRATION_LANGUAGES, validRecordingSource, type NarrationVoice, type RecordingNarration, type RecordingSession, type RecordingSources, type RecordingStartOptions, type RecordingState } from '../shared/recording'
 
@@ -16,6 +17,12 @@ import { isNarrationLanguage, NARRATION_LANGUAGES, validRecordingSource, type Na
  */
 
 export interface AgentApiBackend {
+  missionProgress?: {
+    agent(uid: string): Pick<AgentWindowInfo, 'provider' | 'sessionId'> | null
+    get(provider: AgentWindowInfo['provider'], sessionId: string): AgentMissionProgress | null
+    set(provider: AgentWindowInfo['provider'], sessionId: string, input: unknown, replace: boolean): AgentMissionProgress
+    remove(provider: AgentWindowInfo['provider'], sessionId: string): void
+  }
   skills?: {
     list(): Promise<LibrarySkill[]>
     read(id: string): Promise<SharedSkill>
@@ -116,6 +123,40 @@ export function startAgentApi(backend: AgentApiBackend): Promise<AgentApiInfo> {
       const auth = req.headers.authorization ?? ''
       if (auth !== `Bearer ${token}`) return json(res, 401, { error: 'Token inválido. Use o cabeçalho Authorization: Bearer <token> da nota de serviços.' })
       const parts = url.pathname.split('/').filter(Boolean).map((p) => decodeURIComponent(p))
+      if (parts[0] === 'agents') {
+        if (parts.length !== 3 || parts[2] !== 'progress') return json(res, 404, { error: 'Use /agents/{uid}/progress.' })
+        const progress = backend.missionProgress
+        if (!progress) return json(res, 503, { error: 'Progresso de missões indisponível.' })
+        if (!['GET', 'PUT', 'PATCH', 'DELETE'].includes(req.method ?? '')) return json(res, 405, { error: 'Use GET, PUT, PATCH ou DELETE.' })
+        let data: Record<string, unknown> = {}
+        if (req.method !== 'GET') {
+          try {
+            data = JSON.parse(await readBody(req))
+            if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error()
+          } catch { return json(res, 400, { error: 'Envie um objeto JSON válido.' }) }
+        }
+        // Resolve depois de ler o corpo: uma troca de conversa não pode atualizar a missão anterior.
+        const agent = progress.agent(parts[1])
+        if (!agent) return json(res, 404, { error: 'Conversa não encontrada.' })
+        if (!agent.sessionId) return json(res, 409, { error: 'Aguarde a conversa receber uma sessão e consulte novamente.' })
+        const { provider, sessionId } = agent
+        if (req.method === 'GET') return json(res, 200, { sessionId, progress: progress.get(provider, sessionId) })
+        if (data.sessionId !== sessionId) return json(res, 409, { error: 'sessionId diferente da conversa atual. Consulte GET antes de atualizar.' })
+        const { sessionId: _sessionId, ...input } = data
+        try {
+          if (req.method === 'DELETE') {
+            if (Object.keys(input).length) return json(res, 400, { error: 'DELETE aceita apenas sessionId.' })
+            progress.remove(provider, sessionId)
+            return json(res, 200, { sessionId, progress: null })
+          }
+          const existed = progress.get(provider, sessionId)
+          const value = progress.set(provider, sessionId, input, req.method === 'PUT')
+          return json(res, existed ? 200 : 201, { sessionId, progress: value })
+        } catch (error) {
+          if (error instanceof MissionProgressValidationError) return json(res, 400, { error: error.message })
+          throw error
+        }
+      }
       if (parts[0] === 'skills') {
         const skills = backend.skills
         if (!skills) return json(res, 503, { error: 'Biblioteca de skills indisponível.' })
