@@ -265,6 +265,8 @@ export interface DeploySnapshot {
   lockSupported: boolean
   /** Endereço do console, para abrir no navegador */
   origin: string
+  /** Identificador opaco do processo do console, para confirmar o término sem confundir um reinício. */
+  engineSession?: string
   operation: DeployOperation | null
   releases: DeployRelease[]
   /** Última release (com detalhes: progresso dos testes e motivo da falha) */

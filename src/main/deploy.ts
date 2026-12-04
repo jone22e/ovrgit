@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
@@ -58,7 +58,8 @@ let lockTimer: ReturnType<typeof setInterval> | null = null
 function deploymentMutex() {
   if (!mutex) mutex = new DeploymentMutex(path.join(app.getPath('userData'), 'deployment-reservations.json'), {
     connection: ovseer.deploymentConnection, acquire: ovseer.acquireDeployLock, renew: ovseer.renewDeployLock,
-    release: ovseer.releaseDeployLock, get: ovseer.sharedDeployLock, inspect: snapshot
+    release: ovseer.releaseDeployLock, get: ovseer.sharedDeployLock, inspect: snapshot,
+    isEngineIdle: async (root) => (await engineLock(root, manifestOf(root))).status === 'free'
   })
   return mutex
 }
@@ -166,7 +167,8 @@ export async function snapshot(root: string): Promise<DeploySnapshot> {
       /* fica o resumo do bootstrap */
     }
   }
-  return { console: 'ready', origin, operation: boot.active_operation ?? null, releases, current, expectedTests: Number(boot.expected_test_total) || 0, lockSupported: true }
+  return { console: 'ready', origin, engineSession: boot.token ? createHash('sha256').update(boot.token).digest('hex') : undefined,
+    operation: boot.active_operation ?? null, releases, current, expectedTests: Number(boot.expected_test_total) || 0, lockSupported: true }
 }
 
 /** Consulta os projetos recentes sem depender do repositório aberto na interface. */

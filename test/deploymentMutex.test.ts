@@ -8,7 +8,7 @@ import type { DeploymentLockClaim, SharedDeploymentLock } from '../src/shared/de
 
 const dirs: string[] = []
 afterEach(() => { dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })); vi.useRealTimers(); vi.restoreAllMocks() })
-function harness() {
+function harness(kind: 'script' | 'console' = 'script') {
   const dir = mkdtempSync(path.join(tmpdir(), 'deploy-mutex-')); dirs.push(dir)
   let held: DeploymentLockClaim | null = null
   const snapshot: DeploySnapshot = { console: 'ready', origin: '', operation: null, releases: [], current: null, expectedTests: 0, lockSupported: false }
@@ -18,17 +18,93 @@ function harness() {
     renew: vi.fn(async (claim) => { if (held?.id !== claim.id) throw new Error('reserva perdida') }),
     release: vi.fn(async (claim) => { if (held?.id === claim.id) held = null }),
     get: vi.fn(async () => held ? { ...held } as unknown as SharedDeploymentLock : null),
-    inspect: vi.fn(async () => structuredClone(snapshot))
+    inspect: vi.fn(async () => structuredClone(snapshot)),
+    isEngineIdle: vi.fn(async () => true)
   }
   const file = path.join(dir, 'reservations.json')
   const mutex = new DeploymentMutex(file, backend)
   const scope = { projectKey: 'a'.repeat(64), environment: 'default' }
-  const reserve = () => mutex.reserve('/project', scope, 'script', 'v1')
+  const reserve = () => mutex.reserve('/project', scope, kind, 'v1')
   const operation = { operation_id: 'op', release_tag: 'v1', name: 'deploy', started_at: '', cancellable: true }
   return { mutex, backend, snapshot, file, reserve, operation, held: () => held }
 }
 
 describe('reserva combinada de deploys', () => {
+  it('libera a operação encerrada antes de criar uma release quando o mesmo console confirma o motor livre', async () => {
+    const h = harness('console')
+    h.snapshot.engineSession = 'console-a'
+    h.snapshot.current = { tag: 'previous', status: 'critical_passed', phases: {} }
+    const reservation = await h.reserve()
+    await h.mutex.dispatch(reservation, async () => h.operation)
+    await h.mutex.tick()
+    expect(h.backend.isEngineIdle).toHaveBeenCalledWith('/project')
+    expect(h.held()).toBeNull()
+  })
+  it('recupera o término conhecido após reiniciar só o Ovseer, mantendo o mesmo console', async () => {
+    const h = harness('console')
+    h.snapshot.engineSession = 'console-a'
+    const reservation = await h.reserve()
+    await h.mutex.dispatch(reservation, async () => h.operation)
+    await new DeploymentMutex(h.file, h.backend).tick()
+    expect(h.held()).toBeNull()
+  })
+  it.each(['console-b', undefined])('mantém a reserva sem prova do mesmo processo do console: %s', async (session) => {
+    const h = harness('console')
+    h.snapshot.engineSession = 'console-a'
+    const reservation = await h.reserve()
+    await h.mutex.dispatch(reservation, async () => h.operation)
+    h.snapshot.engineSession = session
+    await h.mutex.tick()
+    expect(h.backend.isEngineIdle).not.toHaveBeenCalled()
+    expect(h.held()).not.toBeNull()
+  })
+  it('não libera com resposta de despacho perdida sem observar a operação', async () => {
+    const h = harness('console')
+    h.snapshot.engineSession = 'console-a'
+    const reservation = await h.reserve()
+    await expect(h.mutex.dispatch(reservation, async () => { throw new Error('resposta perdida') })).rejects.toThrow('resposta perdida')
+    await h.mutex.tick()
+    expect(h.backend.isEngineIdle).not.toHaveBeenCalled()
+    expect(h.held()).not.toBeNull()
+  })
+  it('mantém a reserva com operação ativa, inclusive outra operação da mesma release', async () => {
+    const h = harness('console')
+    h.snapshot.engineSession = 'console-a'
+    const reservation = await h.reserve()
+    await h.mutex.dispatch(reservation, async () => h.operation)
+    for (const operation_id of [h.operation.operation_id, 'manual-deploy']) {
+      h.snapshot.operation = { ...h.operation, operation_id }
+      await h.mutex.tick()
+      expect(h.held()).not.toBeNull()
+    }
+    expect(h.backend.isEngineIdle).not.toHaveBeenCalled()
+  })
+  it('mantém a reserva se o motor continua ocupado ou a consulta falha', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const h = harness('console')
+    h.snapshot.engineSession = 'console-a'
+    const reservation = await h.reserve()
+    await h.mutex.dispatch(reservation, async () => h.operation)
+    vi.mocked(h.backend.isEngineIdle!).mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('offline'))
+    await h.mutex.tick()
+    expect(h.held()).not.toBeNull()
+    await h.mutex.tick()
+    expect(h.held()).not.toBeNull()
+  })
+  it('não libera se a confirmação do motor livre chega depois do encerramento do Ovseer', async () => {
+    const h = harness('console')
+    h.snapshot.engineSession = 'console-a'
+    const reservation = await h.reserve()
+    await h.mutex.dispatch(reservation, async () => h.operation)
+    let resolve!: (idle: boolean) => void
+    vi.mocked(h.backend.isEngineIdle!).mockImplementationOnce(() => new Promise((done) => { resolve = done }))
+    const pending = h.mutex.tick()
+    await vi.waitFor(() => expect(resolve).toBeDefined())
+    h.mutex.stop()
+    resolve(true)
+    await pending
+    expect(h.held()).not.toBeNull()
+  })
   it('reconfirma a reserva antes de executar e só libera após término conhecido', async () => {
     vi.useFakeTimers()
     const h = harness(), reservation = await h.reserve()

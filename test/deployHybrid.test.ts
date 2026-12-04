@@ -50,6 +50,14 @@ afterEach(() => { vi.unstubAllGlobals() })
 afterAll(() => rmSync(base, { recursive: true, force: true }))
 
 describe('integração das duas travas antes de iniciar ou retomar', () => {
+  it('identifica a sessão do console sem expor o token de mutação no snapshot', async () => {
+    const folder = root('console-session')
+    const first = await deploy.snapshot(folder)
+    expect(first.engineSession).toMatch(/^[a-f0-9]{64}$/)
+    expect(first.engineSession).not.toBe('test')
+    expect((await deploy.snapshot(folder)).engineSession).toBe(first.engineSession)
+    expect(JSON.stringify(first)).not.toContain('"token"')
+  })
   it('não despacha se outro usuário adquirir a reserva após a geração do plano', async () => {
     const folder = root('remote-busy'), plan = await deploy.plan(folder, false)
     state.sharedBusy = true

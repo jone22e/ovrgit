@@ -13,6 +13,7 @@ export interface Reservation {
   operationId?: string
   renewedAt: number
   baseline?: string
+  engineSession?: string
 }
 interface State { sourceId: string; reservations: Reservation[] }
 const releaseSignature = (snapshot: DeploySnapshot, tag: string): string => {
@@ -29,6 +30,7 @@ export interface DeploymentMutexBackend {
   release(claim: DeploymentLockClaim): Promise<unknown>
   get(scope: DeploymentLockScope): Promise<SharedDeploymentLock | null>
   inspect(root: string): Promise<DeploySnapshot>
+  isEngineIdle?(root: string): Promise<boolean>
 }
 
 /** Reserva durável: nem reinício do app nem perda de heartbeat autorizam outro deploy. */
@@ -104,6 +106,7 @@ export class DeploymentMutex {
       const before = await this.backend.inspect(reservation.root)
       if (before.console !== 'ready' || before.operation) throw new Error('O motor de deploy está indisponível ou já tem uma operação ativa. Nenhum novo deploy foi iniciado.')
       reservation.baseline = releaseSignature(before, reservation.claim.tag)
+      reservation.engineSession = before.engineSession
       await this.backend.renew(reservation.claim)
       if (this.stopped) throw new Error('O Ovseer está encerrando. Nenhum novo deploy foi iniciado.')
       reservation.renewedAt = Date.now()
@@ -147,6 +150,13 @@ export class DeploymentMutex {
                 reservation.phase = 'running'; reservation.operationId = snapshot.operation.operation_id; this.persist()
               }
               renew = true
+            } else if (!snapshot.operation && reservation.operationId && reservation.engineSession
+              && reservation.engineSession === snapshot.engineSession && reservation.claim.kind === 'console'
+              && await this.backend.isEngineIdle?.(reservation.root)) {
+              // O mesmo processo aceitou a operação e já a encerrou. Isso também cobre falhas
+              // anteriores à criação da release, que não deixam estado final no histórico.
+              if (this.stopped || monitor !== this.monitor || !this.state.reservations.includes(reservation) || phase !== reservation.phase || operationId !== reservation.operationId) continue
+              await this.release(reservation); continue
             } else if (reservation.phase === 'running' && !snapshot.operation) {
               const release = snapshot.current?.tag === reservation.claim.tag ? snapshot.current : snapshot.releases.find((entry) => entry.tag === reservation.claim.tag)
               if (release && releaseSignature(snapshot, reservation.claim.tag) !== reservation.baseline
