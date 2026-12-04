@@ -60,6 +60,33 @@ function menu() {
 }
 
 describe('etapas no dropdown de deploy', () => {
+  it('mantém aprovação crítica como resultado parcial sem concluir Workers, Validação e Conclusão', async () => {
+    const { snap, html, stepsOpen } = menu()
+    snap.value = { ...empty('ready'), current: { tag: 'v1', status: 'critical_passed', phases: {
+      workers_hybrid: { status: 'completed' }, workers_strict: { status: 'skipped' },
+      validation: { status: 'completed' }, conclusion: { status: 'completed' }
+    } } }
+    stepsOpen.value = true
+    const rendered = await html()
+    expect(rendered).toContain('Conclusão dos workers pendente')
+    expect(rendered).toContain('a conclusão de todos os workers ainda não foi confirmada')
+    expect(rendered).not.toContain('success-icon')
+    expect(isSuccessfulRelease(snap.value.current)).toBe(false)
+    const steps = buildDeploySteps(manifest, snap.value.current)
+    expect(steps.filter((step) => ['workers', 'validation', 'conclusion'].includes(step.id)).map((step) => step.status)).toEqual(['pending', 'pending', 'pending'])
+  })
+  it('acompanha a confirmação de todos os workers e preserva releases completas anteriores à nova fase', () => {
+    const release = { tag: 'v1', status: 'running', phases: {
+      workers_hybrid: { status: 'completed' }, workers_strict: { status: 'skipped' }, workers_completion: { status: 'running' }
+    } }
+    const step = buildDeploySteps(manifest, release).find((entry) => entry.id === 'workers')
+    expect(step).toMatchObject({ status: 'running', detail: 'Aguardando a atualização de todos os workers.' })
+    const legacy = { tag: 'old', status: 'completed', phases: {
+      workers_hybrid: { status: 'completed' }, workers_strict: { status: 'skipped' }
+    } }
+    expect(buildDeploySteps(manifest, legacy).find((entry) => entry.id === 'workers')?.status).toBe('completed')
+    expect(isSuccessfulRelease(legacy)).toBe(true)
+  })
   it.each([null, 'starting', 'stopped', 'error'] as const)('mostra as etapas mesmo ao abrir com console %s', async (console) => {
     const { snap, html, stepsOpen } = menu()
     snap.value = console ? empty(console) : null

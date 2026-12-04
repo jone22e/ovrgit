@@ -119,6 +119,7 @@ const snapshotAge = computed(() => {
 /** Uma trava sem operação neste console pode ser remota ou ter sido abandonada localmente. */
 const lockedWithoutOperation = computed(() => lock.value?.status === 'active' && !operation.value)
 const remoteResult = computed(() => remoteReleaseResult(lock.value, current.value))
+// Mesmo uma aprovação parcial remota impede oferecer retomada a partir do histórico local antigo.
 const remoteSucceeded = computed(() => !!remoteResult.value && ['completed', 'critical_passed'].includes(lock.value?.lock?.result?.status ?? ''))
 const triggerState = computed(() => {
   if (executing.value) return { label: runningStep.value ? `Deploy ${runningStep.value.index}/${steps.value.length}` : 'Deploy em execução', tone: 'live' }
@@ -129,6 +130,7 @@ const triggerState = computed(() => {
     if (lockedWithoutOperation.value) return { label: 'Trava ativa', tone: 'notice' }
     if (remoteResult.value) return { label: 'Resultado remoto', tone: 'neutral' }
     if (failed.value || (planning.value && planError.value)) return { label: 'Deploy falhou', tone: 'failed' }
+    if (current.value?.status === 'critical_passed') return { label: 'Conclusão pendente', tone: 'notice' }
     if (isLiveRelease(current.value)) return { label: 'Sem operação local', tone: 'notice' }
   }
   return { label: manifest.value?.name ?? 'Deploy', tone: 'neutral' }
@@ -465,7 +467,7 @@ watch(repoRoot, () => void loadManifest())
     >
       <span v-if="triggerState.tone === 'live'" class="spinner" aria-hidden="true" />
       <Icon v-else-if="triggerState.tone === 'failed' || manifestError" name="alert" :size="12" />
-      <Icon v-else-if="triggerState.tone === 'notice'" name="lock" :size="12" />
+      <Icon v-else-if="triggerState.tone === 'notice'" :name="current?.status === 'critical_passed' && !lockedWithoutOperation ? 'clock' : 'lock'" :size="12" />
       <span>{{ triggerState.label }}</span>
     </button>
     <section v-if="open" class="pop" aria-label="Deploy" :style="{ '--deploy-trigger-left': menuLeft + 'px' }">
@@ -602,6 +604,8 @@ watch(repoRoot, () => void loadManifest())
                 <template v-if="isLiveRelease(current) && consoleState === 'ready'"> {{ $t('· sem operação local') }}</template>
               </p>
               <p v-if="remoteResult && !lockedWithoutOperation && !operation" class="meta">{{ remoteResult }}</p>
+              <p v-if="current?.status === 'critical_passed'" class="msg">{{ $t('A etapa crítica foi aprovada, mas a conclusão de todos os workers ainda não foi confirmada.') }}</p>
+              <p v-if="operation && runningStep?.detail && runningStep.id === 'workers'" class="meta">{{ $t(runningStep.detail) }}</p>
             </div>
             <div v-if="operation || failed" class="progress" aria-hidden="true"><span v-for="s in steps" :key="s.id" :class="s.status" /></div>
             <div v-if="imageRows.length" class="image-progress">

@@ -192,7 +192,7 @@ describe('etapas numeradas', () => {
       status: 'free', stale: false, location: '', checked_at: '', local_host: 'mac-jone',
       lock: { tag: r.tag, host: 'DESKTOP-PJSQTQT', user: 'maciel', status: 'released', released_at: '2026-11-24T14:35:00Z', result: { status: 'critical_passed' } }
     }
-    expect(remoteReleaseResult(lock, r)).toMatch(/Gate crítico aprovado em DESKTOP-PJSQTQT \(maciel\)/)
+    expect(remoteReleaseResult(lock, r)).toMatch(/Conclusão dos workers pendente em DESKTOP-PJSQTQT \(maciel\)/)
     expect(r.phases.deploy_systems.status).toBe('failed')
     expect(remoteReleaseResult({ ...lock, status: 'active' }, r)).toBeNull()
     expect(remoteReleaseResult({ ...lock, local_host: 'DESKTOP-PJSQTQT' }, r)).toBeNull()

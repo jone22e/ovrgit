@@ -57,7 +57,7 @@ export const DEFAULT_CONSOLE_STEPS: DeployStepSpec[] = [
   { id: 'images', title: 'Imagens', phases: ['publish_images'] },
   { id: 'workers-prep', title: 'Workers (preparação)', phases: ['workers_preflight', 'prepare_workers', 'typesense', 'workers_typesense'] },
   { id: 'systems', title: 'Sistemas', phases: ['prepare_systems', 'deploy_systems'] },
-  { id: 'workers', title: 'Workers', phases: ['workers_hybrid', 'workers_strict'] },
+  { id: 'workers', title: 'Workers', phases: ['workers_hybrid', 'workers_strict', 'workers_completion'] },
   { id: 'validation', title: 'Validação', phases: ['validation'] },
   { id: 'conclusion', title: 'Conclusão', phases: ['conclusion'] }
 ]
@@ -390,9 +390,13 @@ export function buildDeploySteps(manifest: Pick<DeployManifest, 'steps'>, releas
   return manifest.steps.map((spec, i) => {
     const present = spec.phases.map((name) => [name, release?.phases?.[name]] as const).filter((e): e is readonly [string, DeployPhase] => !!e[1])
     const phases = present.map(([, p]) => p)
-    let status = stepStatus(phases, spec.phases.length)
+    // A confirmação final não existia nas releases antigas; sua ausência não invalida uma conclusão já registrada.
+    const requiredPhases = spec.phases.filter((name) => name !== 'workers_completion' || release?.phases?.workers_completion)
+    let status = stepStatus(phases, requiredPhases.length)
     // release que já não roda (falhou, orquestração interrompida) não pode ter etapa "em andamento"
     if (status === 'running' && release && !isLiveRelease(release)) status = 'failed'
+    const partial = release?.status === 'critical_passed' && spec.phases.some((name) => ['workers_hybrid', 'workers_completion', 'validation', 'conclusion'].includes(name))
+    if (partial) status = 'pending'
     const starts = phases.map((p) => p.started_at).filter((s): s is string => !!s).sort()
     const ends = phases.map((p) => p.completed_at ?? p.failed_at).filter((s): s is string => !!s).sort()
     const failed = phases.find((p) => p.status === 'failed')
@@ -402,6 +406,10 @@ export function buildDeploySteps(manifest: Pick<DeployManifest, 'steps'>, releas
       const t = testsDetail(release?.phases?.tests?.result, release?.phases?.tests?.status)
       detail = t.detail
       subs = t.subs
+    } else if (partial) {
+      detail = 'Etapa crítica aprovada; conclusão de todos os workers não confirmada.'
+    } else if (spec.phases.includes('workers_completion') && release?.phases.workers_completion?.status === 'running') {
+      detail = 'Aguardando a atualização de todos os workers.'
     } else if (status === 'skipped') {
       const reason = phases.map((p) => p.result?.reason).find((r): r is string => typeof r === 'string')
       detail = reason ?? 'pulada'
@@ -413,7 +421,7 @@ export function buildDeploySteps(manifest: Pick<DeployManifest, 'steps'>, releas
       status,
       phases: present.map(([name]) => name),
       startedAt: starts[0],
-      endedAt: status === 'running' ? undefined : ends[ends.length - 1],
+      endedAt: status === 'running' || partial ? undefined : ends[ends.length - 1],
       detail,
       error: failed?.error == null ? undefined : stripAnsi(failed.error),
       subs
@@ -441,8 +449,8 @@ export function overallStatus(steps: DeployStepView[]): DeployPhaseStatus {
   return steps.reduce<DeployPhaseStatus>((acc, s) => (ORDER.indexOf(s.status) > ORDER.indexOf(acc) ? s.status : acc), 'pending')
 }
 
-/** Release terminou bem: gate crítico aprovado ou concluída */
-export const isSuccessfulRelease = (r: DeployRelease | null) => !!r && (r.status === 'completed' || r.status === 'critical_passed')
+/** Só a conclusão completa representa deploy terminado; a aprovação crítica é parcial. */
+export const isSuccessfulRelease = (r: DeployRelease | null) => !!r && r.status === 'completed'
 export const isLiveRelease = (r: DeployRelease | null) => !!r && (r.status === 'running' || r.status === 'validating')
 
 export function releaseStatusLabel(status: string): string {
@@ -450,7 +458,7 @@ export function releaseStatusLabel(status: string): string {
     case 'validating': return 'Validando'
     case 'running': return 'Em andamento'
     case 'failed': return 'Falhou'
-    case 'critical_passed': return 'Gate crítico aprovado'
+    case 'critical_passed': return 'Conclusão dos workers pendente'
     case 'completed': return 'Concluído'
     default: return status
   }

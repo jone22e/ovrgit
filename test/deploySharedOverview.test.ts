@@ -23,6 +23,15 @@ const local = (): DeployOverviewEntry => ({
 })
 
 describe('deploys compartilhados no painel global', () => {
+  it('não apresenta aprovação crítica como deploy concluído, localmente nem em outro computador', () => {
+    const entry = local()
+    entry.snapshot.current!.status = 'critical_passed'
+    expect(deployOverviewRows([entry], feed([]), now)[0]).toMatchObject({ label: 'Conclusão dos workers pendente', tone: 'idle' })
+    const partial = record()
+    partial.active = false
+    partial.release.status = 'critical_passed'
+    expect(deployOverviewRows([], feed([partial]), now)[0]).toMatchObject({ label: 'Conclusão dos workers pendente', tone: 'idle' })
+  })
   it('reenvia o histórico antigo da fila sem anunciar uma execução atual', () => {
     expect(deploymentForUpload(record(), now + 31000).active).toBe(false)
     expect(deploymentForUpload(record(), now + 5000).active).toBe(true)
