@@ -605,8 +605,10 @@ watch(repoRoot, () => void loadManifest())
             </div>
             <div v-if="operation || failed" class="progress" aria-hidden="true"><span v-for="s in steps" :key="s.id" :class="s.status" /></div>
             <div v-if="imageRows.length" class="image-progress">
-              <section v-for="image in imageRows" :key="image.component" :aria-label="$t(image.label)">
+              <section v-for="image in imageRows" :key="image.component" :aria-label="$t(image.label)" :aria-busy="image.active">
                 <strong>{{ $t(image.label) }}</strong>
+                <p class="image-activity" role="status"><span v-if="image.active" class="spinner" aria-hidden="true" />{{ $t(image.activity) }}</p>
+                <p v-if="image.description" class="image-description">{{ $t(image.description) }}</p>
                 <div class="image-progress-step"><span>{{ $t('Build da imagem') }}</span><span>{{ $t(image.buildLabel) }}</span></div>
                 <div class="image-progress-step"><span>{{ $t('Upload da imagem') }}</span><span>{{ $t(image.uploadLabel) }}</span></div>
                 <template v-if="image.percent !== null">
@@ -791,6 +793,9 @@ watch(repoRoot, () => void loadManifest())
 .progress > .skipped { background: var(--muted); }
 .image-progress { display: grid; gap: 8px; margin: 8px 0 12px; font-size: 12px; }
 .image-progress section { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; }
+.image-activity { display: flex; align-items: center; gap: 6px; margin: 2px 0; color: var(--text); }
+.image-activity .spinner { flex: none; width: 11px; height: 11px; }
+.image-description { margin: 0 0 4px; color: var(--muted); line-height: 1.45; }
 .image-progress-step { display: flex; justify-content: space-between; gap: 8px; }
 .image-progress-step > :last-child, .image-progress-metrics { color: var(--muted); }
 .image-progress-track { height: 4px; border-radius: 2px; overflow: hidden; background: var(--border); }

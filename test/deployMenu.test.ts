@@ -187,4 +187,29 @@ describe('etapas no dropdown de deploy', () => {
     expect(rendered).toContain('Imagem reutilizada')
     expect(rendered).not.toContain('<ol class="steps">')
   })
+
+  it.each([
+    ['caching', 'Enviando cache do build', 'O cache acelera os próximos builds.'],
+    ['publishing', 'Finalizando a publicação', 'Registrando a imagem enviada']
+  ] as const)('explica %s sem mostrar como progresso atual os 100%% do envio anterior', async (stage, title, description) => {
+    const { snap, html } = menu()
+    snap.value = { ...empty('ready'), current: { tag: 'v1', status: 'running', phases: {
+      publish_images: { status: 'running', image_progress: {
+        backend: { stage, uploaded_bytes: 20_000_000, total_bytes: 20_000_000 }
+      } }
+    } } }
+    const rendered = await html()
+    expect(rendered).toContain(title)
+    expect(rendered).toContain(description)
+    expect(rendered).toContain('aria-busy="true"')
+    expect(rendered).toContain('Aguardando início')
+    expect(rendered).not.toContain('100%')
+    expect(rendered).not.toContain('role="progressbar"')
+    expect(deployImageRows(snap.value.current?.phases.publish_images)[0].uploadLabel).toBe('Concluído')
+  })
+
+  it('informa publicação interrompida no cache mantendo o envio da imagem como concluído', () => {
+    const [row] = deployImageRows({ status: 'failed', image_progress: { backend: { stage: 'caching', total_bytes: 20, uploaded_bytes: 20 } } })
+    expect(row).toMatchObject({ active: false, activity: 'Publicação interrompida', buildLabel: 'Concluído', uploadLabel: 'Concluído', percent: null })
+  })
 })

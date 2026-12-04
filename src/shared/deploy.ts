@@ -147,8 +147,19 @@ export interface DeployPhase {
 }
 
 const imageUploadLabels: Record<DeployImageProgress['stage'], string> = {
-  building: 'Aguardando', uploading: 'Enviando', caching: 'Publicando cache', publishing: 'Publicando manifesto',
+  building: 'Aguardando', uploading: 'Enviando', caching: 'Concluído', publishing: 'Concluído',
   completed: 'Concluído', reusing: 'Reutilizando', reused: 'Imagem reutilizada', existing: 'Imagem já publicada'
+}
+
+const imageActivities: Record<DeployImageProgress['stage'], { title: string; description: string }> = {
+  building: { title: 'Criando a imagem', description: 'Preparando os arquivos que serão publicados para o deploy.' },
+  uploading: { title: 'Enviando os arquivos da imagem', description: '' },
+  caching: { title: 'Enviando cache do build', description: 'Os arquivos da imagem já foram enviados. O cache acelera os próximos builds.' },
+  publishing: { title: 'Finalizando a publicação', description: 'Registrando a imagem enviada para que ela possa ser usada no deploy.' },
+  completed: { title: 'Imagem pronta para o deploy', description: '' },
+  reusing: { title: 'Reutilizando imagem publicada', description: 'Preparando para esta versão uma imagem já publicada.' },
+  reused: { title: 'Imagem reutilizada', description: '' },
+  existing: { title: 'Imagem já publicada', description: '' }
 }
 
 export function deployImageRows(phase: DeployPhase | undefined) {
@@ -159,7 +170,9 @@ export function deployImageRows(phase: DeployPhase | undefined) {
     const reused = stage === 'reusing' || stage === 'reused' || stage === 'existing'
     const interrupted = phase.status === 'failed'
     const buildLabel = !stage ? 'Aguardando' : reused ? 'Dispensado' : stage === 'building' ? (interrupted ? 'Interrompido' : 'Em andamento') : 'Concluído'
-    const uploadInterrupted = interrupted && stage && ['uploading', 'caching', 'publishing', 'reusing'].includes(stage)
+    const active = !!stage && ['building', 'uploading', 'caching', 'publishing', 'reusing'].includes(stage)
+    const uploadInterrupted = interrupted && stage && ['uploading', 'reusing'].includes(stage)
+    const activity = stage ? imageActivities[stage] : { title: 'Aguardando início', description: '' }
     const total = item?.total_bytes ?? 0
     const transferred = item?.uploaded_bytes ?? 0
     return {
@@ -167,7 +180,11 @@ export function deployImageRows(phase: DeployPhase | undefined) {
       label: component === 'backend' ? 'Backend' : 'Frontend',
       buildLabel,
       uploadLabel: uploadInterrupted ? 'Interrompido' : imageUploadLabels[stage ?? 'building'],
-      percent: total > 0 ? Math.floor(100 * transferred / total) : null,
+      active: active && !interrupted,
+      activity: active && interrupted ? 'Publicação interrompida' : activity.title,
+      description: active && interrupted ? 'Consulte o erro da etapa Imagens.' : activity.description,
+      // Os bytes recebidos descrevem o envio da imagem, não o cache nem o registro final.
+      percent: stage === 'uploading' && total > 0 ? Math.floor(100 * transferred / total) : null,
       transferred,
       total,
       speed: phase.status === 'running' && stage === 'uploading' ? item?.bytes_per_second : undefined
