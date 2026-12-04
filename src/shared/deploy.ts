@@ -183,6 +183,7 @@ export interface DeployTestGroup {
 }
 
 export interface DeployRelease {
+  event_sequence?: number
   tag: string
   /** Alvo escolhido (deploy por script com targets) */
   target?: string
@@ -217,6 +218,15 @@ export interface DeployOperation {
   release_tag: string
   cancellable: boolean
   cancel_requested_at?: string
+}
+
+export interface DeployTestProgress {
+  root: string
+  tag: string
+  operationId: string
+  total: number
+  passed: number
+  failed: number
 }
 
 export interface DeployLockHolder {
@@ -272,6 +282,21 @@ export interface DeploySnapshot {
   /** Última release (com detalhes: progresso dos testes e motivo da falha) */
   current: DeployRelease | null
   expectedTests: number
+}
+
+/** Eventos de teste só alteram a operação correspondente e nunca fazem o contador voltar. */
+export function applyDeployTestProgress(snapshot: DeploySnapshot, progress: DeployTestProgress): DeploySnapshot {
+  if (snapshot.operation?.operation_id !== progress.operationId || snapshot.operation.release_tag !== progress.tag) return snapshot
+  const update = (release: DeployRelease): DeployRelease => {
+    const tests = release.phases.tests
+    if (release.tag !== progress.tag || tests?.status !== 'running') return release
+    const result = tests.result ?? {}
+    if (Number(result.passed ?? 0) + Number(result.failed ?? 0) > progress.passed + progress.failed) return release
+    return { ...release, phases: { ...release.phases, tests: { ...tests, result: {
+      ...result, total: Math.max(Number(result.total ?? 0), progress.total), passed: progress.passed, failed: progress.failed
+    } } } }
+  }
+  return { ...snapshot, current: snapshot.current ? update(snapshot.current) : null, releases: snapshot.releases.map(update) }
 }
 
 /** Mantém o histórico visível quando a consulta falha, sem afirmar que a operação ainda está ativa. */

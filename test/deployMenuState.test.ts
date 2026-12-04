@@ -34,6 +34,7 @@ interface Bindings {
   runDeploy(): Promise<void>
   refresh(): Promise<void>
   refreshLock(): Promise<void>
+  acceptTestProgress(progress: deploy.DeployTestProgress): void
 }
 function menu() {
   const api = {
@@ -66,6 +67,20 @@ function menu() {
 }
 
 describe('confirmação de início no menu de deploy', () => {
+  it('atualiza a quantidade a cada resultado e mantém o avanço quando chega uma consulta mais antiga', async () => {
+    const { bindings, api } = menu()
+    const active = snapshot(true)
+    active.current = { tag: 'v2', status: 'validating', phases: { tests: { status: 'running', result: { total: 10, passed: 0, failed: 0 } } } }
+    bindings.snap.value = structuredClone(active)
+    for (const passed of [1, 2, 3]) {
+      bindings.acceptTestProgress({ root: '/project', tag: 'v2', operationId: operation.operation_id, total: 10, passed, failed: 0 })
+      expect(bindings.snap.value.current?.phases.tests.result?.passed).toBe(passed)
+    }
+    bindings.acceptTestProgress({ root: '/other', tag: 'v2', operationId: operation.operation_id, total: 10, passed: 9, failed: 0 })
+    api.deploySnapshot.mockResolvedValueOnce(active)
+    await bindings.refresh()
+    expect(bindings.snap.value.current?.phases.tests.result?.passed).toBe(3)
+  })
   it('mostra a operação confirmada sem esperar a próxima consulta e remove o erro anterior da trava', async () => {
     const { bindings, api } = menu()
     const next = pending<deploy.DeploySnapshot>()

@@ -13,6 +13,7 @@ import * as script from './deployScript'
 import { requireCode, requireCodeAlways } from './deployAuth'
 import { deploymentIdentity } from './deploymentIdentity'
 import { DeploymentMutex } from './deploymentMutex'
+import { DeployTestStream } from './deployTestStream'
 import * as ovseer from './ovseer'
 import type { DeploymentLockScope } from '../shared/deploymentLocks'
 
@@ -52,6 +53,10 @@ function consoleManifestOf(root: string): DeployConsoleManifest {
 
 /** Token de mutação por repositório, entregue pelo bootstrap do console */
 const tokens = new Map<string, string>()
+const testStream = new DeployTestStream((progress) => {
+  for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed()) wc.send('deploy:testProgress', progress)
+})
+export const stopTestProgress = () => testStream.stopAll()
 const plans = new Map<string, { root: string; tag: string; expiresAt: number; projectKey: string; environment: string; destination: string }>()
 let mutex: DeploymentMutex | null = null
 let lockTimer: ReturnType<typeof setInterval> | null = null
@@ -182,6 +187,7 @@ export async function snapshot(root: string): Promise<DeploySnapshot> {
       /* fica o resumo do bootstrap */
     }
   }
+  testStream.follow(root, origin, boot.active_operation ?? null, current)
   return { console: 'ready', origin, engineSession: boot.token ? createHash('sha256').update(boot.token).digest('hex') : undefined,
     operation: boot.active_operation ?? null, releases, current, expectedTests: Number(boot.expected_test_total) || 0, lockSupported: true }
 }

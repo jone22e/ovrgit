@@ -1225,6 +1225,7 @@ function prepareQuit() {
   agentWatch.stopAgentWatch()
   stopDeployRegistry()
   deploy.stopLockMonitor()
+  deploy.stopTestProgress()
   updater.stopUpdater()
   aws.stopAws()
   scheduler?.stop()

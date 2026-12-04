@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { interfaceLocale, t as translate } from '../i18n'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import type { DeployLock, DeployManifest, DeployOperation, DeployPlanResult, DeploySnapshot, DeployStepView } from '@shared/deploy'
-import { buildDeploySteps, deployImageRows, formatDuration, isLiveRelease, isSuccessfulRelease, lockLine, preserveDeployHistory, releaseFailure, releaseStatusLabel, remoteReleaseResult } from '@shared/deploy'
+import type { DeployLock, DeployManifest, DeployOperation, DeployPlanResult, DeploySnapshot, DeployStepView, DeployTestProgress } from '@shared/deploy'
+import { applyDeployTestProgress, buildDeploySteps, deployImageRows, formatDuration, isLiveRelease, isSuccessfulRelease, lockLine, preserveDeployHistory, releaseFailure, releaseStatusLabel, remoteReleaseResult } from '@shared/deploy'
 import { api, state, toast } from '../store'
 import DeployActivity from './DeployActivity.vue'
 import Icon from './Icon.vue'
@@ -70,6 +70,8 @@ const now = ref(Date.now())
 const lastSnapshotAt = ref<number | null>(null)
 let snapshotRequest = 0
 let lockRequest = 0
+let testProgress: DeployTestProgress | null = null
+let unsubscribeTestProgress: (() => void) | undefined
 
 const repoRoot = computed(() => state.repo?.root ?? '')
 const activeDeploy = computed(() => state.deployOverview.find(({ root, snapshot }) => root === repoRoot.value && snapshot.operation))
@@ -163,6 +165,7 @@ async function loadManifest() {
   manifestError.value = ''
   snap.value = null
   lastSnapshotAt.value = null
+  testProgress = null
   lock.value = null
   lockError.value = ''
   open.value = false
@@ -185,6 +188,7 @@ async function refresh() {
     const s = await api.deploySnapshot(r)
     if (repoRoot.value === r && request === snapshotRequest) {
       snap.value = preserveDeployHistory(snap.value, s)
+      if (testProgress) snap.value = applyDeployTestProgress(snap.value, testProgress)
       if (s.console === 'ready' && s.current) lastSnapshotAt.value = Date.now()
     }
   } catch (e) {
@@ -416,6 +420,12 @@ async function copyError(text: string) {
 const onDoc = (e: MouseEvent) => {
   if (open.value && root.value && !root.value.contains(e.target as Node)) open.value = false
 }
+function acceptTestProgress(progress: DeployTestProgress) {
+  if (progress.root !== repoRoot.value || progress.operationId !== operation.value?.operation_id || !snap.value) return
+  if (testProgress?.operationId === progress.operationId && testProgress.passed + testProgress.failed > progress.passed + progress.failed) return
+  testProgress = progress
+  snap.value = applyDeployTestProgress(snap.value, progress)
+}
 function positionMenu() {
   if (open.value && root.value) menuLeft.value = root.value.getBoundingClientRect().left
 }
@@ -426,12 +436,14 @@ function closeMenu(event?: KeyboardEvent) {
   root.value?.querySelector('button')?.focus()
 }
 onMounted(() => {
+  unsubscribeTestProgress = api.onDeployTestProgress(acceptTestProgress)
   document.addEventListener('mousedown', onDoc)
   window.addEventListener('resize', positionMenu)
   timer = setInterval(onTick, 1000)
   void loadManifest()
 })
 onUnmounted(() => {
+  unsubscribeTestProgress?.()
   document.removeEventListener('mousedown', onDoc)
   window.removeEventListener('resize', positionMenu)
   if (timer) clearInterval(timer)

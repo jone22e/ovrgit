@@ -1280,6 +1280,7 @@ export interface OvseerApi {
   /** Deploy pelo app, nos repositórios com .ovseer/deploy.json (ver shared/deploy.ts) */
   deployManifest(root: string): Promise<{ manifest: import('./deploy').DeployManifest | null; error?: string }>
   deploySnapshot(root: string): Promise<import('./deploy').DeploySnapshot>
+  onDeployTestProgress(cb: (progress: import('./deploy').DeployTestProgress) => void): () => void
   deployOverview(): Promise<import('./deploy').DeployOverviewEntry[]>
   deployShared(): Promise<import('./deploymentFeed').DeploymentFeed>
   deploySharedRefresh(): Promise<void>
