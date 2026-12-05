@@ -13,7 +13,7 @@ const description = computed(() => {
 </script>
 
 <template>
-  <span class="mission-progress" :class="progress.status" role="progressbar" tabindex="0"
+  <span v-if="progress.total >= 3" class="mission-progress" :class="progress.status" role="progressbar" tabindex="0"
     :title="description" :aria-label="progress.label" :aria-valuenow="progress.completed"
     :aria-valuemin="0" :aria-valuemax="progress.total" :aria-valuetext="description">
     <span class="mission-count" aria-hidden="true">{{ progress.completed }}/{{ progress.total }}</span>

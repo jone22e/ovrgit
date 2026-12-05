@@ -70,4 +70,10 @@ describe('progresso no cartão real do agente', () => {
     expect(html).toContain('aria-valuenow="45"')
     expect(html).toContain('width:45%')
   })
+  it.each([true, false])('só exibe a barra a partir de três itens (compacto: %s)', async (compact) => {
+    expect(await card({ ...progress, completed: 1, total: 1, status: 'completed' }, compact)).not.toContain('role="progressbar"')
+    expect(await card({ ...progress, completed: 2, total: 2, status: 'completed' }, compact)).not.toContain('role="progressbar"')
+    expect(await card({ ...progress, completed: 1, total: 2 }, compact)).not.toContain('role="progressbar"')
+    expect(await card({ ...progress, completed: 1, total: 3 }, compact)).toContain('role="progressbar"')
+  })
 })

@@ -3,7 +3,7 @@ export function agentMissionProgressNote(api: { port: number; token: string } | 
   if (!api) return ''
   return [
     '<mission_progress>',
-    'Você pode manter um objeto persistente de progresso da sua missão. O Ovseer mostra uma barra discreta com completed/total no cartão desta conversa. Use quando a missão autorizada tiver uma quantidade total comprovada.',
+    'Você pode manter um objeto persistente de progresso para missões longas e autorizadas com total comprovado de pelo menos três itens. O Ovseer mostra a barra com completed/total no cartão desta conversa a partir desse total.',
     `Endpoint desta conversa: http://127.0.0.1:${api.port}/agents/${encodeURIComponent(uid)}/progress. Cabeçalho em todas as chamadas: Authorization: Bearer ${api.token}. Nas mutações, Content-Type: application/json.`,
     'Comece cada rodada com GET no endpoint: retorna {sessionId, progress}, com progress null quando ainda não existe. Reutilize o objeto das rodadas anteriores. Use o sessionId retornado em toda mutação; não invente ids.',
     'PUT cria ou substitui a missão: {"sessionId":"<retornado pelo GET>","label":"<nome da missão>","completed":0,"total":<quantidade comprovada>,"unit":"<unidade>","status":"active"}. É um modelo de formato; preencha com os dados reais, inclusive completed se já houver trabalho concluído. unit é opcional. Não substitua uma missão existente só porque começou outra rodada.',
