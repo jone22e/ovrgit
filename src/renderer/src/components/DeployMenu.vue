@@ -101,6 +101,33 @@ const executing = computed(() => !!operation.value)
 const live = computed(() => !!operation.value || isLiveRelease(current.value))
 const failed = computed(() => !operation.value && (attemptRejected.value || current.value?.status === 'failed'))
 const failureTitle = computed(() => failure.value?.summary ?? 'Deploy falhou')
+// Dispensa só esta ocorrência, neste projeto e computador; o histórico continua intacto.
+const dismissedFailure = ref('')
+const failureKey = computed(() => failed.value && current.value ? JSON.stringify([
+  current.value.tag, current.value.event_sequence, current.value.created_at, current.value.updated_at,
+  current.value.last_attempt, failure.value,
+  Object.entries(current.value.phases).filter(([, phase]) => phase.status === 'failed')
+]) : '')
+const failureDismissed = computed(() => !!failureKey.value && dismissedFailure.value === failureKey.value)
+watch(repoRoot, (root) => {
+  try {
+    dismissedFailure.value = localStorage.getItem(`ovseer.deploy.dismissedFailure:${root}`) ?? ''
+  } catch {
+    dismissedFailure.value = ''
+  }
+}, { immediate: true })
+function clearError() {
+  if (!failureKey.value || busy.value) return
+  dismissedFailure.value = failureKey.value
+  stepsOpen.value = false
+  expanded.value = null
+  confirmResume.value = false
+  try {
+    localStorage.setItem(`ovseer.deploy.dismissedFailure:${repoRoot.value}`, dismissedFailure.value)
+  } catch {
+    /* mantém a dispensa nesta sessão */
+  }
+}
 const finishedAt = computed(() => {
   const release = current.value
   const iso = isScript.value ? release?.updated_at : release?.phases?.conclusion?.completed_at
@@ -129,7 +156,7 @@ const triggerState = computed(() => {
     if (planning.value && plan.value) return { label: 'Aprovar deploy', tone: 'approval' }
     if (lockedWithoutOperation.value) return { label: 'Trava ativa', tone: 'notice' }
     if (remoteResult.value) return { label: 'Resultado remoto', tone: 'neutral' }
-    if (failed.value || (planning.value && planError.value)) return { label: 'Deploy falhou', tone: 'failed' }
+    if ((failed.value && !failureDismissed.value) || (planning.value && planError.value)) return { label: 'Deploy falhou', tone: 'failed' }
     if (current.value?.status === 'critical_passed') return { label: 'Conclusão pendente', tone: 'notice' }
     if (isLiveRelease(current.value)) return { label: 'Sem operação local', tone: 'notice' }
   }
@@ -581,7 +608,7 @@ watch(repoRoot, () => void loadManifest())
         <template v-else>
           <p v-if="lockedWithoutOperation && consoleState === 'ready'" class="msg">{{ $t('As etapas são do histórico local. A trava indica uma reserva, e a execução ainda precisa ser confirmada.') }}</p>
           <template v-if="current || operation">
-            <div class="summary">
+            <div v-if="!failureDismissed" class="summary">
               <div class="tagline">
                 <Icon v-if="!operation && !failed && isSuccessfulRelease(current)" class="success-icon" name="check" :size="15" />
                 <h3 v-if="operation" class="heading">{{ runningStep?.title ? $t(runningStep.title) : $t('Deploy em execução') }}</h3>
@@ -607,8 +634,8 @@ watch(repoRoot, () => void loadManifest())
               <p v-if="current?.status === 'critical_passed'" class="msg">{{ $t('A etapa crítica foi aprovada, mas a conclusão de todos os workers ainda não foi confirmada.') }}</p>
               <p v-if="operation && runningStep?.detail && runningStep.id === 'workers'" class="meta">{{ $t(runningStep.detail) }}</p>
             </div>
-            <div v-if="operation || failed" class="progress" aria-hidden="true"><span v-for="s in steps" :key="s.id" :class="s.status" /></div>
-            <div v-if="imageRows.length" class="image-progress">
+            <div v-if="operation || (failed && !failureDismissed)" class="progress" aria-hidden="true"><span v-for="s in steps" :key="s.id" :class="s.status" /></div>
+            <div v-if="imageRows.length && !failureDismissed" class="image-progress">
               <section v-for="image in imageRows" :key="image.component" :aria-label="$t(image.label)" :aria-busy="image.active">
                 <strong>{{ $t(image.label) }}</strong>
                 <p class="image-activity" role="status"><span v-if="image.active" class="spinner" aria-hidden="true" />{{ $t(image.activity) }}</p>
@@ -621,7 +648,7 @@ watch(repoRoot, () => void loadManifest())
                 </template>
               </section>
             </div>
-            <pre v-if="failed && failure && failure.detail !== failureTitle" class="failure-detail">{{ failure.detail }}</pre>
+            <pre v-if="failed && !failureDismissed && failure && failure.detail !== failureTitle" class="failure-detail">{{ failure.detail }}</pre>
             <div v-if="consoleState !== 'ready' && consoleState !== 'stopped' && current" class="console-notice" :title="snap?.error">
               <span>{{ $t('Console sem resposta') }}{{ snapshotAge }}</span>
               <button type="button" class="ghost small retry" @click="refresh">{{ $t('Tentar agora') }}</button>
@@ -642,7 +669,7 @@ watch(repoRoot, () => void loadManifest())
               </template>
             </template>
             <template v-else-if="consoleState === 'ready'">
-              <button v-if="!confirmResume" class="small primary new-action" :disabled="lockedWithoutOperation || !!lockError || lockLoading || busy !== ''" :title="lockedWithoutOperation && lock ? lockLine(lock, now) : $t('Gera o plano para aprovação')" @click="startPlanning">{{ failed ? $t('Planejar novamente') : $t('Novo deploy') }}</button>
+              <button v-if="!confirmResume" class="small primary new-action" :disabled="lockedWithoutOperation || !!lockError || lockLoading || busy !== ''" :title="lockedWithoutOperation && lock ? lockLine(lock, now) : $t('Gera o plano para aprovação')" @click="startPlanning">{{ failed && !failureDismissed ? $t('Planejar novamente') : $t('Novo deploy') }}</button>
               <template v-if="!isScript && current?.status === 'failed' && !remoteSucceeded">
                 <button v-if="!confirmResume" class="ghost small" :disabled="lockedWithoutOperation || busy !== ''" :title="$t('Retoma {value1} de onde parou', { value1: (current.tag) })" @click="totp ? (confirmResume = true, authCode = '') : openDeploySettings()">{{ $t('Retomar') }}</button>
                 <template v-else>
@@ -696,6 +723,7 @@ watch(repoRoot, () => void loadManifest())
             </li>
           </ol>
           <div class="tools">
+            <button v-if="failed && !failureDismissed" type="button" class="ghost small icon" :disabled="busy !== ''" :title="$t('Limpar erro')" :aria-label="$t('Limpar erro')" @click="clearError"><Icon name="trash" :size="13" /></button>
             <button class="ghost small icon" :class="{ on: historyOpen }" :aria-expanded="historyOpen" :title="$t('Releases anteriores')" :aria-label="$t('Releases anteriores')" @click="historyOpen = !historyOpen"><Icon name="history" :size="13" /></button>
             <button v-if="!isScript" class="ghost small icon" :title="$t('Abrir o console no navegador')" :aria-label="$t('Abrir o console no navegador')" @click="api.deployOpenConsole(repoRoot)"><Icon name="external" :size="13" /></button>
             <button class="ghost small icon" :title="$t('Atualizar')" :aria-label="$t('Atualizar')" @click="refresh(); refreshLock()"><Icon name="refresh" :size="13" /></button>

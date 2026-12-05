@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import * as vue from 'vue'
 import { parse, compileScript } from '@vue/compiler-sfc'
 import ts from 'typescript'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as deploy from '../src/shared/deploy'
 import * as i18n from '../src/renderer/src/i18n'
 
@@ -13,7 +13,17 @@ const compiled = ts.transpileModule(script.content, { compilerOptions: { module:
 const operation: deploy.DeployOperation = { operation_id: 'op-new', release_tag: 'v2', name: 'deploy', started_at: '', cancellable: true }
 const snapshot = (active = false): deploy.DeploySnapshot => ({ console: 'ready', origin: '', operation: active ? operation : null, releases: [], current: null, expectedTests: 0, lockSupported: true })
 const scopes: vue.EffectScope[] = []
-afterEach(() => scopes.splice(0).forEach((scope) => scope.stop()))
+beforeEach(() => {
+  const stored = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: vi.fn((key: string) => stored.get(key) ?? null),
+    setItem: vi.fn((key: string, value: string) => stored.set(key, value))
+  })
+})
+afterEach(() => {
+  scopes.splice(0).forEach((scope) => scope.stop())
+  vi.unstubAllGlobals()
+})
 
 function pending<T>() {
   let resolve!: (value: T) => void
@@ -31,12 +41,17 @@ interface Bindings {
   lockError: vue.Ref<string>
   operation: vue.ComputedRef<deploy.DeployOperation | null>
   busy: vue.Ref<string>
+  lock: vue.Ref<deploy.DeployLock | null>
+  failed: vue.ComputedRef<boolean>
+  failureDismissed: vue.ComputedRef<boolean>
+  triggerState: vue.ComputedRef<{ label: string; tone: string }>
+  clearError(): void
   runDeploy(): Promise<void>
   refresh(): Promise<void>
   refreshLock(): Promise<void>
   acceptTestProgress(progress: deploy.DeployTestProgress): void
 }
-function menu() {
+function menu(root = '/project') {
   const api = {
     deployRun: vi.fn(async () => operation),
     deploySnapshot: vi.fn(async () => snapshot(true)),
@@ -44,7 +59,7 @@ function menu() {
     deployAuthStatus: vi.fn(async () => ({ enabled: true, authenticated: true }))
   }
   const toast = vi.fn()
-  const state = vue.reactive({ repo: { root: '/project' }, deployOverview: [], showSettings: false })
+  const state = vue.reactive({ repo: { root }, deployOverview: [], showSettings: false })
   const module = { exports: {} as { default: { setup(props: object, context: object): Bindings } } }
   const imports = (name: string) => {
     if (name === 'vue') return { ...vue, onMounted: () => {}, onUnmounted: () => {} }
@@ -67,6 +82,67 @@ function menu() {
 }
 
 describe('confirmação de início no menu de deploy', () => {
+  it('dispensa o erro sem alterar a release ou a trava e mantém a limpeza após atualizar e reabrir', async () => {
+    const { bindings, api } = menu()
+    const failed: deploy.DeploySnapshot = { ...snapshot(), current: {
+      tag: 'v1', status: 'failed', updated_at: '2026-12-05T12:00:00Z', phases: {
+        publish_release_tag: { status: 'failed', error: 'main local diverge de origin/main' }
+      }
+    } }
+    bindings.planning.value = false
+    bindings.snap.value = structuredClone(failed)
+    const before = JSON.stringify(bindings.snap.value)
+    expect(bindings.triggerState.value.tone).toBe('failed')
+    bindings.clearError()
+    expect(bindings.failureDismissed.value).toBe(true)
+    expect(bindings.triggerState.value.tone).toBe('neutral')
+    expect(JSON.stringify(bindings.snap.value)).toBe(before)
+    expect(api.deployRun).not.toHaveBeenCalled()
+    expect(api.deployLock).not.toHaveBeenCalled()
+    api.deploySnapshot.mockResolvedValueOnce(structuredClone(failed))
+    await bindings.refresh()
+    expect(bindings.failureDismissed.value).toBe(true)
+    const reopened = menu().bindings
+    reopened.snap.value = structuredClone(failed)
+    expect(reopened.failureDismissed.value).toBe(true)
+    const other = menu('/other').bindings
+    other.snap.value = structuredClone(failed)
+    expect(other.failureDismissed.value).toBe(false)
+    bindings.lock.value = { status: 'active', stale: false, location: '', lock: null, checked_at: '' }
+    bindings.clearError()
+    expect(bindings.lock.value.status).toBe('active')
+    expect(bindings.triggerState.value.label).toBe('Trava ativa')
+  })
+
+  it('volta a avisar se outra tentativa falha com a mesma mensagem na mesma release', () => {
+    const { bindings } = menu()
+    bindings.planning.value = false
+    bindings.snap.value = { ...snapshot(), current: {
+      tag: 'v1', status: 'failed', phases: {}, last_attempt: {
+        operation: 'resume', status: 'failed', phase: 'orquestracao_local', host: 'Mac', user: 'operador',
+        started_at: '2026-12-05T12:00:00Z', finished_at: '2026-12-05T12:01:00Z', error: 'main local diverge de origin/main'
+      }
+    } }
+    bindings.clearError()
+    expect(bindings.failureDismissed.value).toBe(true)
+    bindings.snap.value.current!.last_attempt!.finished_at = '2026-12-05T12:02:00Z'
+    expect(bindings.failureDismissed.value).toBe(false)
+    expect(bindings.triggerState.value.tone).toBe('failed')
+  })
+
+  it('não dispensa erro durante uma operação nem enquanto há uma ação pendente', () => {
+    const { bindings } = menu()
+    bindings.snap.value = { ...snapshot(), current: { tag: 'v2', status: 'failed', phases: {} } }
+    bindings.busy.value = 'resume'
+    bindings.clearError()
+    expect(bindings.failureDismissed.value).toBe(false)
+    bindings.busy.value = ''
+    bindings.snap.value.operation = operation
+    bindings.clearError()
+    expect(bindings.failureDismissed.value).toBe(false)
+    expect(localStorage.setItem).not.toHaveBeenCalled()
+  })
+
   it('atualiza a quantidade a cada resultado e mantém o avanço quando chega uma consulta mais antiga', async () => {
     const { bindings, api } = menu()
     const active = snapshot(true)

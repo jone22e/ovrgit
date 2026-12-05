@@ -28,6 +28,7 @@ function menu() {
   const plan = ref<DeployPlanResult | null>(null)
   const codeOk = ref(false)
   const remoteResult = ref('')
+  const failureDismissed = ref(false)
   const failure = computed(() => releaseFailure(current.value, steps.value))
   const bindings = {
     snap, current, manifest, consoleState: computed(() => snap.value?.console ?? 'loading'), steps, stepsOpen,
@@ -39,13 +40,13 @@ function menu() {
     planning, plan, busy, planDetailsOpen: false, targets: [], target: '', typesenseFirst: false,
     totp: true, authenticated: false, authCode: '', codeOk, buildLine: () => 'backend e frontend',
     historyOpen: false, isScript: false, expanded: null, confirmCancel, confirmResume: false,
-    attemptRejected: false, failure, failed: computed(() => current.value?.status === 'failed' && !snap.value?.operation),
+    attemptRejected: false, failure, failureDismissed, failed: computed(() => current.value?.status === 'failed' && !snap.value?.operation),
     failureTitle: computed(() => failure.value?.summary),
     elapsed: '04:48', snapshotAge: ' · dados de 2 min atrás', finishedAt: computed(() => current.value?.phases?.conclusion?.completed_at ? '15:33' : ''),
     failedTests: computed(() => current.value?.phases?.tests?.result?.failed ?? null),
     isLiveRelease, isSuccessfulRelease, releaseStatusLabel,
     stepTime: () => '', targetTitle: (id: string) => id,
-    toggle: () => {}, closeMenu: () => {}, startConsole: () => {}, startPlanning: () => {}, stopPlanning: () => {}, runDeploy: () => {}, refresh: () => {}, cancelDeploy: () => {}, copyError: () => {}
+    toggle: () => {}, closeMenu: () => {}, startConsole: () => {}, startPlanning: () => {}, stopPlanning: () => {}, runDeploy: () => {}, refresh: () => {}, cancelDeploy: () => {}, copyError: () => {}, clearError: () => {}
   }
   const html = async () => {
     const app = createSSRApp({ setup: () => bindings, render })
@@ -56,7 +57,7 @@ function menu() {
     app.config.warnHandler = (message) => { throw new Error(message) }
     return renderToString(app)
   }
-  return { snap, html, stepsOpen, planning, busy, plan, confirmCancel, codeOk, remoteResult }
+  return { snap, html, stepsOpen, planning, busy, plan, confirmCancel, codeOk, remoteResult, failureDismissed }
 }
 
 describe('etapas no dropdown de deploy', () => {
@@ -182,6 +183,7 @@ describe('etapas no dropdown de deploy', () => {
     expect(failed).not.toContain('[90m')
     expect(failed).toContain('Parou em Tag da release.')
     expect(failed).toContain('Copiar erro')
+    expect(failed).toContain('aria-label="Limpar erro"')
     expect(failed).not.toContain('<ol class="steps">')
     expect(failed).toContain('Planejar novamente</button>')
     expect(failed).toContain('Retomar</button>')
@@ -191,11 +193,31 @@ describe('etapas no dropdown de deploy', () => {
     } } }, empty('starting'))
     const done = await html()
     expect(done).not.toContain('Copiar erro')
+    expect(done).not.toContain('aria-label="Limpar erro"')
     expect(done).toContain('Concluído em 15:33')
     expect(done).toContain('0 falhas nos testes')
     expect(done).toContain('Console sem resposta · dados de 2 min atrás')
     expect(done).toContain('Tentar agora</button>')
     expect(done).not.toContain('Novo deploy</button>')
+  })
+
+  it('oculta o aviso dispensado e mantém as etapas e o histórico acessíveis', async () => {
+    const { snap, html, failureDismissed, stepsOpen } = menu()
+    snap.value = { ...empty('ready'), current: { tag: 'v1', status: 'failed', failure_detail: 'Detalhes do erro antigo', phases: {
+      publish_release_tag: { status: 'failed', error: 'main local diverge de origin/main' }
+    } } }
+    failureDismissed.value = true
+    const cleared = await html()
+    expect(cleared).not.toContain('Detalhes do erro antigo')
+    expect(cleared).not.toContain('class="summary"')
+    expect(cleared).not.toContain('class="progress"')
+    expect(cleared).not.toContain('aria-label="Limpar erro"')
+    expect(cleared).toContain('Novo deploy</button>')
+    expect(cleared).toContain('Retomar</button>')
+    expect(cleared).toContain('Ver etapas')
+    expect(cleared).toContain('Releases anteriores')
+    stepsOpen.value = true
+    expect(await html()).toContain('<ol class="steps">')
   })
 
   it('exibe build, upload e velocidade confirmada sem abrir a lista de etapas', async () => {
