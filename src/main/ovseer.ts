@@ -10,6 +10,7 @@ import type {
 } from '../shared/types'
 import { getSettings, saveSettings } from './settings'
 import type { SharedSkill, SkillInput, SkillSummary } from '../shared/skills'
+import type { Consciousness, ConsciousnessInput, ConsciousnessSummary } from '../shared/consciousness'
 import type { DeploymentInput } from '../shared/deployments'
 import type { DeploymentConnection, DeploymentList } from './deploymentStream'
 import { deploymentForUpload } from '../shared/deploymentFeed'
@@ -243,6 +244,15 @@ export const recordSkillInstallations = (skillIds: string[]): Promise<{ ok: bool
 export const sharedSkill = (id: string): Promise<SharedSkill> => api('GET', `/api/ovrgit/skills/${encodeURIComponent(id)}`)
 export const createSharedSkill = (input: SkillInput): Promise<SharedSkill> => api('POST', '/api/ovrgit/skills', input)
 export const updateSharedSkill = (id: string, input: SkillInput, version: number): Promise<SharedSkill> => api('PUT', `/api/ovrgit/skills/${encodeURIComponent(id)}`, { ...input, version })
+
+// Consciências de agentes: ficam na conta do usuário (só ele lê); o mesmo nome substitui a anterior.
+export const consciousnessList = async (): Promise<ConsciousnessSummary[]> =>
+  (await api<{ items: ConsciousnessSummary[] }>('GET', '/api/ovrgit/consciousness')).items
+export const consciousness = (id: string): Promise<Consciousness> => api('GET', `/api/ovrgit/consciousness/${encodeURIComponent(id)}`)
+export const saveConsciousness = (input: ConsciousnessInput): Promise<ConsciousnessSummary> => api('POST', '/api/ovrgit/consciousness', input)
+export const deleteConsciousness = async (id: string): Promise<void> => {
+  await api('DELETE', `/api/ovrgit/consciousness/${encodeURIComponent(id)}`)
+}
 
 // ---------------------------------------------------------------------------------------------
 // Tempo real: canal SSE do Ovseer (/api/ovrgit/stream). Reconecta sozinho com espera crescente.

@@ -2915,6 +2915,15 @@ export async function newChatFrom(uid: string, material: HandoffMaterial) {
     emit(w, { type: 'handoff', handoff: w.info.handoff })
   })
 }
+/** Consciência importada: entra como o contexto trazido de outra conversa e vai escondida com a primeira mensagem */
+export function setHandoff(uid: string, handoff: AgentHandoff): AgentHandoff {
+  const w = wins.get(uid)
+  if (!w) throw new Error('Janela do agente não encontrada.')
+  if (w.info.sessionId || w.info.running) throw new Error('A conversa já começou: importe a consciência em uma conversa nova.')
+  w.handoffToken = undefined // um resumo da IA ainda a caminho era do contexto anterior
+  w.info.handoff = handoff
+  return handoff
+}
 /** Descarta o contexto trazido: a conversa nova começa do zero */
 export function dropHandoff(uid: string) {
   const w = wins.get(uid)

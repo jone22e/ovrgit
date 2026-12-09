@@ -17,6 +17,7 @@ import { useDictation } from './dictation'
 import { useVoiceCallOwnership, useVoiceConversation } from './voiceConversation'
 import { AUTO_RETRY_DELAYS, AUTO_RETRY_MAX, CONTINUE_REQUEST, canAutoRetry } from '@shared/autoRetry'
 import { handoffDigest, handoffPreamble, handoffTranscript } from '@shared/handoff'
+import { CONSCIOUSNESS_REQUEST, consciousnessPreamble, consciousnessText } from '@shared/consciousnessRequest'
 import { summaryOf } from '@shared/summary'
 import { applyMarkers, CHECKLIST_PROGRESS, checklistReminder, isPlanMode, parseChecklist, type ChecklistItem } from '@shared/checklist'
 import { nowLabel } from '@shared/activity'
@@ -33,6 +34,7 @@ import RepoMenu from './components/RepoMenu.vue'
 import { applyGroup } from '@shared/repoGroups'
 import WindowGrid from './components/WindowGrid.vue'
 import VoiceSetupDialog from './components/VoiceSetupDialog.vue'
+import ConsciousnessDialog from './components/ConsciousnessDialog.vue'
 import VoiceCallPanel from './components/VoiceCallPanel.vue'
 import { applyTheme } from './theme'
 
@@ -543,7 +545,7 @@ const showAsk = computed(() => askOpen.value && !!question.value)
 /** A última vez foi em modo plano e terminou bem, com texto e sem perguntas do modelo: o plano está pronto */
 const planDone = computed(() => {
   const t = turns[turns.length - 1]
-  if (!t || t.running || running.value || t.error || !isPlanMode(t.mode) || questions.value.length) return false
+  if (!t || t.running || running.value || t.error || !isPlanMode(t.mode) || t.consciousness || questions.value.length) return false
   return t.blocks.some((b) => b.kind === 'text' && b.text.trim())
 })
 // Em análise periódica, entregar o plano encerra a tarefa; a implementação depende de outro pedido do usuário.
@@ -840,6 +842,8 @@ function apply(ev: AgentChatEvent) {
     // texto vazio no fim: tira o bloco; o CLI repete o erro como texto: fica só a caixa de erro
     t.blocks = t.blocks.filter((b) => b.kind !== 'text' || (b.text.trim() && !(ev.error && /^API Error/i.test(b.text.trim()))))
     if (!t.error) resetRetry()
+    // "Gerar consciência": a resposta é o documento (interrompida ou com erro, não há o que salvar)
+    if (t.consciousness && !t.error && !sendAfterStop) void saveConsciousness(t)
     // falha passageira e nada na fila: a retomada sai sozinha, sem notificar (só avisa se as tentativas acabarem)
     // com tarefa em segundo plano rodando a conversa ainda não acabou: o aviso fica para o fim de verdade
     const retrying = !sendAfterStop && !queue.length && scheduleRetry(t)
@@ -1058,6 +1062,8 @@ interface Payload {
   hidden?: string
   /** Tentativa da retomada automática (não zera a contagem de tentativas) */
   auto?: boolean
+  /** "Gerar consciência": a resposta desta vez é o documento, salvo na conta do Ovseer com este nome */
+  consciousness?: string
   attachments: Shown[]
 }
 const canCompose = computed(() => !!(draft.value.trim() || pastes.length || pending.length))
@@ -1104,15 +1110,18 @@ async function dispatch(p: Payload, since?: number, checklistItems?: ChecklistIt
   if (p.auto) clearRetryTimer()
   else resetRetry()
   const fast = provider.value === 'codex' && codexFast.value
-  const turn: Turn = { id: p.id, user: p.silent ? '' : p.body, scheduled: !!p.scheduledRun, scheduledName: p.scheduledRun?.name, silent: p.silent, auto: p.auto || undefined, attachments: p.attachments, blocks: [], running: true, thinking: true, activity: 'thinking', startedAt: Date.now(), workSince: since, mode: mode.value, fast, checklist: checklistItems }
+  // "Gerar consciência" só pede um documento: nos modos de plano vai como Plano simples (continua sem alterar nada, mas
+  // sem o checklist nem a descoberta do Arquiteto, que trocaria para um modelo rápido); o modo da janela não muda
+  const sendMode: AgentMode = p.consciousness && isPlanMode(mode.value) ? 'plan' : mode.value
+  const turn: Turn = { id: p.id, user: p.silent ? '' : p.body, scheduled: !!p.scheduledRun, scheduledName: p.scheduledRun?.name, silent: p.silent, auto: p.auto || undefined, attachments: p.attachments, blocks: [], running: true, thinking: true, activity: 'thinking', startedAt: Date.now(), workSince: since, mode: sendMode, fast, checklist: checklistItems, consciousness: p.consciousness ? { name: p.consciousness } : undefined }
   // checklist com etapas em aberto: a mensagem vai com a lista do que falta (o usuário vê só o que escreveu)
-  const reminder = !checklistItems && !p.silent && checklist.value ? checklistReminder(checklist.value) : ''
+  const reminder = !checklistItems && !p.silent && !p.consciousness && checklist.value ? checklistReminder(checklist.value) : ''
   // Modo Arquiteto: a primeira vez neste modo abre a descoberta; o estado da conversa fica guardado nela
-  const discovery = mode.value === 'architect'
+  const discovery = mode.value === 'architect' && !p.consciousness
   if (discovery && !arch.value) turn.arch = { phase: 'discovery' }
   else if (discovery && arch.value) arch.value.phase = 'discovery'
   // contexto trazido de outra conversa: vai escondido com a primeira mensagem que sair (fica até sair de fato)
-  const carried = handoff.value?.text.trim() ? handoffPreamble(handoff.value.text, handoff.value.from) : ''
+  const carried = handoff.value?.text.trim() ? (handoff.value.consciousness ? consciousnessPreamble : handoffPreamble)(handoff.value.text, handoff.value.from) : ''
   turns.push(turn)
   running.value = true
   scrollToEnd(true)
@@ -1125,7 +1134,7 @@ async function dispatch(p: Payload, since?: number, checklistItems?: ChecklistIt
       uid,
       [carried, p.body, p.hidden, reminder].filter(Boolean).join('\n\n'),
       // (na descoberta o processo principal troca para um modelo rápido e esforço baixo só nessa chamada)
-      { model: model.value, effort: effort.value, mode: mode.value, provider: provider.value, fast, scheduledRun: p.scheduledRun },
+      { model: model.value, effort: effort.value, mode: sendMode, provider: provider.value, fast, scheduledRun: p.scheduledRun },
       p.attachments.map(({ preview: _p, ...a }) => a)
     )
     if (carried) handoff.value = null
@@ -1549,6 +1558,51 @@ function dropHandoff() {
   api.agentDropHandoff(uid).catch(() => undefined)
   box.value?.focus()
 }
+
+// ---------- consciência: o agente escreve o contexto da conversa, o app salva na conta do Ovseer; outra conversa importa ----------
+/** Diálogo aberto pelo menu "/": o nome para salvar, ou a lista para importar */
+const consDialog = ref<'save' | 'import' | null>(null)
+function closeConsDialog() {
+  consDialog.value = null
+  nextTick(() => box.value?.focus())
+}
+/** O pedido do documento ao próprio agente: na conversa aparece só o nome; as instruções vão escondidas */
+const consciousnessPayload = (name: string): Payload => ({ id: crypto.randomUUID(), body: translate('Gerar consciência: {value1}', { value1: name }), hidden: CONSCIOUSNESS_REQUEST, consciousness: name, attachments: [] })
+/** Ao fim da resposta o documento é salvo com este nome (com o agente ocupado, o pedido entra na fila) */
+function requestConsciousness(name: string) {
+  closeConsDialog()
+  if (!info.value) return
+  const p = consciousnessPayload(name)
+  if (running.value) queue.push(p)
+  else void dispatch(p)
+}
+/** Vez cuja consciência está sendo enviada à conta */
+const consSaving = ref<string | null>(null)
+async function saveConsciousness(t: Turn) {
+  const c = t.consciousness
+  if (!c || consSaving.value) return
+  const content = consciousnessText(t)
+  if (!content) {
+    c.error = translate('O agente não escreveu o documento. Gere a consciência de novo.')
+    return
+  }
+  consSaving.value = t.id
+  c.error = undefined
+  try {
+    await api.consciousnessSave({ name: c.name, content, project: info.value?.project })
+    c.saved = true
+  } catch (e) {
+    c.error = clean(e)
+  } finally {
+    consSaving.value = null
+  }
+}
+/** A consciência importada vira o contexto da conversa: aparece no cartão editável e vai com a primeira mensagem */
+function onConsciousnessImported(h: AgentHandoff) {
+  handoff.value = h
+  handoffEdited.value = false
+  closeConsDialog()
+}
 /** Dá para voltar à conversa anterior enquanto a nova ainda não recebeu a primeira mensagem */
 const canGoBack = computed(() => !!info.value?.previousSessionId && !turns.length && !queue.length)
 /** O repositório só troca antes da primeira mensagem: a sessão do CLI nasce presa à pasta */
@@ -1634,13 +1688,14 @@ watch(running, (r) => {
 
 // ---------- menu de comandos: aparece ao digitar "/" e aplica o comando sem enviar mensagem ----------
 interface SlashCommand {
-  id: AgentMode
+  id: string
   name: string
   label: string
   hint: string
-  icon: (typeof MODES)[number]['icon']
+  icon: (typeof MODES)[number]['icon'] | 'cloud' | 'cloudUp'
   /** Nomes pelos quais o comando é achado (sem acento) */
   keys: string[]
+  run: () => void
 }
 const SLASH_KEYS: Record<AgentMode, string[]> = { plan: ['plan', 'plano', 'planejar'], checklist: ['checklist', 'check', 'lista'], architect: ['arquiteto', 'architect', 'conceito'], full: ['controle', 'total', 'full', 'liberado', 'tudo'] }
 const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -1652,7 +1707,7 @@ const slashQuery = computed(() => SLASH_TAIL.exec(draft.value)?.[2] ?? null)
 const slashItems = computed<SlashCommand[]>(() => {
   if (slashQuery.value === null || slashClosed.value) return []
   const q = plain(slashQuery.value)
-  return MODES.map((m) => {
+  const modes = MODES.map((m): SlashCommand => {
     const off = isPlanMode(m.id) && mode.value === m.id
     return {
       id: m.id,
@@ -1660,23 +1715,30 @@ const slashItems = computed<SlashCommand[]>(() => {
       label: m.id === 'plan' ? 'Modo Plano' : m.label,
       hint: off ? `Desativar o modo ${m.label}` : mode.value === m.id ? 'Modo em uso' : m.id === 'plan' ? 'Ativar o modo Plano: só lê e propõe, nada é alterado' : m.hint,
       icon: m.icon,
-      keys: [...SLASH_KEYS[m.id], plain(m.label)]
+      keys: [...SLASH_KEYS[m.id], plain(m.label)],
+      // /plan com o Plano já ligado desliga: volta ao modo que estava antes
+      run: () => setMode(off ? (modeBeforePlan.value ?? 'full') : m.id)
     }
-  }).filter((c) => c.keys.some((k) => k.startsWith(q)) || plain(c.label).includes(q))
+  })
+  // conversa em andamento gera a consciência; conversa ainda sem nada importa uma salva
+  const started = !!sessionId.value || turns.length > 0
+  const consciousness: SlashCommand = started
+    ? { id: 'consciousness-save', name: 'consciencia', label: 'Gerar consciência', hint: 'Salva na sua conta do Ovseer o contexto desta conversa, para continuar o assunto em um agente novo', icon: 'cloudUp', keys: ['consciencia', 'consciousness', 'gerar', 'salvar'], run: () => (consDialog.value = 'save') }
+    : { id: 'consciousness-import', name: 'consciencia', label: 'Importar consciência', hint: 'Continua nesta conversa o assunto de uma consciência salva na sua conta do Ovseer', icon: 'cloud', keys: ['consciencia', 'consciousness', 'importar', 'puxar'], run: () => (consDialog.value = 'import') }
+  return [...modes, consciousness].filter((c) => c.keys.some((k) => k.startsWith(q)) || plain(c.label).includes(q))
 })
 watch(draft, () => {
   slashClosed.value = false
   slashIndex.value = 0
 })
 function runSlash(c: SlashCommand) {
-  // /plan com o Plano já ligado desliga: volta ao modo que estava antes
-  if (isPlanMode(c.id) && mode.value === c.id) setMode(modeBeforePlan.value ?? 'full')
-  else setMode(c.id)
+  c.run()
   // só o comando sai do campo: o que já estava digitado antes dele fica
   draft.value = draft.value.replace(SLASH_TAIL, '').trimEnd()
   nextTick(() => {
     autosize()
-    box.value?.focus()
+    // um comando que abre um diálogo deixa o foco com ele
+    if (!consDialog.value) box.value?.focus()
   })
 }
 
@@ -1999,7 +2061,7 @@ watch(
 // ---------- retomada automática: a resposta caiu por um erro passageiro ----------
 let retryTimer: ReturnType<typeof setInterval> | undefined
 /** O que a retomada manda: "continue" se o agente chegou a trabalhar; senão, o pedido que falhou, de novo */
-let retryBase: { body: string; attachments: Shown[] } | null = null
+let retryBase: Pick<Payload, 'body' | 'attachments' | 'hidden' | 'consciousness'> | null = null
 function clearRetryTimer() {
   clearInterval(retryTimer)
   retryIn.value = null
@@ -2019,7 +2081,11 @@ function scheduleRetry(t: Turn): boolean {
     retryGaveUp.value = true
     return false
   }
-  if (t.blocks.length && sessionId.value) retryBase = { body: CONTINUE_REQUEST, attachments: [] }
+  // consciência: pede o documento de novo, inteiro (continuar deixaria metade em cada resposta, e só uma é salva)
+  if (t.consciousness) {
+    const { body, hidden, consciousness, attachments } = consciousnessPayload(t.consciousness.name)
+    retryBase = { body, hidden, consciousness, attachments }
+  } else if (t.blocks.length && sessionId.value) retryBase = { body: CONTINUE_REQUEST, attachments: [] }
   else if (!t.silent && t.user.trim()) retryBase = { body: t.user, attachments: t.attachments }
   else if (!retryBase && sessionId.value) retryBase = { body: CONTINUE_REQUEST, attachments: [] }
   if (!retryBase) return false
@@ -2050,11 +2116,15 @@ async function retryLast() {
 /** Pede ao agente para continuar a tarefa interrompida (a sessão lembra o que já foi feito) */
 async function continueAfter() {
   if (running.value) return
+  // a consciência que parou no meio é pedida de novo, inteira: só o documento de uma resposta é salvo
+  const last = turns[turns.length - 1]
+  if (last?.consciousness && last.error) return dispatch(consciousnessPayload(last.consciousness.name))
   await dispatch({ id: crypto.randomUUID(), body: CONTINUE_REQUEST, attachments: [] })
 }
 /** Manda de novo o pedido da vez que falhou, com os mesmos anexos */
 async function resend(t: Turn) {
   if (running.value || !t.user.trim()) return
+  if (t.consciousness) return dispatch(consciousnessPayload(t.consciousness.name))
   await dispatch({ id: crypto.randomUUID(), body: t.user, attachments: t.attachments as Shown[] })
 }
 
@@ -2318,8 +2388,8 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
         <!-- "Nova conversa a partir desta": o contexto curto da anterior, editável; vai escondido com a primeira mensagem -->
         <div v-if="handoff" class="handoff">
           <div class="hd-head">
-            <Icon name="forward" :size="13" class="faint" />
-            <strong class="ellipsis">{{ handoff.from ? $t('Contexto de “{value1}”', { value1: (handoff.from) }) : $t('Contexto da conversa anterior') }}</strong>
+            <Icon :name="handoff.consciousness ? 'cloud' : 'forward'" :size="13" class="faint" />
+            <strong class="ellipsis">{{ handoff.consciousness ? $t('Consciência “{value1}”', { value1: (handoff.from) }) : handoff.from ? $t('Contexto de “{value1}”', { value1: (handoff.from) }) : $t('Contexto da conversa anterior') }}</strong>
             <small v-if="handoff.pending" class="faint hd-wait"><Icon name="hourglass" :size="11" /> {{ $t('a IA está resumindo…') }}</small>
             <button type="button" class="ghost icon hd-x" :title="$t('Começar sem este contexto')" @click="dropHandoff"><Icon name="x" :size="12" /></button>
           </div>
@@ -2434,6 +2504,16 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
               <button v-if="stopInfo(t).worked && sessionId" type="button" class="small primary" @click="continueAfter">{{ $t('Continuar de onde parou') }}</button>
               <button v-if="t.user.trim()" type="button" class="small" @click="resend(t)">{{ $t('Reenviar mensagem') }}</button>
             </div>
+          </div>
+          <!-- "Gerar consciência": o documento desta resposta vai para a conta do Ovseer -->
+          <div v-if="t.consciousness && !t.running && !t.error && !t.superseded" class="cons-note" role="status">
+            <template v-if="consSaving === t.id"><span class="spinner" /> <span>{{ $t('Salvando a consciência “{value1}” na sua conta do Ovseer…', { value1: t.consciousness.name }) }}</span></template>
+            <template v-else-if="t.consciousness.saved"><Icon name="cloud" :size="13" /> <span>{{ $t('Consciência “{value1}” salva na sua conta do Ovseer. Em uma conversa nova, digite / e escolha Importar consciência.', { value1: t.consciousness.name }) }}</span></template>
+            <template v-else>
+              <Icon name="alert" :size="13" class="bad" />
+              <span>{{ t.consciousness.error ? $t('Não foi possível salvar a consciência “{value1}”: {value2}', { value1: t.consciousness.name, value2: t.consciousness.error }) : $t('A consciência “{value1}” ainda não foi salva na sua conta do Ovseer.', { value1: t.consciousness.name }) }}</span>
+              <button type="button" class="small" :disabled="!!consSaving" @click="saveConsciousness(t)">{{ $t('Salvar agora') }}</button>
+            </template>
           </div>
           <!-- na última vez concluída a duração vai no selo "Concluído", logo abaixo -->
           <p v-if="!t.running && !t.superseded && t.durationMs && !(statusKind === 'done' && t === turns[turns.length - 1])" class="meta faint">
@@ -2679,6 +2759,7 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
       </template>
     </Modal>
     <VoiceSetupDialog v-if="voiceSetup" @close="closeVoiceSetup" />
+    <ConsciousnessDialog v-if="consDialog" :mode="consDialog" :uid="uid" :suggestion="chatTitle" :busy-agent="running" @close="closeConsDialog" @save="requestConsciousness" @imported="onConsciousnessImported" />
   </div>
   <SimulatorPanel v-if="simulatorOpen" :conversation-roots="info ? [info.cwd, ...(info.extraDirs ?? [])] : []" @close="simulatorOpen = false" />
   </div>
@@ -2820,6 +2901,11 @@ onUnmounted(() => { resetVoice(); offs.forEach((f) => f()) })
 .hd-x { margin-left: auto; width: 22px; height: 22px; flex: none; }
 .handoff textarea { width: 100%; min-height: 92px; max-height: 240px; resize: vertical; font: inherit; font-size: 12.5px; line-height: 1.45; padding: 7px 9px; box-sizing: border-box; background: var(--bg); }
 .handoff > small { font-size: 11.5px; line-height: 1.4; }
+/* "Gerar consciência": onde o documento da resposta foi parar */
+.cons-note { display: flex; align-items: center; gap: 7px; margin-top: 8px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.cons-note > span:not(.spinner) { min-width: 0; }
+.cons-note > button { flex: none; }
+.cons-note .bad { color: var(--del); flex: none; }
 
 .turn { display: flex; flex-direction: column; gap: 14px; min-width: 0; max-width: 100%; }
 /* faixa do checklist: parte da janela, entre a conversa e o campo; linha de progresso no topo e etapas numeradas */

@@ -22,6 +22,7 @@ import { findFavicon } from './favicon'
 import { findPullRequest, publishInfo, publishToGitHub } from './github'
 import * as ovseer from './ovseer'
 import * as skills from './skills'
+import { validateConsciousnessInput } from '../shared/consciousness'
 import * as safety from './safety'
 import * as branches from './branches'
 import * as pr from './pullRequest'
@@ -639,6 +640,9 @@ function registerIpc() {
     if (typeof enabled !== 'boolean') throw new Error('Informe se a skill deve ser ativada.')
     return skills.enableSkill(id, enabled)
   })
+  ipcMain.handle('consciousness:list', () => ovseer.consciousnessList())
+  ipcMain.handle('consciousness:save', (_e, input: unknown) => ovseer.saveConsciousness(validateConsciousnessInput(input)))
+  ipcMain.handle('consciousness:delete', (_e, id: string) => ovseer.deleteConsciousness(String(id)))
   ipcMain.handle('ovseer:login', async () => {
     try { return await ovseer.login() } finally { syncDeployRegistryConnection() }
   })
@@ -808,6 +812,10 @@ function registerIpc() {
   ipcMain.handle('agent:new', (_e, uid: string) => agentChat.newChat(String(uid)))
   ipcMain.handle('agent:newFrom', (_e, uid: string, material: HandoffMaterial) => agentChat.newChatFrom(String(uid), material))
   ipcMain.handle('agent:dropHandoff', (_e, uid: string) => agentChat.dropHandoff(String(uid)))
+  ipcMain.handle('agent:importConsciousness', async (_e, uid: string, id: string) => {
+    const saved = await ovseer.consciousness(String(id))
+    return agentChat.setHandoff(String(uid), { text: saved.content, from: saved.name, pending: false, consciousness: true })
+  })
   ipcMain.handle('agent:back', (_e, uid: string) => agentChat.backToPreviousChat(String(uid)))
   ipcMain.handle('agent:steer', (_e, uid: string, text: string, attachments?: AgentAttachment[], opensTurn?: boolean) =>
     agentChat.steerAgent(String(uid), String(text ?? ''), Array.isArray(attachments) ? attachments : [], opensTurn === true)

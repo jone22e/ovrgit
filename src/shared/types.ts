@@ -585,6 +585,8 @@ export interface AgentHandoff {
   from: string
   /** A IA ainda está resumindo: o texto atual é o resumo automático, sem IA */
   pending: boolean
+  /** Veio de uma consciência salva na conta do Ovseer (`from` é o nome dela), não do resumo de uma conversa */
+  consciousness?: boolean
 }
 /** O que a janela manda para montar o contexto: o resumo automático e a transcrição condensada (para a IA) */
 export interface HandoffMaterial {
@@ -695,6 +697,8 @@ export interface AgentTurn {
   arch?: ArchState
   /** Implementação de um plano com checklist: os itens, marcados conforme o agente avisa que concluiu */
   checklist?: ChecklistItem[]
+  /** "Gerar consciência": a resposta desta vez é o documento, salvo na conta do Ovseer com este nome */
+  consciousness?: { name: string; saved?: boolean; error?: string }
 }
 
 export interface GridSize {
@@ -1107,6 +1111,11 @@ export interface OvseerApi {
   skillCreate(input: import('./skills').SkillInput): Promise<import('./skills').SharedSkill>
   skillUpdate(id: string, input: import('./skills').SkillInput, version: number): Promise<import('./skills').SharedSkill>
   skillEnable(id: string, enabled: boolean): Promise<void>
+  /** Consciências salvas na conta do Ovseer (sem o documento), da mais recente para a mais antiga */
+  consciousnessList(): Promise<import('./consciousness').ConsciousnessSummary[]>
+  /** Salva na conta; o mesmo nome substitui a anterior */
+  consciousnessSave(input: import('./consciousness').ConsciousnessInput): Promise<import('./consciousness').ConsciousnessSummary>
+  consciousnessDelete(id: string): Promise<void>
   simulatorList(): Promise<SimulatorCatalog>
   simulatorDebugProjects(roots: string[]): Promise<SimulatorDebugProject[]>
   simulatorCheckEnvironment(roots: string[], platform: SimulatorPlatform, deviceId: string): Promise<SimulatorEnvironmentReport>
@@ -1363,6 +1372,8 @@ export interface OvseerApi {
   agentNewChatFrom(uid: string, material: HandoffMaterial): Promise<void>
   /** Descarta o contexto trazido: a conversa nova começa do zero */
   agentDropHandoff(uid: string): Promise<void>
+  /** Traz uma consciência salva para esta conversa: vai escondida com a primeira mensagem */
+  agentImportConsciousness(uid: string, id: string): Promise<AgentHandoff>
   /** Volta à conversa anterior a "Nova conversa"; false se a nova já começou */
   agentBack(uid: string): Promise<boolean>
   /** Entrega a mensagem ao agente no meio da resposta, sem interromper (só Claude). false: não havia resposta em andamento */
