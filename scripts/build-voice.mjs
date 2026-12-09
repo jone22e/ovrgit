@@ -137,6 +137,9 @@ if (process.platform !== 'darwin' || process.arch !== 'arm64') {
 }
 
 prepareRuntime()
-must('swift', ['build', '-c', 'release'], packageDir)
+// The native build system copies MLX's .metal sources as plain resources. The newer `swiftbuild`
+// engine (the default since Swift 6.4 / Xcode 27) compiles them instead, which needs the Metal
+// toolchain that Xcode ships as a separate download — the very thing shaderLibrary() avoids.
+must('swift', ['build', '-c', 'release', '--build-system', 'native'], packageDir)
 install(join(packageDir, '.build', 'release', HELPER_NAME), HELPER_NAME)
 install(await shaderLibrary(), SHADER_LIBRARY)
